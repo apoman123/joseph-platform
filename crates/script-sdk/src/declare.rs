@@ -20,6 +20,131 @@ pub const MAX_NAME_CHARS: usize = 64;
 /// Most inputs one script may declare.
 pub const MAX_INPUTS: usize = 64;
 
+/// Most additional series one script may declare (Python's catalog rule).
+pub const MAX_REQUESTS: usize = 4;
+
+/// Most bars an ordinary request may fetch (Python `SeriesRequest`).
+pub const MAX_REQUEST_LIMIT: u64 = 500;
+
+/// Most bars an intrabar request may fetch (Python `SeriesRequest`).
+pub const MAX_INTRABAR_LIMIT: u64 = 5000;
+
+/// The resolutions a request or period may name (the contract
+/// `Timeframe`), plus `auto`, which an intrabar request alone may use.
+pub const TIMEFRAME_TOKENS: [&str; 21] = [
+    "1s", "5s", "15s", "30s", "1m", "3m", "5m", "10m", "15m", "30m", "45m", "1h", "2h", "4h", "6h",
+    "8h", "12h", "1d", "1w", "1M", "auto",
+];
+
+/// The bar fields an intrabar request may wait for (Python `SeriesRequest`).
+pub const UNLESS_FIELDS: [&str; 3] = ["quote_turnover", "trade_count", "taker_buy_volume"];
+
+/// The calendar periods a script may declare (Python's `PERIODS` rule).
+pub const PERIOD_TIMEFRAMES: [&str; 3] = ["1d", "1w", "1M"];
+
+/// One additional series declared with [`Declaration::request`], mirroring
+/// Python's `joseph_script.Request`: the host fetches the closed bars of
+/// another symbol or resolution, and the script reads them with
+/// [`crate::Context::request`] without future-bar leakage.
+///
+/// Serializes to the same JSON as Python's `Request.to_json`: `tf`,
+/// `instrument_id` and `limit` always, `intrabars`, `tf_input`, `unless`
+/// and `unless_input` only when set.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Request {
+    /// Resolution such as "4h"; an intrabar request may use "auto" and the
+    /// host picks the chart's lower timeframe.
+    pub tf: String,
+    /// Canonical symbol; the chart's own when `None`.
+    #[serde(default)]
+    pub instrument_id: Option<String>,
+    /// Most closed source bars, one through five hundred (five thousand
+    /// for intrabars).
+    #[serde(default = "default_request_limit")]
+    pub limit: u64,
+    /// Lower-timeframe bars inside the chart bars, read with
+    /// [`crate::Context::intrabars`].
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub intrabars: bool,
+    /// Input whose value, unless "auto", replaces `tf`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tf_input: String,
+    /// Bar field whose absence fetches intrabars; the others skip them.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub unless: String,
+    /// Boolean input switching `unless` on.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub unless_input: String,
+}
+
+/// Returns five hundred, the default of [`Request::limit`].
+fn default_request_limit() -> u64 {
+    MAX_REQUEST_LIMIT
+}
+
+/// Returns whether `value` is false, the skip condition of the optional
+/// request fields.
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+impl Request {
+    /// Returns an ordinary request of resolution `tf` on the chart's
+    /// symbol, bounded to five hundred closed bars.
+    pub fn new(tf: impl Into<String>) -> Self {
+        Self {
+            tf: tf.into(),
+            instrument_id: None,
+            limit: MAX_REQUEST_LIMIT,
+            intrabars: false,
+            tf_input: String::new(),
+            unless: String::new(),
+            unless_input: String::new(),
+        }
+    }
+
+    /// Returns this request on symbol `instrument_id` instead of the
+    /// chart's own.
+    pub fn symbol(mut self, instrument_id: impl Into<String>) -> Self {
+        self.instrument_id = Some(instrument_id.into());
+        self
+    }
+
+    /// Returns this request bounded to `limit` closed bars.
+    pub fn limit(mut self, limit: u64) -> Self {
+        self.limit = limit;
+        self
+    }
+
+    /// Returns this request reading lower-timeframe bars inside the chart
+    /// bars with [`crate::Context::intrabars`].
+    pub fn intrabars(mut self, intrabars: bool) -> Self {
+        self.intrabars = intrabars;
+        self
+    }
+
+    /// Returns this request whose `tf` input `name` replaces unless its
+    /// value is "auto".
+    pub fn tf_input(mut self, name: impl Into<String>) -> Self {
+        self.tf_input = name.into();
+        self
+    }
+
+    /// Returns this request fetching intrabars only for chart bars that
+    /// lack the bar field `name`.
+    pub fn unless(mut self, field: impl Into<String>) -> Self {
+        self.unless = field.into();
+        self
+    }
+
+    /// Returns this request applying `unless` only while the boolean
+    /// input `name` is true.
+    pub fn unless_input(mut self, name: impl Into<String>) -> Self {
+        self.unless_input = name.into();
+        self
+    }
+}
+
 /// A typed default or option value of a declared input.
 #[derive(Clone, Debug, PartialEq)]
 pub enum InputValue {
@@ -299,8 +424,7 @@ pub enum FilterMetric {
 /// `id`, `title`, `short_title`, `description`, `category`, `overlay`,
 /// `inputs` (keyed by name, in declaration order), `requests`, `periods` and
 /// `metrics`, plus `strategy` (a strategy's properties) when it declares
-/// any. Rust scripts do not declare requests or periods yet; both stay
-/// empty.
+/// any.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Declaration {
     /// Catalog slug: lowercase letters, digits, `-` and `_`, starting with a
@@ -318,6 +442,12 @@ pub struct Declaration {
     pub overlay: bool,
     /// Declared inputs in display order.
     pub inputs: Vec<(String, Input)>,
+    /// Additional series in declaration order, keyed by the alias the
+    /// script reads them with.
+    pub requests: Vec<(String, Request)>,
+    /// Calendar periods read with [`crate::Context::period`], each `1d`,
+    /// `1w` or `1M`.
+    pub periods: Vec<String>,
     /// Filters only: data the scanner loads before `matches`.
     pub metrics: Vec<FilterMetric>,
     /// Strategies only: properties by Pine `strategy()` argument name
@@ -337,6 +467,8 @@ impl Declaration {
             category: String::new(),
             overlay: true,
             inputs: Vec::new(),
+            requests: Vec::new(),
+            periods: Vec::new(),
             metrics: Vec::new(),
             properties: Map::new(),
         }
@@ -376,6 +508,20 @@ impl Declaration {
     /// Returns this declaration with the input `name` declared as `input`.
     pub fn input(mut self, name: impl Into<String>, input: Input) -> Self {
         self.inputs.push((name.into(), input));
+        self
+    }
+
+    /// Returns this declaration with the additional series `alias`
+    /// declared as `request`, read with [`crate::Context::request`].
+    pub fn request(mut self, alias: impl Into<String>, request: Request) -> Self {
+        self.requests.push((alias.into(), request));
+        self
+    }
+
+    /// Returns this declaration with the calendar period `tf` (`1d`, `1w`
+    /// or `1M`) declared, read with [`crate::Context::period`].
+    pub fn period(mut self, tf: impl Into<String>) -> Self {
+        self.periods.push(tf.into());
         self
     }
 
@@ -439,6 +585,76 @@ impl Declaration {
                 .check(name, &input.default)
                 .map_err(|error| ScriptError::InvalidDeclaration(format!("default {error}")))?;
         }
+        if self.requests.len() > MAX_REQUESTS {
+            return invalid(format!("at most {MAX_REQUESTS} requests may be declared"));
+        }
+        for (index, (alias, request)) in self.requests.iter().enumerate() {
+            if !valid_request_alias(alias) {
+                return invalid(format!(
+                    "request alias `{alias}` must start with a letter or `_` and use only \
+                     letters, digits and `_`"
+                ));
+            }
+            if self.requests[..index]
+                .iter()
+                .any(|(other, _)| other == alias)
+            {
+                return invalid(format!("request `{alias}` is declared twice"));
+            }
+            if request.tf.is_empty()
+                || (request.tf != "auto" && !TIMEFRAME_TOKENS.contains(&request.tf.as_str()))
+            {
+                return invalid(format!(
+                    "request `{alias}` needs a timeframe such as `4h` (or `auto` when \
+                     intrabars is true)"
+                ));
+            }
+            if request.tf == "auto" && !request.intrabars {
+                return invalid(format!(
+                    "request `{alias}` may use `auto` only with intrabars"
+                ));
+            }
+            if request.limit == 0 || request.limit > MAX_INTRABAR_LIMIT {
+                return invalid(format!(
+                    "request `{alias}` needs a limit of 1 to {MAX_INTRABAR_LIMIT} bars"
+                ));
+            }
+            if !request.intrabars {
+                if request.limit > MAX_REQUEST_LIMIT {
+                    return invalid(format!(
+                        "ordinary request `{alias}` needs a limit of at most \
+                         {MAX_REQUEST_LIMIT} bars"
+                    ));
+                }
+                if !request.unless.is_empty() {
+                    return invalid(format!(
+                        "ordinary request `{alias}` cannot use `unless`; declare it with \
+                         intrabars"
+                    ));
+                }
+            }
+            if !request.unless.is_empty() && !UNLESS_FIELDS.contains(&request.unless.as_str()) {
+                return invalid(format!(
+                    "request `{alias}` can wait only for quote_turnover, trade_count or \
+                     taker_buy_volume"
+                ));
+            }
+            if request.tf_input.chars().count() > MAX_NAME_CHARS
+                || request.unless_input.chars().count() > MAX_NAME_CHARS
+            {
+                return invalid(format!(
+                    "request `{alias}` input names need at most {MAX_NAME_CHARS} characters"
+                ));
+            }
+        }
+        for (index, period) in self.periods.iter().enumerate() {
+            if !PERIOD_TIMEFRAMES.contains(&period.as_str()) {
+                return invalid(format!("period `{period}` must be one of 1d, 1w or 1M"));
+            }
+            if self.periods[..index].iter().any(|other| other == period) {
+                return invalid(format!("period `{period}` is declared twice"));
+            }
+        }
         if let Some(name) = self
             .properties
             .keys()
@@ -448,6 +664,18 @@ impl Declaration {
         }
         Ok(())
     }
+}
+
+/// Returns whether `alias` is a Python identifier (the catalog rule for
+/// request aliases), approximated with the Unicode alphabetic classes.
+fn valid_request_alias(alias: &str) -> bool {
+    let mut characters = alias.chars();
+    characters
+        .next()
+        .is_some_and(|first| first.is_alphabetic() || first == '_')
+        && alias
+            .chars()
+            .all(|character| character.is_alphanumeric() || character == '_')
 }
 
 impl Serialize for Declaration {
@@ -467,6 +695,20 @@ impl Serialize for Declaration {
             }
         }
 
+        /// Declared requests written as a JSON object in declaration order.
+        struct OrderedRequests<'a>(&'a [(String, Request)]);
+
+        impl Serialize for OrderedRequests<'_> {
+            /// Writes each request under its alias to `serializer`.
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                let mut map = serializer.serialize_map(Some(self.0.len()))?;
+                for (alias, request) in self.0 {
+                    map.serialize_entry(alias, request)?;
+                }
+                map.end()
+            }
+        }
+
         let mut map = serializer.serialize_map(Some(10))?;
         map.serialize_entry("id", &self.id)?;
         map.serialize_entry("title", &self.title)?;
@@ -475,8 +717,8 @@ impl Serialize for Declaration {
         map.serialize_entry("category", &self.category)?;
         map.serialize_entry("overlay", &self.overlay)?;
         map.serialize_entry("inputs", &OrderedInputs(&self.inputs))?;
-        map.serialize_entry("requests", &Map::new())?;
-        map.serialize_entry("periods", &Vec::<String>::new())?;
+        map.serialize_entry("requests", &OrderedRequests(&self.requests))?;
+        map.serialize_entry("periods", &self.periods)?;
         map.serialize_entry("metrics", &self.metrics)?;
         if !self.properties.is_empty() {
             map.serialize_entry("strategy", &self.properties)?;
@@ -537,6 +779,12 @@ struct DeclarationWire {
     /// Inputs in declaration order.
     #[serde(default, deserialize_with = "ordered_inputs")]
     inputs: Vec<(String, InputWire)>,
+    /// Requests in declaration order.
+    #[serde(default, deserialize_with = "ordered_requests")]
+    requests: Vec<(String, Request)>,
+    /// Calendar periods.
+    #[serde(default)]
+    periods: Vec<String>,
     /// Filter metrics.
     #[serde(default)]
     metrics: Vec<FilterMetric>,
@@ -563,6 +811,34 @@ fn ordered_inputs<'de, D: Deserializer<'de>>(
         /// Describes the expected object to `formatter`.
         fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
             formatter.write_str("an object of inputs keyed by name")
+        }
+
+        /// Collects every entry of `map` in order.
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut entries = Vec::new();
+            while let Some(entry) = map.next_entry()? {
+                entries.push(entry);
+            }
+            Ok(entries)
+        }
+    }
+
+    deserializer.deserialize_map(Entries)
+}
+
+/// Reads a JSON object of requests from `deserializer`, keeping key order.
+fn ordered_requests<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<(String, Request)>, D::Error> {
+    /// Visitor collecting map entries in order.
+    struct Entries;
+
+    impl<'de> Visitor<'de> for Entries {
+        type Value = Vec<(String, Request)>;
+
+        /// Describes the expected object to `formatter`.
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("an object of requests keyed by alias")
         }
 
         /// Collects every entry of `map` in order.
@@ -614,6 +890,8 @@ impl<'de> Deserialize<'de> for Declaration {
             category: wire.category,
             overlay: wire.overlay,
             inputs,
+            requests: wire.requests,
+            periods: wire.periods,
             metrics: wire.metrics,
             properties: wire.strategy,
         })
@@ -751,6 +1029,111 @@ mod tests {
         assert_eq!(back, declaration);
         let names: Vec<_> = back.inputs.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, ["length", "source", "alpha"]);
+    }
+
+    /// Checks that a request serializes in Python's `Request.to_json`
+    /// shape: the fixed fields always, the optional ones only when set.
+    #[test]
+    fn requests_serialize_in_python_shape() {
+        let plain = Request::new("4h");
+        let json = serde_json::to_string(&plain).expect("serializes");
+        assert_eq!(json, r#"{"tf":"4h","instrument_id":null,"limit":500}"#);
+        let full = Request::new("auto")
+            .symbol("binance:perp:BTCUSDT")
+            .limit(5_000)
+            .intrabars(true)
+            .tf_input("resolution")
+            .unless("quote_turnover")
+            .unless_input("deep");
+        let json = serde_json::to_string(&full).expect("serializes");
+        assert_eq!(
+            json,
+            r#"{"tf":"auto","instrument_id":"binance:perp:BTCUSDT","limit":5000,"intrabars":true,"tf_input":"resolution","unless":"quote_turnover","unless_input":"deep"}"#
+        );
+        let back: Request = serde_json::from_str(&json).expect("parses");
+        assert_eq!(back, full);
+    }
+
+    /// Checks that declared requests and periods serialize in declaration
+    /// order and read back.
+    #[test]
+    fn declaration_requests_and_periods_round_trip() {
+        let declaration = sample()
+            .request("htf", Request::new("4h"))
+            .request(
+                "btc",
+                Request::new("1h").symbol("binance:perp:BTCUSDT").limit(200),
+            )
+            .period("1d")
+            .period("1w");
+        let json = serde_json::to_string(&declaration).expect("serializes");
+        assert!(json.contains(
+            r#""requests":{"htf":{"tf":"4h","instrument_id":null,"limit":500},"btc":{"tf":"1h","instrument_id":"binance:perp:BTCUSDT","limit":200}}"#
+        ));
+        assert!(json.contains(r#""periods":["1d","1w"]"#));
+        let back: Declaration = serde_json::from_str(&json).expect("parses");
+        assert_eq!(back, declaration);
+        let aliases: Vec<_> = back
+            .requests
+            .iter()
+            .map(|(alias, _)| alias.as_str())
+            .collect();
+        assert_eq!(aliases, ["htf", "btc"]);
+    }
+
+    /// Checks that the request and period rules of the Python catalog
+    /// reject malformed declarations.
+    #[test]
+    fn request_and_period_rules_are_checked() {
+        let valid = sample().request("htf", Request::new("4h")).period("1d");
+        assert_eq!(valid.validate(), Ok(()));
+        let cases = [
+            // More than four requests.
+            sample()
+                .request("a", Request::new("1h"))
+                .request("b", Request::new("1h"))
+                .request("c", Request::new("1h"))
+                .request("d", Request::new("1h"))
+                .request("e", Request::new("1h")),
+            // Alias not an identifier.
+            sample().request("9x", Request::new("1h")),
+            // Duplicate alias.
+            sample()
+                .request("htf", Request::new("1h"))
+                .request("htf", Request::new("4h")),
+            // Unknown timeframe.
+            sample().request("htf", Request::new("7h")),
+            // `auto` without intrabars.
+            sample().request("htf", Request::new("auto")),
+            // Ordinary limit over five hundred.
+            sample().request("htf", Request::new("1h").limit(501)),
+            // Zero limit.
+            sample().request("htf", Request::new("1h").limit(0)),
+            // `unless` without intrabars.
+            sample().request("htf", Request::new("1h").unless("quote_turnover")),
+            // Unknown `unless` field.
+            sample().request("htf", Request::new("1h").intrabars(true).unless("volume")),
+            // Unknown period.
+            sample().period("2h"),
+            // Duplicate period.
+            sample().period("1d").period("1d"),
+        ];
+        for declaration in cases {
+            assert!(
+                declaration.validate().is_err(),
+                "{declaration:?} must be rejected"
+            );
+        }
+        // Intrabars may fetch five thousand bars and use `auto` and `unless`.
+        let intrabar = sample().request(
+            "deep",
+            Request::new("auto")
+                .limit(5_000)
+                .intrabars(true)
+                .unless("trade_count")
+                .unless_input("deep"),
+        );
+        assert_eq!(intrabar.validate(), Ok(()));
     }
 
     /// Checks that defaults fill missing params and declared bounds,

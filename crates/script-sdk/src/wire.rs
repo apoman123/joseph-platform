@@ -135,6 +135,17 @@ pub struct GuestInput {
     /// or the run did not declare `use_bar_magnifier`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub intrabars: Vec<Vec<Bar>>,
+    /// Additional series the script declared with `Declaration::request`,
+    /// by alias; the host fetches them before the run and the script reads
+    /// them with [`crate::Context::request`]. Empty where the script
+    /// declares no requests.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra_series: BTreeMap<String, Vec<Bar>>,
+    /// Calendar periods the script declared, by period; each bar's
+    /// `[start, next start]` bounds in milliseconds, computed by the host.
+    /// Empty where the script declares no periods.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub periods: BTreeMap<String, Vec<(i64, i64)>>,
     /// Canonical instrument being evaluated.
     #[serde(default)]
     pub instrument_id: String,

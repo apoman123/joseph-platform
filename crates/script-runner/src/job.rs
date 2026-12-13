@@ -6,6 +6,7 @@ use joseph_script_sdk::wire::{Bar, RunResult, Simulation};
 use joseph_script_sdk::{ABI_VERSION, Role, SDK_VERSION};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 /// Version of the [`Job`] document itself.
@@ -69,6 +70,16 @@ pub struct Job {
     /// chart bar, aligned with `bars`; empty where the host fetched none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub intrabars: Vec<Vec<Bar>>,
+    /// Additional series the script declared with `request`, by alias; the
+    /// host fetches them before the run and the guest reads them with
+    /// [`joseph_script_sdk::Context::request`]. Empty where the script
+    /// declares no requests.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra_series: BTreeMap<String, Vec<Bar>>,
+    /// Calendar periods the script declared (`1d`, `1w` or `1M`), by
+    /// period, each bar's `[start, next start]` bounds in milliseconds.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub periods: BTreeMap<String, Vec<(i64, i64)>>,
     /// Canonical instrument being evaluated.
     #[serde(default)]
     pub instrument_id: String,
@@ -113,6 +124,8 @@ impl Job {
             params: Map::new(),
             bars: Vec::new(),
             intrabars: Vec::new(),
+            extra_series: BTreeMap::new(),
+            periods: BTreeMap::new(),
             instrument_id: String::new(),
             timeframe: String::new(),
             snapshot: Map::new(),

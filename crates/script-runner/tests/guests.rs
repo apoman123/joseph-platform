@@ -44,6 +44,10 @@ struct Case {
     guest: String,
     /// Inputs given to both scripts.
     params: Map<String, Value>,
+    /// Additional series by request alias: which named series the case
+    /// feeds to the scripts' `ctx.request` reads.
+    #[serde(default)]
+    extra: BTreeMap<String, String>,
     /// Simulated account settings.
     #[serde(default)]
     simulation: Simulation,
@@ -394,6 +398,12 @@ fn guests_describe_their_role_and_inputs() {
             vec!["fast", "slow"],
         ),
         (
+            "guest_strategy_htf",
+            Role::Strategy,
+            "rust_htf_filter_strategy",
+            vec![],
+        ),
+        (
             "guest_filter_trend",
             Role::Filter,
             "rust_above_average",
@@ -458,6 +468,10 @@ fn rust_and_python_scripts_agree_for_every_role() {
             job.strategy_settings.clone_from(&case.strategy_settings);
             job.instrument_id = format!("parity:spot:{series}");
             job.timeframe = "1h".to_owned();
+            for (alias, extra) in &case.extra {
+                job.extra_series
+                    .insert(alias.clone(), fixture.series[extra].clone());
+            }
             let output = runner
                 .run(&module, &job)
                 .unwrap_or_else(|error| panic!("{label}: {error}"));

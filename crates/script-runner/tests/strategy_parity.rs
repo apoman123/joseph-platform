@@ -294,6 +294,94 @@ fn without_properties(report: &Value) -> Value {
     report
 }
 
+/// The case `strategy-htf` of `expected.json`: its chart bars, the 4h
+/// series its request reads and the Python twin's order record.
+fn htf_case() -> (Vec<Bar>, Vec<Bar>, Backtest) {
+    let text =
+        std::fs::read_to_string(parity_dir().join("expected.json")).expect("expected.json exists");
+    let fixture: Value = serde_json::from_str(&text).expect("expected.json is JSON");
+    let bars: Vec<Bar> =
+        serde_json::from_value(fixture["series"]["main"].clone()).expect("main bars");
+    let htf: Vec<Bar> =
+        serde_json::from_value(fixture["series"]["htf4h"].clone()).expect("htf4h bars");
+    let case = fixture["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["name"] == "strategy-htf")
+        .expect("expected.json has the strategy-htf case; run generate.py");
+    let record = serde_json::from_value(case["expected"]["main"]["backtest"].clone())
+        .expect("the Python twin reported its orders");
+    (bars, htf, record)
+}
+
+/// [`host_outcome`] for scripts without inputs.
+fn htf_outcome(bars: &[Bar], record: Backtest) -> Value {
+    let run = HostRun {
+        settings: base_settings(),
+        bars: broker_bars(bars),
+        timeframe: "1h".into(),
+        record,
+        context: ReportContext {
+            symbol: Some("parity:perp:MAIN".into()),
+            timeframe: Some("1h".into()),
+            inputs: vec![],
+        },
+        intrabars: vec![],
+    };
+    let verified = verify_run(&run).unwrap_or_else(|error| panic!("the record verifies: {error}"));
+    json!({"strategy": verified.report, "summary": verified.summary})
+}
+
+/// Runs the `strategy-htf` guest on `bars` with its 4h series and returns
+/// its order record.
+fn htf_guest_record(bars: &[Bar], htf: &[Bar]) -> Backtest {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
+    let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+    let artifacts = build_guests(&request).unwrap_or_else(|error| panic!("building: {error}"));
+    let wasm = artifacts
+        .iter()
+        .find(|artifact| artifact.name == "guest_strategy_htf")
+        .expect("the strategy-htf guest is built");
+    let bytes = std::fs::read(&wasm.path).expect("readable module");
+    let runner = Runner::new(Limits::default()).expect("engine starts");
+    let module = runner.load(&bytes).expect("module loads");
+    let mut job =
+        Job::new("strategy-htf", 1, "sha256:parity", Role::Strategy).with_bars(bars.to_vec());
+    job.instrument_id = "parity:spot:main".to_owned();
+    job.timeframe = "1h".to_owned();
+    job.extra_series.insert("htf".to_owned(), htf.to_vec());
+    let output = runner.run(&module, &job).expect("the guest runs");
+    output
+        .result
+        .backtest
+        .expect("the guest reports its orders")
+}
+
+/// Runs the Pine HTF twin on `bars` through the Pine host and returns its
+/// result.
+fn pine_htf_result(bars: &[Bar]) -> Value {
+    let source = std::fs::read_to_string(parity_dir().join("strategy_htf.pine"))
+        .expect("the Pine HTF twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": "strategy-htf",
+        "kind": "strategy",
+        "instrument": instrument(),
+        "timeframe": "1h",
+        "bars": bars,
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
 /// Checks that all three languages fill alike and report alike, and that
 /// the strategy exercised limit and stop entries, every bracket leg and the
 /// periodic close.
@@ -355,6 +443,55 @@ fn pine_python_and_rust_strategies_agree() {
     assert!(
         fills.iter().any(|fill| fill["comment"] == "periodic"),
         "the periodic close fills"
+    );
+}
+
+/// Checks that the higher-timeframe filter fills and reports alike on all
+/// three languages, and that the strategy traded in both directions.
+#[test]
+fn htf_filter_strategies_agree_across_languages() {
+    let (bars, htf, python) = htf_case();
+    let python = htf_outcome(&bars, python);
+    let rust = htf_outcome(&bars, htf_guest_record(&bars, &htf));
+    let pine = pine_htf_result(&bars);
+    let pine_strategy = &pine["strategy"];
+    for (label, sdk) in [("python", &python), ("rust", &rust)] {
+        assert_eq!(
+            sdk["strategy"]["fills"], pine_strategy["fills"],
+            "{label} fills differ from Pine's"
+        );
+        assert_eq!(
+            sdk["strategy"]["pending"], pine_strategy["pending"],
+            "{label} waiting orders differ from Pine's"
+        );
+        assert_eq!(
+            without_properties(&sdk["strategy"]["report"]),
+            without_properties(&pine_strategy["report"]),
+            "{label} Strategy Report differs from Pine's"
+        );
+        for field in [
+            "fills",
+            "trades",
+            "orders",
+            "position_size",
+            "equity_curve",
+            "metrics",
+        ] {
+            assert_eq!(
+                sdk["summary"][field], pine[field],
+                "{label} {field} differs from Pine's"
+            );
+        }
+    }
+    let fills = pine_strategy["fills"].as_array().expect("fills");
+    assert!(fills.len() >= 2, "the strategy should trade; {fills:?}");
+    let comments: Vec<&str> = fills
+        .iter()
+        .filter_map(|fill| fill["comment"].as_str())
+        .collect();
+    assert!(
+        comments.contains(&"htf up") && comments.contains(&"htf down"),
+        "both directions fill: {comments:?}"
     );
 }
 

@@ -9,6 +9,7 @@ use joseph_script_sdk::{ABI_VERSION, Role};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -106,6 +107,12 @@ struct GuestInputRef<'a> {
     /// The bar magnifier's lower-timeframe bars inside each chart bar.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     intrabars: &'a [Vec<Bar>],
+    /// Declared additional series, by alias.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    extra_series: &'a BTreeMap<String, Vec<Bar>>,
+    /// Declared calendar periods, by period.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    periods: &'a BTreeMap<String, Vec<(i64, i64)>>,
     /// Instrument id.
     instrument_id: &'a str,
     /// Source resolution.
@@ -361,6 +368,8 @@ impl Runner {
             params: &job.params,
             bars: &job.bars,
             intrabars: &job.intrabars,
+            extra_series: &job.extra_series,
+            periods: &job.periods,
             instrument_id: &job.instrument_id,
             timeframe: &job.timeframe,
             snapshot: &job.snapshot,
@@ -568,6 +577,10 @@ mod tests {
     fn borrowed_job_document_matches_the_sdk_shape() {
         let bars = vec![Bar::new(1, 1.0, 2.0, 0.5, 1.5, 3.0)];
         let intrabars = vec![vec![Bar::new(1, 1.0, 1.5, 0.8, 1.2, 1.0)]];
+        let mut extra_series = BTreeMap::new();
+        extra_series.insert("htf".into(), vec![Bar::new(2, 1.5, 2.5, 1.0, 2.0, 4.0)]);
+        let mut periods = BTreeMap::new();
+        periods.insert("1d".into(), vec![(0, 86_400_000)]);
         let mut params = Map::new();
         params.insert("length".into(), Value::from(3));
         let json = serde_json::to_vec(&GuestInputRef {
@@ -576,6 +589,8 @@ mod tests {
             params: &params,
             bars: &bars,
             intrabars: &intrabars,
+            extra_series: &extra_series,
+            periods: &periods,
             instrument_id: "test:spot:AAA",
             timeframe: "1m",
             snapshot: &Map::new(),
@@ -586,6 +601,8 @@ mod tests {
         let input: GuestInput = serde_json::from_slice(&json).expect("parses");
         assert_eq!(input.bars, bars);
         assert_eq!(input.intrabars, intrabars);
+        assert_eq!(input.extra_series, extra_series);
+        assert_eq!(input.periods, periods);
         assert_eq!(input.role, Role::Alert);
         assert_eq!(input.params, params);
         assert_eq!(input.timeframe, "1m");

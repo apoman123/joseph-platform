@@ -54,6 +54,7 @@ def make_bars(count, start, drift):
         bars.append(
             {
                 "time_ms": START_MS + index * HOUR_MS,
+                "end_ms": START_MS + (index + 1) * HOUR_MS,
                 "open": previous,
                 "high": round(
                     max(previous, close) + 0.6 + 0.4 * abs(math.sin(index)), 4
@@ -76,6 +77,57 @@ SERIES = {
     "falling": make_bars(60, 80.0, -0.8),
     "short": make_bars(8, 20.0, 0.0),
 }
+
+
+def _close_bucket(group, time_ms, bucket_ms):
+    """Closes one aggregated bucket into a bar dictionary.
+
+    Args:
+        group: Hourly bars of the bucket, in time order.
+        time_ms: Start time of the aggregated bar.
+        bucket_ms: Length of the aggregated bar, in milliseconds.
+
+    Returns:
+        Aggregated bar dictionary with ``end_ms`` set.
+    """
+    return {
+        "time_ms": time_ms,
+        "end_ms": time_ms + bucket_ms,
+        "open": group[0]["open"],
+        "high": round(max(bar["high"] for bar in group), 4),
+        "low": round(min(bar["low"] for bar in group), 4),
+        "close": group[-1]["close"],
+        "volume": round(sum(bar["volume"] for bar in group), 3),
+        "is_final": True,
+    }
+
+
+def aggregate_htf(bars, bucket_ms):
+    """Aggregates hourly bars into epoch-aligned higher-timeframe bars.
+
+    Args:
+        bars: Hourly bar dictionaries in time order.
+        bucket_ms: Length of one higher-timeframe bar, in milliseconds.
+
+    Returns:
+        Aggregated bar dictionaries with ``end_ms`` set, in time order.
+    """
+    out = []
+    group = []
+    bucket = None
+    for bar in bars:
+        index = bar["time_ms"] // bucket_ms
+        if bucket is not None and index != bucket:
+            out.append(_close_bucket(group, bucket * bucket_ms, bucket_ms))
+            group = []
+        bucket = index
+        group.append(bar)
+    if group:
+        out.append(_close_bucket(group, bucket * bucket_ms, bucket_ms))
+    return out
+
+
+SERIES["htf4h"] = aggregate_htf(SERIES["main"], 4 * HOUR_MS)
 
 CASES = [
     {
@@ -135,6 +187,15 @@ CASES = [
         "guest": "guest_strategy_orders",
         "params": {"fast": 5, "slow": 20},
         "series": ["main"],
+    },
+    {
+        "name": "strategy-htf",
+        "role": "strategy",
+        "script": "strategy_htf.py",
+        "guest": "guest_strategy_htf",
+        "params": {},
+        "series": ["main"],
+        "extra": {"htf": "htf4h"},
     },
     {
         "name": "filter-trend",
@@ -210,12 +271,16 @@ def run_case(case):
                 else None,
             }
     else:
+        extra = {
+            alias: SERIES[series] for alias, series in case.get("extra", {}).items()
+        }
         for name in case["series"]:
             result = worker.evaluate(
                 {
                     **bundle,
                     "instrument_id": f"parity:spot:{name}",
                     "bars": SERIES[name],
+                    "extra_series": extra,
                 }
             )
             expected[name] = normalize(result, case["role"])

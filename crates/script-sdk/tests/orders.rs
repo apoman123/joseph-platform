@@ -18,6 +18,7 @@ use joseph_script_sdk::{
 };
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 
 /// What a test strategy does on bar `index`.
 type Plan = fn(usize, &mut StrategyContext) -> Result<(), ScriptError>;
@@ -76,6 +77,8 @@ fn job(prices: &[(f64, f64, f64, f64)], settings: Option<RunSettings>) -> GuestI
         params: Map::new(),
         bars: bars(prices),
         intrabars: Vec::new(),
+        extra_series: BTreeMap::new(),
+        periods: BTreeMap::new(),
         instrument_id: "test:spot:AAA".into(),
         timeframe: "1h".into(),
         snapshot: Map::new(),

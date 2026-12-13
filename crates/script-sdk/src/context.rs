@@ -112,6 +112,35 @@ fn is_hex_color(color: &str) -> bool {
     })
 }
 
+/// One OHLCV field of a declared additional series, mirroring the field
+/// names Python's `Context.request` accepts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RequestField {
+    /// The open price.
+    Open,
+    /// The high price.
+    High,
+    /// The low price.
+    Low,
+    /// The close price.
+    Close,
+    /// The bar volume.
+    Volume,
+}
+
+impl RequestField {
+    /// Returns the field's value on `bar`.
+    fn value(self, bar: &Bar) -> f64 {
+        match self {
+            Self::Open => bar.open,
+            Self::High => bar.high,
+            Self::Low => bar.low,
+            Self::Close => bar.close,
+            Self::Volume => bar.volume,
+        }
+    }
+}
+
 /// Closed-bar history, inputs and the visual and alert API of one run.
 #[derive(Debug)]
 pub struct Context {
@@ -131,6 +160,17 @@ pub struct Context {
     instrument_id: String,
     /// Source resolution.
     timeframe: String,
+    /// Declared additional series, by alias; the host fetched them before
+    /// the run and scripts read them with [`Context::request`].
+    extra_series: BTreeMap<String, Vec<Bar>>,
+    /// Declared calendar periods, by period; each bar's `[start, next]`
+    /// bounds in milliseconds, read with [`Context::period`].
+    periods: BTreeMap<String, Vec<(i64, i64)>>,
+    /// Read cursors of [`Context::intrabars`], by alias.
+    intrabar_cursors: BTreeMap<String, usize>,
+    /// Read cursors of [`Context::closed_bar`], by alias; -1 before the
+    /// first read.
+    closed_cursors: BTreeMap<String, i64>,
     /// Filter market snapshot.
     snapshot: Map<String, Value>,
     /// Plot series in first-plotted order.
@@ -156,6 +196,10 @@ impl Context {
             inputs,
             instrument_id: input.instrument_id,
             timeframe: input.timeframe,
+            extra_series: input.extra_series,
+            periods: input.periods,
+            intrabar_cursors: BTreeMap::new(),
+            closed_cursors: BTreeMap::new(),
             snapshot: input.snapshot,
             plots: Vec::new(),
             plot_styles: BTreeMap::new(),
@@ -235,6 +279,179 @@ impl Context {
     /// Returns the source resolution, such as "1h".
     pub fn timeframe(&self) -> &str {
         &self.timeframe
+    }
+
+    /// Returns the declared additional series `alias`, oldest first, or
+    /// `None` when the script declares no such request.
+    pub fn extra_series(&self, alias: &str) -> Option<&[Bar]> {
+        self.extra_series.get(alias).map(Vec::as_slice)
+    }
+
+    /// Returns the `field` values of declared series `alias` whose bars
+    /// were already closed at the current bar's close, oldest first.
+    ///
+    /// This is the no-look-ahead read of another symbol or resolution: the
+    /// host fetched the series, and only bars closed by the current bar's
+    /// close time are returned. Mirrors Python's
+    /// `ctx.request(alias, field)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidInput`] when `alias` is not one the
+    /// script declared.
+    pub fn request(&self, alias: &str, field: RequestField) -> Result<Vec<f64>, ScriptError> {
+        self.request_window(alias, field, None)
+    }
+
+    /// Returns the `field` values of declared series `alias` restricted to
+    /// the lower-timeframe bars inside the current chart bar, oldest
+    /// first. Mirrors Python's `ctx.request(alias, field, intrabars=True)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidInput`] when `alias` is not one the
+    /// script declared.
+    pub fn request_intrabars(
+        &self,
+        alias: &str,
+        field: RequestField,
+    ) -> Result<Vec<f64>, ScriptError> {
+        let bar = self.bar();
+        self.request_window(alias, field, Some(bar.time_ms))
+    }
+
+    /// Returns the `field` values of declared series `alias` whose bars
+    /// closed by the current bar's close, optionally also starting at or
+    /// after `start`.
+    fn request_window(
+        &self,
+        alias: &str,
+        field: RequestField,
+        start: Option<i64>,
+    ) -> Result<Vec<f64>, ScriptError> {
+        let series = self
+            .extra_series
+            .get(alias)
+            .ok_or_else(|| ScriptError::InvalidInput {
+                name: alias.to_owned(),
+                reason:
+                    "is not a declared request; declare the requested series alias in the script"
+                        .to_owned(),
+            })?;
+        let end = self.bar().end_ms.unwrap_or(self.bar().time_ms);
+        Ok(series
+            .iter()
+            .filter(|bar| {
+                bar.end_ms.unwrap_or(bar.time_ms) <= end
+                    && start.is_none_or(|start| bar.time_ms >= start)
+            })
+            .map(|bar| field.value(bar))
+            .collect())
+    }
+
+    /// Returns the declared lower-timeframe bars inside the current chart
+    /// bar, oldest first; empty where the host fetched none. Successive
+    /// calls advance a cursor, so a whole run reads each intrabar once.
+    /// Mirrors Python's `ctx.intrabars(alias)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidInput`] when `alias` is not one the
+    /// script declared.
+    pub fn intrabars(&mut self, alias: &str) -> Result<Vec<Bar>, ScriptError> {
+        let series = self
+            .extra_series
+            .get(alias)
+            .ok_or_else(|| ScriptError::InvalidInput {
+                name: alias.to_owned(),
+                reason:
+                    "is not a declared request; declare the requested series alias in the script"
+                        .to_owned(),
+            })?;
+        let bar = self.bar();
+        let start = bar.time_ms;
+        let end = bar.end_ms.unwrap_or(start);
+        let index = self
+            .intrabar_cursors
+            .get(alias)
+            .copied()
+            .unwrap_or_default();
+        let mut index = index;
+        while index < series.len() && series[index].time_ms < start {
+            index += 1;
+        }
+        self.intrabar_cursors.insert(alias.to_owned(), index);
+        let mut found = Vec::new();
+        while index < series.len() && series[index].end_ms.unwrap_or(series[index].time_ms) <= end {
+            found.push(series[index].clone());
+            index += 1;
+        }
+        Ok(found)
+    }
+
+    /// Returns the latest declared-series bar closed by the current close,
+    /// or `None` before the first one. Mirrors Python's
+    /// `ctx.closed_bar(alias)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidInput`] when `alias` is not one the
+    /// script declared.
+    pub fn closed_bar(&mut self, alias: &str) -> Result<Option<Bar>, ScriptError> {
+        let series = self
+            .extra_series
+            .get(alias)
+            .ok_or_else(|| ScriptError::InvalidInput {
+                name: alias.to_owned(),
+                reason:
+                    "is not a declared request; declare the requested series alias in the script"
+                        .to_owned(),
+            })?;
+        let bar = self.bar();
+        let end = bar.end_ms.unwrap_or(bar.time_ms);
+        let mut index = self.closed_cursors.get(alias).copied().unwrap_or(-1);
+        while index + 1 < series.len() as i64 {
+            let next = &series[(index + 1) as usize];
+            if next.end_ms.unwrap_or(next.time_ms) > end {
+                break;
+            }
+            index += 1;
+        }
+        self.closed_cursors.insert(alias.to_owned(), index);
+        Ok(if index >= 0 {
+            Some(series[index as usize].clone())
+        } else {
+            None
+        })
+    }
+
+    /// Returns the `[start, next start]` bounds, in UTC milliseconds, of
+    /// the calendar period `tf` containing the current bar, on the
+    /// instrument's session calendar. Mirrors Python's `ctx.period(tf)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidInput`] when `tf` is not one the
+    /// script declared, or the host computed no bounds for it.
+    pub fn period(&self, tf: &str) -> Result<(i64, i64), ScriptError> {
+        let bounds = self
+            .periods
+            .get(tf)
+            .ok_or_else(|| ScriptError::InvalidInput {
+                name: tf.to_owned(),
+                reason: "is not a declared period; declare it in the script".to_owned(),
+            })?;
+        let index = self
+            .visible
+            .checked_sub(1)
+            .ok_or_else(|| ScriptError::InvalidJob("no bar is visible".to_owned()))?;
+        bounds
+            .get(index)
+            .copied()
+            .ok_or_else(|| ScriptError::InvalidInput {
+                name: tf.to_owned(),
+                reason: "the host computed no bounds for this period".to_owned(),
+            })
     }
 
     /// Returns the filter's market snapshot; empty for other roles.
@@ -901,6 +1118,8 @@ mod tests {
             params: Map::new(),
             bars,
             intrabars: Vec::new(),
+            extra_series: BTreeMap::new(),
+            periods: BTreeMap::new(),
             instrument_id: "test:spot:AAA".into(),
             timeframe: "1m".into(),
             snapshot: Map::new(),
@@ -1061,5 +1280,153 @@ mod tests {
             StrategyContext::new(context(Role::Strategy), unknown),
             Err(ScriptError::InvalidInput { .. })
         ));
+    }
+
+    /// Returns a context over eight hourly chart bars with a declared 4h
+    /// series (`htf`), a declared 5m series (`deep`) and a `1d` period,
+    /// advanced through `visible` bars.
+    fn request_context(visible: usize) -> Context {
+        let bars: Vec<Bar> = (0..8)
+            .map(|index| {
+                let mut bar = Bar::new(
+                    index * 3_600_000,
+                    100.0 + index as f64,
+                    101.0,
+                    99.0,
+                    100.0 + index as f64,
+                    10.0,
+                );
+                bar.end_ms = Some((index + 1) * 3_600_000);
+                bar
+            })
+            .collect();
+        let htf: Vec<Bar> = (0..2)
+            .map(|index| {
+                let mut bar = Bar::new(
+                    index * 14_400_000,
+                    100.0,
+                    105.0,
+                    95.0,
+                    102.0 + index as f64,
+                    20.0,
+                );
+                bar.end_ms = Some((index + 1) * 14_400_000);
+                bar
+            })
+            .collect();
+        let deep: Vec<Bar> = (0..24)
+            .map(|index| {
+                let mut bar = Bar::new(index * 300_000, 100.0, 100.5, 99.5, 100.0, 1.0);
+                bar.end_ms = Some((index + 1) * 300_000);
+                bar
+            })
+            .collect();
+        let mut extra_series = BTreeMap::new();
+        extra_series.insert("htf".into(), htf);
+        extra_series.insert("deep".into(), deep);
+        let mut periods = BTreeMap::new();
+        periods.insert("1d".into(), vec![(0, 86_400_000); 8]);
+        let input = GuestInput {
+            abi: crate::ABI_VERSION,
+            role: Role::Indicator,
+            params: Map::new(),
+            bars,
+            intrabars: Vec::new(),
+            extra_series,
+            periods,
+            instrument_id: "test:spot:AAA".into(),
+            timeframe: "1h".into(),
+            snapshot: Map::new(),
+            simulation: crate::wire::Simulation::default(),
+            strategy_settings: None,
+        };
+        let inputs = Inputs::resolve(&Declaration::new("t"), &Map::new()).expect("no inputs");
+        let mut ctx = Context::new(Role::Indicator, inputs, input);
+        for _ in 0..visible {
+            ctx.advance();
+        }
+        ctx
+    }
+
+    /// Checks that requested series read only bars closed by the current
+    /// bar's close, mirroring Python's `ctx.request`.
+    #[test]
+    fn requests_read_only_closed_bars() {
+        // Chart bar 0 (closes at 1h): the 4h bar started at 0 is not closed.
+        let ctx = request_context(1);
+        assert_eq!(ctx.request("htf", RequestField::Close), Ok(vec![]));
+        // Chart bar 3 (closes at 4h): the first 4h bar just closed.
+        let ctx = request_context(4);
+        assert_eq!(ctx.request("htf", RequestField::Close), Ok(vec![102.0]));
+        assert_eq!(ctx.request("htf", RequestField::Open), Ok(vec![100.0]));
+        // Chart bar 7 (closes at 8h): both 4h bars closed.
+        let ctx = request_context(8);
+        assert_eq!(
+            ctx.request("htf", RequestField::Close),
+            Ok(vec![102.0, 103.0])
+        );
+        // An undeclared alias stops the run.
+        assert!(matches!(
+            ctx.request("missing", RequestField::Close),
+            Err(ScriptError::InvalidInput { .. })
+        ));
+    }
+
+    /// Checks that the intrabar reads advance their cursors like Python's.
+    #[test]
+    fn intrabar_reads_advance_their_cursors() {
+        let mut ctx = request_context(1);
+        assert_eq!(ctx.intrabars("deep").expect("declared").len(), 12);
+        // A second read at the same bar re-reads the same window.
+        assert_eq!(ctx.intrabars("deep").expect("declared").len(), 12);
+        // The next chart bar reads the next window, so a whole run reads
+        // each intrabar once.
+        assert!(ctx.advance());
+        assert_eq!(ctx.intrabars("deep").expect("declared").len(), 12);
+        assert!(matches!(
+            ctx.intrabars("missing"),
+            Err(ScriptError::InvalidInput { .. })
+        ));
+    }
+
+    /// Checks that closed_bar reads the latest closed series bar.
+    #[test]
+    fn closed_bar_reads_the_latest_closed_bar() {
+        let mut ctx = request_context(1);
+        assert_eq!(ctx.closed_bar("htf").expect("declared"), None);
+        let mut ctx = request_context(4);
+        assert_eq!(
+            ctx.closed_bar("htf")
+                .expect("declared")
+                .map(|bar| bar.close),
+            Some(102.0)
+        );
+        let mut ctx = request_context(8);
+        assert_eq!(
+            ctx.closed_bar("htf")
+                .expect("declared")
+                .map(|bar| bar.close),
+            Some(103.0)
+        );
+    }
+
+    /// Checks that period reads the declared calendar period's bounds and
+    /// request_intrabars restricts to the current chart bar.
+    #[test]
+    fn period_and_intrabar_requests() {
+        let ctx = request_context(3);
+        assert_eq!(ctx.period("1d"), Ok((0, 86_400_000)));
+        assert!(matches!(
+            ctx.period("1w"),
+            Err(ScriptError::InvalidInput { .. })
+        ));
+        // The 5m bars inside chart bar 0 start at or after it and close by it.
+        let ctx = request_context(1);
+        assert_eq!(
+            ctx.request_intrabars("deep", RequestField::Close),
+            Ok(vec![100.0; 12])
+        );
+        assert_eq!(ctx.extra_series("deep").map(<[Bar]>::len), Some(24));
+        assert_eq!(ctx.extra_series("missing"), None);
     }
 }

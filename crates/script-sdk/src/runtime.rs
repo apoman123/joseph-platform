@@ -231,6 +231,7 @@ mod tests {
     use crate::wire::{Bar, Simulation};
     use crate::{Input, Side, StrategyContext};
     use serde_json::Map;
+    use std::collections::BTreeMap;
 
     /// A test indicator plotting the close times a factor.
     #[derive(Default)]
@@ -315,6 +316,8 @@ mod tests {
                 })
                 .collect(),
             intrabars: Vec::new(),
+            extra_series: BTreeMap::new(),
+            periods: BTreeMap::new(),
             instrument_id: "test:spot:AAA".into(),
             timeframe: "1s".into(),
             snapshot: Map::new(),

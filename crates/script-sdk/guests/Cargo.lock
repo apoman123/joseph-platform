@@ -38,6 +38,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "guest-strategy-htf"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
 name = "guest-strategy-orders"
 version = "0.1.0"
 dependencies = [

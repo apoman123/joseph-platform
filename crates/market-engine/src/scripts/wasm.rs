@@ -18,7 +18,9 @@
 //! Runs take the bundle the Python classes take: the host maps its bars,
 //! inputs, snapshot and simulation to a runner job on a blocking thread and
 //! maps the result back to the Python runner's result shape. Rust scripts
-//! declare no requests or periods.
+//! declare additional series and calendar periods like the Python classes:
+//! the host fetches the declared series into the bundle's `extra_series`
+//! and computes the period bounds, and the job carries both to the guest.
 
 use super::catalog::CatalogEntry;
 use joseph_script_runner::{GuestModule, Job, Limits, RunError, Runner};
@@ -27,7 +29,7 @@ use joseph_script_sdk::{
     wire::{Bar, RunResult, Simulation},
 };
 use serde_json::{Map, Value, json};
-use std::{collections::HashSet, fmt, path::Path, sync::Arc};
+use std::{collections::BTreeMap, collections::HashSet, fmt, path::Path, sync::Arc};
 
 /// Entry-point name of Wasm catalog scripts in ids and failures.
 pub const ENTRY: &str = "wasm";
@@ -120,6 +122,21 @@ fn inputs(declared: &[(String, joseph_script_sdk::Input)]) -> (String, Map<Strin
     (format!("{{{}}}", parts.join(",")), map)
 }
 
+/// Returns the catalog `requests` JSON object text of declared `requests`,
+/// in declaration order, and the same requests as a map. Each spec keeps
+/// the shape Python's `Request.to_json` writes, so one `SeriesRequest`
+/// parser reads both languages.
+fn requests(declared: &[(String, joseph_script_sdk::Request)]) -> (String, Map<String, Value>) {
+    let mut parts = Vec::new();
+    let mut map = Map::new();
+    for (alias, request) in declared {
+        let spec = serde_json::to_value(request).unwrap_or_default();
+        parts.push(format!("{}:{}", text(&json!(alias)), text(&spec)));
+        map.insert(alias.clone(), spec);
+    }
+    (format!("{{{}}}", parts.join(",")), map)
+}
+
 /// Describes module `file` as a catalog entry, enabled unless `disabled`.
 fn describe(file: &str, script: WasmScript, disabled: &HashSet<String>) -> CatalogEntry {
     let manifest = script.module.manifest();
@@ -145,6 +162,7 @@ fn describe(file: &str, script: WasmScript, disabled: &HashSet<String>) -> Catal
         .and_then(|value| serde_json::from_value(value).ok())
         .unwrap_or_default();
     let (inputs_text, inputs) = inputs(&declaration.inputs);
+    let (requests_text, requests) = requests(&declaration.requests);
     let enabled = !disabled.contains(&script_id);
     let head = [
         ("script_id", json!(script_id)),
@@ -163,7 +181,7 @@ fn describe(file: &str, script: WasmScript, disabled: &HashSet<String>) -> Catal
     .collect::<Vec<_>>()
     .join(",");
     let tail = format!(
-        "\"requests\":{{}},\"source_available\":false,\"source_hash\":{},\"enabled\":{}",
+        "\"requests\":{requests_text},\"source_available\":false,\"source_hash\":{},\"enabled\":{}",
         text(&json!(source_hash)),
         enabled
     );
@@ -189,10 +207,10 @@ fn describe(file: &str, script: WasmScript, disabled: &HashSet<String>) -> Catal
         title,
         overlay: declaration.overlay,
         inputs,
-        requests: Map::new(),
+        requests,
         source_hash,
         enabled,
-        periods: Vec::new(),
+        periods: declaration.periods.clone(),
         metrics,
         strategy: declaration.properties.clone(),
         language: "rust".into(),
@@ -349,6 +367,47 @@ fn job(entry: &Identity, script: &WasmScript, data: &Value) -> Result<Job, Strin
         })
         .collect::<Result<_, _>>()
         .map_err(|err| format!("ValueError: invalid intrabar bar: {err}"))?;
+    job.extra_series = data["extra_series"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(alias, bars)| {
+            let series = bars
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|bar| serde_json::from_value::<Bar>(bar.clone()))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|err| format!("ValueError: invalid extra series bar: {err}"))?;
+            Ok((alias.clone(), series))
+        })
+        .collect::<Result<BTreeMap<_, _>, String>>()?;
+    job.periods = data["periods"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(tf, bounds)| {
+            let rows = bounds
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|pair| {
+                    let pair = pair.as_array().ok_or("invalid period bounds")?;
+                    let start = pair
+                        .first()
+                        .and_then(Value::as_i64)
+                        .ok_or("invalid period start")?;
+                    let next = pair
+                        .get(1)
+                        .and_then(Value::as_i64)
+                        .ok_or("invalid period end")?;
+                    Ok((start, next))
+                })
+                .collect::<Result<Vec<_>, &str>>()
+                .map_err(|err| format!("ValueError: invalid period bounds: {err}"))?;
+            Ok((tf.clone(), rows))
+        })
+        .collect::<Result<BTreeMap<_, _>, String>>()?;
     job.instrument_id = data["instrument_id"]
         .as_str()
         .unwrap_or_default()

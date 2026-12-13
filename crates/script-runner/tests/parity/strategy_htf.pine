@@ -1,0 +1,13 @@
+//@version=6
+// SPDX-License-Identifier: MIT
+// Pine twin of guest-strategy-htf and strategy_htf.py: a higher-timeframe
+// trend filter read with request.security. The default lookahead is off,
+// so each read sees the last closed 4h bar, like ctx.request.
+strategy("HTF filter strategy (Pine)", overlay = false, initial_capital = 10000)
+htfClose = request.security(syminfo.tickerid, "4h", close)
+htfOpen = request.security(syminfo.tickerid, "4h", open)
+bullish = not na(htfClose) and not na(htfOpen) and htfClose > htfOpen
+if bullish and strategy.position_size <= 0
+    strategy.entry("Long", strategy.long, qty = 1, comment = "htf up")
+else if not bullish and not na(htfClose) and strategy.position_size > 0
+    strategy.close_all(comment = "htf down")

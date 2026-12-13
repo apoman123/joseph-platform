@@ -103,6 +103,7 @@ fn module_dir(label: &str) -> PathBuf {
         ("guest_indicator_ema", "ema.wasm"),
         ("guest_filter_trend", "trend.wasm"),
         ("guest_strategy_cross", "cross.wasm"),
+        ("guest_strategy_htf", "htf.wasm"),
         ("guest_limits_probe", "probe.wasm"),
     ] {
         std::fs::write(dir.join(file), &modules[name]).unwrap();
@@ -357,6 +358,53 @@ async fn wasm_strategies_simulate_and_required_ids_must_load() {
     assert!(
         result.get("backtest").is_none(),
         "the record stays internal"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Checks that a Wasm strategy declaring a request has the series fetched
+/// by the host and consumed: the catalog lists the request, and the run
+/// fills on the higher timeframe's direction.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn wasm_strategies_read_declared_requests() {
+    let Some(command) = python() else { return };
+    let dir = module_dir("htf");
+    let host = ScriptsHost::start(
+        settings(
+            command,
+            &dir,
+            &[],
+            &["plugin:wasm:rust_htf_filter_strategy"],
+        ),
+        None,
+    )
+    .await
+    .unwrap();
+    let entry = host
+        .catalog
+        .get("plugin:wasm:rust_htf_filter_strategy")
+        .expect("the HTF strategy is in the catalog");
+    assert_eq!(
+        entry
+            .requests
+            .get("htf")
+            .and_then(|request| request.get("tf")),
+        Some(&json!("4h"))
+    );
+    let base = serve_demo(host).await;
+    let (status, result) = post(
+        &base,
+        "/v1/scripts/plugin:wasm:rust_htf_filter_strategy/run",
+        &json!({"instrument_id": BTC, "tf": "1h", "limit": 200, "initial_equity": 1_000_000}),
+    )
+    .await;
+    assert_eq!(status, 200, "{result}");
+    Contracts::load().assert_valid("python-scripts", "ScriptResult", &result);
+    assert_eq!(result["kind"], "strategy");
+    let fills = result["metrics"]["fill_count"].as_f64().unwrap_or(0.0);
+    assert!(
+        fills >= 1.0,
+        "the 4h request should drive an entry: {result}"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
