@@ -10,9 +10,9 @@
  * the rows of the Metrics tab's sections (Returns, Benchmarking,
  * Risk-adjusted, Trades analysis, run-ups and drawdowns, Capital
  * efficiency), the profit distribution, outcomes, streaks and time
- * patterns, the Trades tab's columns with its setup and sorting, and the
- * CSV exports. Numbers here are display values only; nothing feeds an
- * order path.
+ * patterns, the Trades tab's columns with its setup and sorting, the
+ * CSV exports and the XLSX workbook. Numbers here are display values
+ * only; nothing feeds an order path.
  */
 
 import {
@@ -24,6 +24,7 @@ import {
   type ScriptResult,
   type StrategyReportOutput,
 } from '@joseph/contracts';
+import type {XlsxCell, XlsxSheet} from './xlsx';
 
 /**
  * Returns a run's Strategy Report when it carries a valid one. Every
@@ -1370,6 +1371,16 @@ export function csvDate(ms: number): string {
 }
 
 /**
+ * Formats a timestamp for the Properties rows and the XLSX export as
+ * `YYYY-MM-DD HH:mm UTC`, or an em dash when there is none.
+ * @param ms UTC epoch milliseconds.
+ * @return Date text.
+ */
+export function dateTime(ms: number | null | undefined): string {
+  return ms === null || ms === undefined ? '—' : `${csvDate(ms)} UTC`;
+}
+
+/**
  * Writes the List of trades as CSV, two rows per trade (entry, then exit,
  * or `Open` for a trade still open), as `joseph_backtest::trades_csv` does.
  * @param trades Report trades.
@@ -1413,6 +1424,26 @@ export function tradesCsv(trades: readonly BacktestTradeRow[]): string {
 }
 
 /**
+ * Returns the metric sections of the Metrics tab and the exports, in
+ * their display order.
+ * @param report Report.
+ * @return `[section, rows]` pairs.
+ */
+export function metricsSections(
+  report: BacktestReport
+): Array<[string, MetricRow[]]> {
+  return [
+    ['Returns', returnsRows(report)],
+    ['Benchmarking', benchmarkingRows(report)],
+    ['Risk-adjusted performance', riskAdjustedRows(report)],
+    ['Trades analysis', tradesAnalysisRows(report)],
+    ['Run-ups and drawdowns', excursionRows(report)],
+    ['Capital efficiency', capitalEfficiencyRows(report)],
+    ['Margin usage', marginRows(report)],
+  ];
+}
+
+/**
  * Writes every metric of the Metrics tab's tables and the Trades
  * analysis as CSV: one row per metric with All, Long and Short values
  * and percentages, in the sections' order.
@@ -1422,16 +1453,7 @@ export function tradesCsv(trades: readonly BacktestTradeRow[]): string {
  */
 export function metricsCsv(report: BacktestReport, currency: string): string {
   const lines = ['Tab,Metric,Unit,All,All %,Long,Long %,Short,Short %'];
-  const tabs: Array<[string, MetricRow[]]> = [
-    ['Returns', returnsRows(report)],
-    ['Benchmarking', benchmarkingRows(report)],
-    ['Risk-adjusted performance', riskAdjustedRows(report)],
-    ['Trades analysis', tradesAnalysisRows(report)],
-    ['Run-ups and drawdowns', excursionRows(report)],
-    ['Capital efficiency', capitalEfficiencyRows(report)],
-    ['Margin usage', marginRows(report)],
-  ];
-  for (const [tab, rows] of tabs) {
+  for (const [tab, rows] of metricsSections(report)) {
     for (const row of rows) {
       const unit =
         row.kind === 'money' ? currency : row.kind === 'percent' ? '%' : '';
@@ -1445,6 +1467,208 @@ export function metricsCsv(report: BacktestReport, currency: string): string {
     }
   }
   return `${lines.join('\n')}\n`;
+}
+
+/** The report context the Properties rows fall back to. */
+export interface ReportContext {
+  /** Symbol, when the report does not carry one. */
+  symbol?: string | null;
+  /** Timeframe, when the report does not carry one. */
+  timeframe?: string | null;
+}
+
+/**
+ * Returns the Properties tab's rows: date range, symbol info, inputs
+ * and strategy properties as `[section, [term, value]]` pairs. Shared
+ * by the Properties tab and the XLSX export.
+ * @param report Report.
+ * @param currency Account currency code.
+ * @param context Symbol/timeframe fallbacks from the source.
+ * @return Sections in display order.
+ */
+export function propertiesRows(
+  report: BacktestReport,
+  currency: string,
+  context: ReportContext = {}
+): Array<[string, Array<[string, string]>]> {
+  const p = report.properties;
+  const props = p.props;
+  const size =
+    props.qty_type === 'percent_of_equity'
+      ? `${formatQty(props.qty_value)}% of equity`
+      : props.qty_type === 'cash'
+        ? formatMoney(props.qty_value, currency)
+        : `${formatQty(props.qty_value)} contracts`;
+  const commission =
+    props.commission_type === 'percent'
+      ? `${formatPlain(props.commission_value, 4)}%`
+      : `${formatMoney(props.commission_value, currency)} per ${props.commission_type === 'cash_per_contract' ? 'contract' : 'order'}`;
+  return [
+    [
+      'Date range',
+      [
+        [
+          'Trading range',
+          `${dateTime(p.first_trade_time_ms)} — ${dateTime(p.last_trade_time_ms)}`,
+        ],
+        [
+          'Backtesting range',
+          `${dateTime(p.first_bar_time_ms)} — ${dateTime(p.last_bar_time_ms)}`,
+        ],
+        ['Bars', formatPlain(p.bars, 0)],
+      ],
+    ],
+    [
+      'Symbol info',
+      [
+        ['Symbol', p.symbol ?? context.symbol ?? '—'],
+        ['Timeframe', p.timeframe ?? context.timeframe ?? '—'],
+        ['Tick size', String(props.mintick)],
+      ],
+    ],
+    ['Strategy inputs', p.inputs.map(input => [input.name, input.value])],
+    [
+      'Strategy properties',
+      [
+        ['Initial capital', formatMoney(props.initial_capital, currency)],
+        ['Base currency', props.currency ?? 'Default'],
+        ['Order size', size],
+        ['Pyramiding', `${props.pyramiding} orders`],
+        ['Commission', commission],
+        ['Slippage', `${props.slippage} ticks`],
+        ['Margin for long positions', `${formatPlain(props.margin_long, 2)}%`],
+        [
+          'Margin for short positions',
+          `${formatPlain(props.margin_short, 2)}%`,
+        ],
+        [
+          'Recalculate',
+          [
+            props.calc_on_order_fills ? 'After order is filled' : '',
+            props.calc_on_every_tick ? 'On every tick' : '',
+          ]
+            .filter(Boolean)
+            .join(', ') || 'On bar close only',
+        ],
+        [
+          'Fill orders',
+          [
+            props.use_bar_magnifier ? 'Bar magnifier' : '',
+            props.process_orders_on_close ? 'On bar close' : '',
+            'Standard OHLC',
+          ]
+            .filter(Boolean)
+            .join(', '),
+        ],
+        ['Risk-free rate', `${formatPlain(props.risk_free_rate, 2)}%`],
+      ],
+    ],
+  ];
+}
+
+/**
+ * Returns the report as XLSX sheets — Metrics (every section, as the
+ * metrics CSV's rows), Trades (every trade's two rows, as raw numbers)
+ * and Properties — for TradingView's XLSX export.
+ * @param report Report.
+ * @param currency Account currency code.
+ * @param context Symbol/timeframe fallbacks for the Properties rows.
+ * @return Sheets in tab order.
+ */
+export function reportWorkbook(
+  report: BacktestReport,
+  currency: string,
+  context: ReportContext = {}
+): XlsxSheet[] {
+  const metrics: Array<Array<XlsxCell | null>> = [
+    [
+      'Tab',
+      'Metric',
+      'Unit',
+      'All',
+      'All %',
+      'Long',
+      'Long %',
+      'Short',
+      'Short %',
+    ],
+  ];
+  for (const [tab, rows] of metricsSections(report)) {
+    for (const row of rows) {
+      const unit =
+        row.kind === 'money' ? currency : row.kind === 'percent' ? '%' : '';
+      metrics.push([
+        tab,
+        row.label,
+        unit,
+        ...[0, 1, 2].flatMap(i => [
+          row.cells[i]?.value ?? null,
+          row.cells[i]?.pct ?? null,
+        ]),
+      ]);
+    }
+  }
+  const trades: Array<Array<XlsxCell | null>> = [
+    [
+      'Trade #',
+      'Type',
+      'Signal',
+      'Date/Time',
+      'Price',
+      'Contracts',
+      'Profit',
+      'Profit %',
+      'Cum. Profit',
+      'Cum. Profit %',
+      'Run-up',
+      'Run-up %',
+      'Drawdown',
+      'Drawdown %',
+    ],
+  ];
+  for (const row of report.trades) {
+    const side = row.long ? 'long' : 'short';
+    const ends: Array<[string, string, number | null, number | null]> = [
+      ['Entry', row.entry_signal, row.entry_time_ms, row.entry_price],
+      [
+        row.open ? 'Open' : 'Exit',
+        row.exit_signal ?? '',
+        row.exit_time_ms,
+        row.exit_price,
+      ],
+    ];
+    for (const [kind, signal, time, price] of ends) {
+      trades.push([
+        row.number,
+        `${kind} ${side}`,
+        signal,
+        time === null ? '' : csvDate(time),
+        price,
+        row.qty,
+        row.profit,
+        row.profit_pct,
+        row.cum_profit,
+        row.cum_profit_pct,
+        row.runup,
+        row.runup_pct,
+        row.drawdown,
+        row.drawdown_pct,
+      ]);
+    }
+  }
+  const properties: Array<Array<XlsxCell | null>> = [
+    ['Section', 'Property', 'Value'],
+  ];
+  for (const [section, rows] of propertiesRows(report, currency, context)) {
+    for (const [term, value] of rows) {
+      properties.push([section, term, value]);
+    }
+  }
+  return [
+    {name: 'Metrics', rows: metrics},
+    {name: 'Trades', rows: trades},
+    {name: 'Properties', rows: properties},
+  ];
 }
 
 /**

@@ -8,8 +8,9 @@
  * @fileoverview End-to-end (DEMO): the generic SMA cross sample strategy
  * added to the chart drives the Strategy Report. Every TradingView tab
  * opens, the header run controls rerun the strategy, a changed Strategy
- * Property reruns it and survives a reload, the trades export as CSV and
- * a trade shows its bar on the chart.
+ * Property reruns it and survives a reload, the trades export as CSV,
+ * the whole report exports as XLSX and a trade shows its bar on the
+ * chart.
  */
 
 import {readFile} from 'node:fs/promises';
@@ -83,6 +84,16 @@ test('the Strategy Report follows a strategy on the chart', async ({page}) => {
     'Trade #,Type,Signal,Date/Time,Price,Contracts,Profit,Profit %,Cum. Profit,Cum. Profit %,Run-up,Run-up %,Drawdown,Drawdown %'
   );
   expect(csv).toMatch(/\n1,Entry (long|short),(Long|Short),/);
+
+  // The whole report exports as XLSX (a ZIP of stored parts).
+  const [xlsxDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    report.getByRole('button', {name: 'Export report XLSX'}).click(),
+  ]);
+  expect(xlsxDownload.suggestedFilename()).toMatch(/report\.xlsx$/);
+  const xlsxPath = await xlsxDownload.path();
+  const xlsx = await readFile(xlsxPath);
+  expect([...xlsx.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
 
   // A trade shows its bar on the chart.
   await report

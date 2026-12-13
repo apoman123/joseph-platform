@@ -7,8 +7,8 @@
 /**
  * @fileoverview Tests for the Strategy Report view model: formatting, the
  * Metrics tab's section builders, the trades analysis, the Trades tab's
- * columns and the CSV exports (the trades CSV is checked against the
- * engine's own `trades_csv` test case).
+ * columns, the CSV exports (the trades CSV is checked against the
+ * engine's own `trades_csv` test case) and the XLSX workbook.
  */
 
 import type {BacktestTradeRow, ScriptResult} from '@joseph/contracts';
@@ -39,6 +39,8 @@ import {
   periodRows,
   profitHistogram,
   profitStructure,
+  propertiesRows,
+  reportWorkbook,
   returnsRows,
   riskAdjustedRows,
   sideColumns,
@@ -423,6 +425,54 @@ describe('CSV', () => {
   it('builds safe file names', () => {
     expect(exportName('SMA Cross (sample)', 'mock:perp:BTCUSD', 'trades')).toBe(
       'SMA_Cross_sample_-mock_perp_BTCUSD-trades'
+    );
+  });
+});
+
+describe('XLSX export', () => {
+  it('builds the Metrics, Trades and Properties sheets', () => {
+    const {report} = sample();
+    const sheets = reportWorkbook(report, 'USD');
+    expect(sheets.map(sheet => sheet.name)).toEqual([
+      'Metrics',
+      'Trades',
+      'Properties',
+    ]);
+    const metrics = sheets[0]?.rows ?? [];
+    expect(metrics[0]).toEqual([
+      'Tab',
+      'Metric',
+      'Unit',
+      'All',
+      'All %',
+      'Long',
+      'Long %',
+      'Short',
+      'Short %',
+    ]);
+    const net = metrics.find(
+      row => row[0] === 'Returns' && row[1] === 'Net profit'
+    );
+    expect(net?.[2]).toBe('USD');
+    expect(net?.[3]).toBe(14);
+    expect(Number(net?.[4])).toBeCloseTo(1.4);
+    // The trades keep the engine's two-rows-per-trade shape, as numbers.
+    const trades = sheets[1]?.rows ?? [];
+    expect(trades[1]?.slice(0, 5)).toEqual([
+      1,
+      'Entry long',
+      'L',
+      '1970-01-02 00:00',
+      100,
+    ]);
+    const properties = sheets[2]?.rows ?? [];
+    const capital = properties.find(row => row[1] === 'Initial capital');
+    expect(capital?.[0]).toBe('Strategy properties');
+    expect(capital?.[2]).toBe('1,000.00 USD');
+    // The Properties sheet mirrors the shared rows, plus its header.
+    const rows = propertiesRows(report, 'USD');
+    expect(properties).toHaveLength(
+      1 + rows.reduce((sum, [, terms]) => sum + terms.length, 0)
     );
   });
 });

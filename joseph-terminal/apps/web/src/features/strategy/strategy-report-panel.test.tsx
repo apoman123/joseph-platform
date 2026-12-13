@@ -162,7 +162,7 @@ describe('Strategy Report panel', () => {
     );
   });
 
-  it('exports the trades and the metrics as CSV', async () => {
+  it('exports the trades, the metrics and the whole report', async () => {
     await renderReport();
     const user = userEvent.setup();
     const created: Blob[] = [];
@@ -176,10 +176,23 @@ describe('Strategy Report panel', () => {
       .mockImplementation(() => undefined);
     await user.click(screen.getByRole('button', {name: 'Export trades CSV'}));
     await user.click(screen.getByRole('button', {name: 'Export metrics CSV'}));
-    expect(click).toHaveBeenCalledTimes(2);
-    const [trades, metrics] = await Promise.all(created.map(b => b.text()));
-    expect(trades?.split('\n')[0]).toMatch(/^Trade #,Type,Signal/);
-    expect(metrics?.split('\n')[0]).toMatch(/^Tab,Metric,Unit/);
+    await user.click(screen.getByRole('button', {name: 'Export report XLSX'}));
+    expect(click).toHaveBeenCalledTimes(3);
+    const [trades, metrics, xlsx] = created;
+    expect(xlsx?.type).toBe(
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    const [tradesText, metricsText] = await Promise.all([
+      trades?.text() ?? '',
+      metrics?.text() ?? '',
+    ]);
+    expect(tradesText.split('\n')[0]).toMatch(/^Trade #,Type,Signal/);
+    expect(metricsText.split('\n')[0]).toMatch(/^Tab,Metric,Unit/);
+    // The XLSX is a ZIP: its first bytes are the local file header.
+    const header = new Uint8Array(
+      await (xlsx?.arrayBuffer() ?? new ArrayBuffer(4))
+    ).subarray(0, 4);
+    expect([...header]).toEqual([0x50, 0x4b, 0x03, 0x04]);
   });
 
   it('reruns the backtest with changed Strategy Properties', async () => {

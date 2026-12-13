@@ -44,6 +44,7 @@ import {
   bestTimeBucket,
   benchmarkingRows,
   capitalEfficiencyRows,
+  dateTime,
   excursionRows,
   exportName,
   formatCell,
@@ -57,8 +58,10 @@ import {
   periodRows,
   profitHistogram,
   profitStructure,
+  propertiesRows,
   returnsRows,
   reportCurrency,
+  reportWorkbook,
   riskAdjustedRows,
   sideColumns,
   streakSummary,
@@ -91,6 +94,7 @@ import {
   toDateInput,
   type StrategyArgs,
 } from './strategy-properties';
+import {xlsxWorkbook} from './xlsx';
 import styles from './report.module.css';
 
 /** Props of the report panel. */
@@ -136,23 +140,17 @@ const PAGE = 100;
 const RERUN_WAIT_MS = 30_000;
 
 /**
- * Formats a UTC date-time for the report.
- * @param ms UTC epoch ms, or null.
- * @return `YYYY-MM-DD HH:mm UTC`, or an em dash.
- */
-function dateTime(ms: number | null | undefined): string {
-  return ms === null || ms === undefined
-    ? '—'
-    : `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-}
-
-/**
- * Saves text as a file through the browser.
+ * Saves a file through the browser.
  * @param name File name.
- * @param text CSV text.
+ * @param data Text or bytes.
+ * @param mime Content type; CSV unless the caller says otherwise.
  */
-function download(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], {type: 'text/csv'}));
+function download(
+  name: string,
+  data: string | Uint8Array,
+  mime = 'text/csv'
+): void {
+  const url = URL.createObjectURL(new Blob([data as BlobPart], {type: mime}));
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
@@ -399,6 +397,26 @@ export function StrategyReportPanel({
           }
         >
           <Download size={13} aria-hidden="true" /> Export metrics CSV
+        </button>
+        <button
+          type="button"
+          className="j-btn j-btn--sm"
+          disabled={!report}
+          onClick={() =>
+            report &&
+            void download(
+              `${exportName(name, source?.result?.instrument_id ?? '', 'report')}.xlsx`,
+              xlsxWorkbook(
+                reportWorkbook(report, currency, {
+                  symbol: source?.result?.instrument_id,
+                  timeframe: source?.result?.tf,
+                })
+              ),
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            )
+          }
+        >
+          <Download size={13} aria-hidden="true" /> Export report XLSX
         </button>
       </div>
       {source && (
@@ -1591,79 +1609,10 @@ function PropertiesTab({
   source: ReportSource;
   currency: string;
 }): ReactNode {
-  const p = report.properties;
-  const props = p.props;
-  const size =
-    props.qty_type === 'percent_of_equity'
-      ? `${formatQty(props.qty_value)}% of equity`
-      : props.qty_type === 'cash'
-        ? formatMoney(props.qty_value, currency)
-        : `${formatQty(props.qty_value)} contracts`;
-  const commission =
-    props.commission_type === 'percent'
-      ? `${formatPlain(props.commission_value, 4)}%`
-      : `${formatMoney(props.commission_value, currency)} per ${props.commission_type === 'cash_per_contract' ? 'contract' : 'order'}`;
-  const sections: Array<[string, Array<[string, string]>]> = [
-    [
-      'Date range',
-      [
-        [
-          'Trading range',
-          `${dateTime(p.first_trade_time_ms)} — ${dateTime(p.last_trade_time_ms)}`,
-        ],
-        [
-          'Backtesting range',
-          `${dateTime(p.first_bar_time_ms)} — ${dateTime(p.last_bar_time_ms)}`,
-        ],
-        ['Bars', formatPlain(p.bars, 0)],
-      ],
-    ],
-    [
-      'Symbol info',
-      [
-        ['Symbol', p.symbol ?? source.result?.instrument_id ?? '—'],
-        ['Timeframe', p.timeframe ?? source.result?.tf ?? '—'],
-        ['Tick size', String(props.mintick)],
-      ],
-    ],
-    ['Strategy inputs', p.inputs.map(input => [input.name, input.value])],
-    [
-      'Strategy properties',
-      [
-        ['Initial capital', formatMoney(props.initial_capital, currency)],
-        ['Base currency', props.currency ?? 'Default'],
-        ['Order size', size],
-        ['Pyramiding', `${props.pyramiding} orders`],
-        ['Commission', commission],
-        ['Slippage', `${props.slippage} ticks`],
-        ['Margin for long positions', `${formatPlain(props.margin_long, 2)}%`],
-        [
-          'Margin for short positions',
-          `${formatPlain(props.margin_short, 2)}%`,
-        ],
-        [
-          'Recalculate',
-          [
-            props.calc_on_order_fills ? 'After order is filled' : '',
-            props.calc_on_every_tick ? 'On every tick' : '',
-          ]
-            .filter(Boolean)
-            .join(', ') || 'On bar close only',
-        ],
-        [
-          'Fill orders',
-          [
-            props.use_bar_magnifier ? 'Bar magnifier' : '',
-            props.process_orders_on_close ? 'On bar close' : '',
-            'Standard OHLC',
-          ]
-            .filter(Boolean)
-            .join(', '),
-        ],
-        ['Risk-free rate', `${formatPlain(props.risk_free_rate, 2)}%`],
-      ],
-    ],
-  ];
+  const sections = propertiesRows(report, currency, {
+    symbol: source.result?.instrument_id,
+    timeframe: source.result?.tf,
+  });
   return (
     <div className={styles.properties} data-testid="report-properties">
       {sections.map(([title, rows]) => (
