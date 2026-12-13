@@ -23,7 +23,7 @@
 mod python;
 
 use joseph_backtest::{
-    Bar, BarInput, Broker, Command, Direction, FillAlerts, Props, ScriptSession, Stage,
+    Bar, BarInput, Broker, Command, Direction, FillAlerts, OrderKind, Props, ScriptSession, Stage,
     check_command, order_alerts_of, target_commands,
 };
 use serde_json::{Map, Value};
@@ -165,6 +165,35 @@ impl StrategyRun {
         }
         self.session.protect(side.unwrap_or_default(), stop, target);
         Ok(())
+    }
+
+    /// Withdraws the original-API entries still waiting (`long` and
+    /// `short`), dropping their protective levels; returns whether there
+    /// was one. A close can't be withdrawn.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when a withdraw command is refused.
+    pub fn cancel_original(&mut self) -> Result<bool, String> {
+        let waiting: Vec<String> = self
+            .broker()
+            .pending
+            .iter()
+            .filter(|order| {
+                matches!(order.kind, OrderKind::Entry)
+                    && matches!(order.id.as_str(), "long" | "short")
+            })
+            .map(|order| order.id.clone())
+            .collect();
+        for id in &waiting {
+            self.session
+                .send(Command::Cancel { id: id.clone() })
+                .map_err(text)?;
+        }
+        if !waiting.is_empty() {
+            self.session.protect("", None, None);
+        }
+        Ok(!waiting.is_empty())
     }
 
     /// Returns the broker as it stands.
@@ -309,5 +338,40 @@ mod tests {
         let error = script_props(r#"{"bogus": 1}"#, &settings, 1.0).unwrap_err();
         assert!(error.contains("unknown strategy property"), "{error}");
         assert!(StrategyRun::new("{", "{}").is_err());
+    }
+
+    /// Runs the original-API cancel: a waiting entry is withdrawn and
+    /// its protective levels dropped; a second cancel finds nothing.
+    #[test]
+    fn cancel_original_withdraws_waiting_entries() {
+        let settings = json!({"mintick": 0.01, "min_qty": 0.0}).to_string();
+        let props = script_props("{}", &settings, 100.0).expect("props");
+        let mut run = StrategyRun::new(&props, "{}").expect("run");
+        for (index, bar) in bars().into_iter().enumerate() {
+            run.begin_bar(index, bar, index == 0);
+            while let Some(stage) = run.next_stage() {
+                assert_eq!(stage, "close");
+                match index {
+                    0 => {
+                        run.send_target(Some("long"), 2.0, "go", Some(90.0), None)
+                            .expect("entry");
+                        assert!(run.cancel_original().expect("cancel"));
+                    }
+                    1 => {
+                        // The withdrawn entry never filled.
+                        assert_eq!(run.broker().position_size(), 0.0);
+                        run.send_target(Some("short"), 1.0, "", None, None)
+                            .expect("entry");
+                        assert!(run.cancel_original().expect("cancel"));
+                        assert!(!run.cancel_original().expect("cancel again"));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        assert!(run.broker().pending.is_empty());
+        assert!(run.broker().fills.is_empty());
+        let record: Value = serde_json::from_str(&run.finish()).expect("record");
+        assert_eq!(record["protections"].as_array().expect("list").len(), 0);
     }
 }

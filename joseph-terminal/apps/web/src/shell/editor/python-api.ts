@@ -253,6 +253,10 @@ const CONTEXT_METHODS: ReadonlyArray<readonly [string, string]> = [
     "Queues a simulated order for the next bar's open.",
   ],
   ['close(comment="")', 'Closes the simulated position on the next open.'],
+  [
+    'cancel()',
+    'Cancels the original-API entries still waiting; whether one was.',
+  ],
 ];
 
 /** Members of the context passed to on_bar and matches. */

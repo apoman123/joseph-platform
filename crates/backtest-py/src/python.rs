@@ -101,6 +101,12 @@ impl Session {
             .map_err(invalid)
     }
 
+    /// Withdraws the original-API entries still waiting (`long` and
+    /// `short`); returns whether there was one.
+    fn cancel_original(&mut self) -> PyResult<bool> {
+        self.run_mut()?.cancel_original().map_err(invalid)
+    }
+
     /// Sets the alert-message template the strategy's order fills raise
     /// (None uses TradingView's default) and the ticker `{{ticker}}`
     /// resolves to.

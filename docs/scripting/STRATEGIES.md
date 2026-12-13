@@ -282,12 +282,13 @@ trades and the equity curve so far:
 
 ## The original order calls
 
-`ctx.entry` and `ctx.close` keep working, on the same broker:
+`ctx.entry`, `ctx.close` and `ctx.cancel` keep working, on the same broker:
 
 | Call | Effect |
 | --- | --- |
 | `ctx.entry("long" \| "short", quantity=1.0, *, stop=None, target=None, comment="")` | A market `entry` with the id `"long"` or `"short"` and `quantity`, which reverses an opposite position. `stop` and `target` are protective levels: `stop` below the close for a long and above it for a short, `target` the other way round |
 | `ctx.close(comment="")` | `close_all` |
+| `ctx.cancel()` | Withdraws the original-API `entry` orders still waiting on this bar (the `"long"` and `"short"` ones) and drops their protective levels; a close can't be withdrawn. Returns whether an entry was waiting |
 
 The last of these calls on a bar still wins: each cancels the entry an
 earlier one left waiting on the same bar. The stop and target are not

@@ -47,6 +47,9 @@ class Session:
     ) -> None:
         """Sends an original ``entry(side, quantity)``, or ``close()``."""
 
+    def cancel_original(self) -> bool:
+        """Withdraws the waiting original-API entries; whether there was one."""
+
     @property
     def position_size(self) -> float:
         """Signed position."""

@@ -2024,6 +2024,24 @@ class Context:
             raise ValueError("only strategy scripts can close positions")
         self._target(None, 0.0, None, None, str(comment))
 
+    def cancel(self) -> bool:
+        """Withdraws the original-API entries still waiting.
+
+        The original call, kept for existing strategies: cancels the
+        ``long`` and ``short`` entries ``entry`` placed on this bar that
+        have not filled yet, and drops their protective levels. A close
+        can't be withdrawn.
+
+        Returns:
+            Whether an original-API entry was waiting to be withdrawn.
+
+        Raises:
+            ValueError: If called from an indicator script.
+        """
+        if self.kind != "strategy":
+            raise ValueError("only strategy scripts can cancel orders")
+        return bool(self._session.cancel_original())
+
     def _target(
         self,
         side: str | None,

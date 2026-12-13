@@ -52,6 +52,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "guest-strategy-cancel"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
 name = "guest-strategy-cross"
 version = "0.1.0"
 dependencies = [

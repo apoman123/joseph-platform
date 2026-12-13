@@ -241,6 +241,14 @@ CASES = [
         "series": ["main"],
     },
     {
+        "name": "strategy-cancel",
+        "role": "strategy",
+        "script": "strategy_cancel.py",
+        "guest": "guest_strategy_cancel",
+        "params": {},
+        "series": ["main"],
+    },
+    {
         "name": "strategy-htf",
         "role": "strategy",
         "script": "strategy_htf.py",

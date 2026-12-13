@@ -11,6 +11,7 @@ members = [
     "indicator-visuals",
     "limits-probe",
     "order-alerts",
+    "strategy-cancel",
     "strategy-cross",
     "strategy-htf",
     "strategy-orders",

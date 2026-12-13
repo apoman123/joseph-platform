@@ -400,8 +400,9 @@ new store and instance, so no state survives between jobs or tenants.
   `joseph-indicators` (which use `NaN` for "missing") plot directly. Infinite
   values are still refused.
 - Strategy orders are a separate context type instead of a run-time role
-  check, and the original `cancel()` exists only in Rust (Python has
-  `ctx.strategy.cancel(id)`, as Rust has `ctx.strategy().cancel(id)`).
+  check. The original `cancel()` works in both languages; the named-order
+  form is `ctx.strategy.cancel(id)` in Python and `ctx.strategy().cancel(id)`
+  in Rust.
 - Drawing methods take options structs instead of keyword arguments, and
   `ctx.box` is spelled `ctx.r#box` because `box` is a Rust keyword.
 - `joseph-indicators` `ema` seeds with the simple average of the first
