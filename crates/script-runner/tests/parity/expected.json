@@ -4291,6 +4291,100 @@
     "volume": 3426.904,
     "is_final": true
    }
+  ],
+  "daily": [
+   {
+    "time_ms": 1767225600000,
+    "end_ms": 1767312000000,
+    "open": 100.0,
+    "high": 100.5,
+    "low": 99.5,
+    "close": 100.0,
+    "volume": 1000.0,
+    "is_final": true
+   },
+   {
+    "time_ms": 1767312000000,
+    "end_ms": 1767398400000,
+    "open": 100.0,
+    "high": 100.2,
+    "low": 93.0,
+    "close": 93.5,
+    "volume": 1000.0,
+    "is_final": true
+   },
+   {
+    "time_ms": 1767398400000,
+    "end_ms": 1767484800000,
+    "open": 93.5,
+    "high": 93.8,
+    "low": 93.0,
+    "close": 93.5,
+    "volume": 1000.0,
+    "is_final": true
+   },
+   {
+    "time_ms": 1767484800000,
+    "end_ms": 1767571200000,
+    "open": 93.5,
+    "high": 93.6,
+    "low": 86.0,
+    "close": 87.0,
+    "volume": 1000.0,
+    "is_final": true
+   },
+   {
+    "time_ms": 1767571200000,
+    "end_ms": 1767657600000,
+    "open": 87.0,
+    "high": 87.2,
+    "low": 86.8,
+    "close": 87.0,
+    "volume": 1000.0,
+    "is_final": true
+   }
+  ],
+  "drawdown": [
+   {
+    "time_ms": 1767225600000,
+    "end_ms": 1767312000000,
+    "open": 100.0,
+    "high": 100.0,
+    "low": 100.0,
+    "close": 100.0,
+    "volume": 1000.0,
+    "is_final": true
+   },
+   {
+    "time_ms": 1767312000000,
+    "end_ms": 1767398400000,
+    "open": 100.0,
+    "high": 100.2,
+    "low": 99.8,
+    "close": 100.0,
+    "volume": 1000.0,
+    "is_final": true
+   },
+   {
+    "time_ms": 1767398400000,
+    "end_ms": 1767484800000,
+    "open": 100.0,
+    "high": 100.2,
+    "low": 90.0,
+    "close": 91.0,
+    "volume": 1000.0,
+    "is_final": true
+   },
+   {
+    "time_ms": 1767484800000,
+    "end_ms": 1767571200000,
+    "open": 91.0,
+    "high": 91.2,
+    "low": 90.8,
+    "close": 91.0,
+    "volume": 1000.0,
+    "is_final": true
+   }
   ]
  },
  "cases": [
@@ -47643,6 +47737,2592 @@
         "exit": true,
         "kind": "close",
         "commission": 1.0316573772905597
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
+   "name": "strategy-order-types",
+   "role": "strategy",
+   "script": "strategy_order_types.py",
+   "guest": "guest_strategy_order_types",
+   "params": {},
+   "script_sha256": "2d3a57283e103236a113aef7683398f4be938d48719d1e9592fd0fd970018d6c",
+   "declaration": {
+    "id": "python_order_types_strategy",
+    "title": "Order types strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": [],
+    "strategy": {
+     "initial_capital": 10000,
+     "pyramiding": 5,
+     "commission_type": "percent",
+     "commission_value": 0.0,
+     "slippage": 0
+    }
+   },
+   "expected": {
+    "main": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767229200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1.5",
+       "time_ms": 1767240000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 2.5",
+       "time_ms": 1767304800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 0.3 filled on main. New strategy position is 2.8",
+       "time_ms": 1767308400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 3 filled on main. New strategy position is 0",
+       "time_ms": 1767315600000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "commission_type": "percent",
+       "commission_value": 0.0,
+       "initial_capital": 10000,
+       "pyramiding": 5,
+       "slippage": 0
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "M",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": "market-entry"
+           }
+          },
+          {
+           "exit": {
+            "id": "P",
+            "from_entry": "M",
+            "qty": null,
+            "qty_percent": 50.0,
+            "profit": 200.0,
+            "limit": null,
+            "loss": null,
+            "stop": null,
+            "trail_price": null,
+            "trail_points": null,
+            "trail_offset": null,
+            "oca_name": "",
+            "comment": "partial",
+            "comment_profit": "",
+            "comment_loss": "",
+            "comment_trailing": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 3,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "SL",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": 105.8552,
+            "stop": 105.3552,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": "stop-limit"
+           }
+          }
+         ]
+        },
+        {
+         "bar": 21,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "OC1",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": 100.622,
+            "stop": null,
+            "oca_name": "oc-a",
+            "oca_type": "cancel",
+            "comment": "oca-one"
+           }
+          },
+          {
+           "entry": {
+            "id": "OC2",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": 100.122,
+            "stop": null,
+            "oca_name": "oc-a",
+            "oca_type": "cancel",
+            "comment": "oca-two"
+           }
+          }
+         ]
+        },
+        {
+         "bar": 22,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "OR1",
+            "direction": "long",
+            "qty": 0.3,
+            "limit": 100.5425,
+            "stop": null,
+            "oca_name": "oc-b",
+            "oca_type": "reduce",
+            "comment": "oca-red-1"
+           }
+          },
+          {
+           "entry": {
+            "id": "OR2",
+            "direction": "long",
+            "qty": 0.5,
+            "limit": 99.94250000000001,
+            "stop": null,
+            "oca_name": "oc-b",
+            "oca_type": "reduce",
+            "comment": "oca-red-2"
+           }
+          }
+         ]
+        },
+        {
+         "bar": 24,
+         "stage": "close",
+         "commands": [
+          {
+           "close_all": {
+            "comment": "end",
+            "immediately": false
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 1.0,
+        "id": "M",
+        "comment": "market-entry",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 102.0,
+        "qty": -0.5,
+        "id": "P",
+        "comment": "partial",
+        "exit": true,
+        "kind": "exit",
+        "leg": "target",
+        "commission": 0.0
+       },
+       {
+        "bar": 4,
+        "time_ms": 1767240000000,
+        "price": 105.3552,
+        "qty": 1.0,
+        "id": "SL",
+        "comment": "stop-limit",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 22,
+        "time_ms": 1767304800000,
+        "price": 100.622,
+        "qty": 1.0,
+        "id": "OC1",
+        "comment": "oca-one",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 23,
+        "time_ms": 1767308400000,
+        "price": 100.5425,
+        "qty": 0.3,
+        "id": "OR1",
+        "comment": "oca-red-1",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 23,
+        "time_ms": 1767308400000,
+        "price": 99.94250000000001,
+        "qty": 0.2,
+        "id": "OR2",
+        "comment": "oca-red-2",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 25,
+        "time_ms": 1767315600000,
+        "price": 97.3846,
+        "qty": -3.0,
+        "id": "Close entry(s) order all",
+        "comment": "end",
+        "exit": true,
+        "kind": "close",
+        "commission": 0.0
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
+   "name": "strategy-risk-direction",
+   "role": "strategy",
+   "script": "strategy_risk_direction.py",
+   "guest": "guest_strategy_risk_direction",
+   "params": {},
+   "script_sha256": "61502008028dee415c25519231ddb2358eb8b910a05439ad39368d4a846b4139",
+   "declaration": {
+    "id": "python_risk_direction_strategy",
+    "title": "Risk direction strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": [],
+    "strategy": {
+     "initial_capital": 10000,
+     "pyramiding": 3,
+     "commission_type": "percent",
+     "commission_value": 0.0,
+     "slippage": 0
+    }
+   },
+   "expected": {
+    "main": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767229200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767232800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 2 filled on main. New strategy position is 2",
+       "time_ms": 1767236400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 2 filled on main. New strategy position is 0",
+       "time_ms": 1767243600000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "commission_type": "percent",
+       "commission_value": 0.0,
+       "initial_capital": 10000,
+       "pyramiding": 3,
+       "slippage": 0
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "risk": {
+            "allow_entry_in": {
+             "direction": "long"
+            }
+           }
+          },
+          {
+           "risk": {
+            "max_position_size": {
+             "contracts": 2.0
+            }
+           }
+          },
+          {
+           "entry": {
+            "id": "L1",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 1,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "S1",
+            "direction": "short",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 2,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "L2",
+            "direction": "long",
+            "qty": 5.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 3,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "L3",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 4,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "S2",
+            "direction": "short",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 5,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "S3",
+            "direction": "short",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 1.0,
+        "id": "L1",
+        "comment": "L1",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 2,
+        "time_ms": 1767232800000,
+        "price": 101.9573,
+        "qty": -1.0,
+        "id": "S1",
+        "comment": "S1",
+        "exit": true,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 3,
+        "time_ms": 1767236400000,
+        "price": 103.7012,
+        "qty": 2.0,
+        "id": "L2",
+        "comment": "L2",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 5,
+        "time_ms": 1767243600000,
+        "price": 105.9097,
+        "qty": -2.0,
+        "id": "S2",
+        "comment": "S2",
+        "exit": true,
+        "kind": "entry",
+        "commission": 0.0
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
+   "name": "strategy-risk-halts",
+   "role": "strategy",
+   "script": "strategy_risk_halts.py",
+   "guest": "guest_strategy_risk_halts",
+   "params": {},
+   "simulation": {
+    "timeframe": "1d"
+   },
+   "script_sha256": "b1f074594b64241256ae488df7c2767524592b08a07f4645ea3e62cb6aab9bf0",
+   "declaration": {
+    "id": "python_risk_halts_strategy",
+    "title": "Risk halts strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": [],
+    "strategy": {
+     "initial_capital": 10000,
+     "commission_type": "percent",
+     "commission_value": 0.0,
+     "slippage": 0
+    }
+   },
+   "expected": {
+    "daily": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 10 filled on daily. New strategy position is 10",
+       "time_ms": 1767312000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 10 filled on daily. New strategy position is 10",
+       "time_ms": 1767484800000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "commission_type": "percent",
+       "commission_value": 0.0,
+       "initial_capital": 10000,
+       "slippage": 0
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "risk": {
+            "max_intraday_loss": {
+             "limit": {
+              "value": 50.0,
+              "percent": false
+             }
+            }
+           }
+          },
+          {
+           "risk": {
+            "max_cons_loss_days": {
+             "count": 2
+            }
+           }
+          },
+          {
+           "entry": {
+            "id": "L1",
+            "direction": "long",
+            "qty": 10.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 2,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "L2",
+            "direction": "long",
+            "qty": 10.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 4,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "L3",
+            "direction": "long",
+            "qty": 10.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767312000000,
+        "price": 100.0,
+        "qty": 10.0,
+        "id": "L1",
+        "comment": "L1",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 1,
+        "time_ms": 1767312000000,
+        "price": 93.0,
+        "qty": -10.0,
+        "id": "Risk management",
+        "comment": "Risk management",
+        "exit": true,
+        "commission": 0.0
+       },
+       {
+        "bar": 3,
+        "time_ms": 1767484800000,
+        "price": 93.5,
+        "qty": 10.0,
+        "id": "L2",
+        "comment": "L2",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 3,
+        "time_ms": 1767484800000,
+        "price": 86.0,
+        "qty": -10.0,
+        "id": "Risk management",
+        "comment": "Risk management",
+        "exit": true,
+        "commission": 0.0
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
+   "name": "strategy-risk-drawdown",
+   "role": "strategy",
+   "script": "strategy_risk_drawdown.py",
+   "guest": "guest_strategy_risk_drawdown",
+   "params": {},
+   "simulation": {
+    "timeframe": "1d"
+   },
+   "script_sha256": "1a0689b7bc3f5f3ed86e1e67056d7097f360d9d4b82ff5bc0c1cf0454f8be26d",
+   "declaration": {
+    "id": "python_risk_drawdown_strategy",
+    "title": "Risk drawdown strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": [],
+    "strategy": {
+     "initial_capital": 10000,
+     "commission_type": "percent",
+     "commission_value": 0.0,
+     "slippage": 0
+    }
+   },
+   "expected": {
+    "drawdown": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 10 filled on drawdown. New strategy position is 10",
+       "time_ms": 1767312000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 10 filled on drawdown. New strategy position is 0",
+       "time_ms": 1767398400000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "commission_type": "percent",
+       "commission_value": 0.0,
+       "initial_capital": 10000,
+       "slippage": 0
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "risk": {
+            "max_drawdown": {
+             "limit": {
+              "value": 40.0,
+              "percent": false
+             }
+            }
+           }
+          },
+          {
+           "entry": {
+            "id": "L1",
+            "direction": "long",
+            "qty": 10.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 3,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "L2",
+            "direction": "long",
+            "qty": 10.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767312000000,
+        "price": 100.0,
+        "qty": 10.0,
+        "id": "L1",
+        "comment": "L1",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 2,
+        "time_ms": 1767398400000,
+        "price": 90.0,
+        "qty": -10.0,
+        "id": "Risk management",
+        "comment": "Risk management",
+        "exit": true,
+        "commission": 0.0
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
+   "name": "strategy-netting",
+   "role": "strategy",
+   "script": "strategy_netting.py",
+   "guest": "guest_strategy_netting",
+   "params": {},
+   "script_sha256": "08d4deaa92bc316daac2245c0464125e972741a5f8037bbcbc18dd5eff9ed1c7",
+   "declaration": {
+    "id": "python_netting_strategy",
+    "title": "Netting strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": [],
+    "strategy": {
+     "initial_capital": 10000,
+     "commission_type": "percent",
+     "commission_value": 0.0,
+     "slippage": 0
+    }
+   },
+   "expected": {
+    "main": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767229200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 0.4 filled on main. New strategy position is 0.6",
+       "time_ms": 1767236400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is -0.4",
+       "time_ms": 1767243600000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 0.4 filled on main. New strategy position is 0",
+       "time_ms": 1767250800000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "commission_type": "percent",
+       "commission_value": 0.0,
+       "initial_capital": 10000,
+       "slippage": 0
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "order": {
+            "id": "N1",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 2,
+         "stage": "close",
+         "commands": [
+          {
+           "order": {
+            "id": "N2",
+            "direction": "short",
+            "qty": 0.4,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 4,
+         "stage": "close",
+         "commands": [
+          {
+           "order": {
+            "id": "N3",
+            "direction": "short",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 6,
+         "stage": "close",
+         "commands": [
+          {
+           "close_all": {
+            "comment": "end",
+            "immediately": false
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 1.0,
+        "id": "N1",
+        "comment": "N1",
+        "exit": false,
+        "kind": "order",
+        "commission": 0.0
+       },
+       {
+        "bar": 3,
+        "time_ms": 1767236400000,
+        "price": 103.7012,
+        "qty": -0.4,
+        "id": "N2",
+        "comment": "N2",
+        "exit": true,
+        "kind": "order",
+        "commission": 0.0
+       },
+       {
+        "bar": 5,
+        "time_ms": 1767243600000,
+        "price": 105.9097,
+        "qty": -0.6,
+        "id": "N3",
+        "comment": "N3",
+        "exit": true,
+        "kind": "order",
+        "commission": 0.0
+       },
+       {
+        "bar": 5,
+        "time_ms": 1767243600000,
+        "price": 105.9097,
+        "qty": -0.4,
+        "id": "N3",
+        "comment": "N3",
+        "exit": false,
+        "reversal_close": 2,
+        "kind": "order",
+        "commission": 0.0
+       },
+       {
+        "bar": 7,
+        "time_ms": 1767250800000,
+        "price": 106.1059,
+        "qty": 0.4,
+        "id": "Close entry(s) order all",
+        "comment": "end",
+        "exit": true,
+        "kind": "close",
+        "commission": 0.0
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
+   "name": "strategy-reversal",
+   "role": "strategy",
+   "script": "strategy_reversal.py",
+   "guest": "guest_strategy_reversal",
+   "params": {},
+   "script_sha256": "e0b18c9225e855145166b7c065fd448a6ab453a1f4a269d1c4676a8fdbaaa016",
+   "declaration": {
+    "id": "python_reversal_strategy",
+    "title": "Reversal strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": [],
+    "strategy": {
+     "initial_capital": 10000,
+     "commission_type": "percent",
+     "commission_value": 0.0,
+     "slippage": 0
+    }
+   },
+   "expected": {
+    "main": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767229200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 2 filled on main. New strategy position is -1",
+       "time_ms": 1767236400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767243600000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "commission_type": "percent",
+       "commission_value": 0.0,
+       "initial_capital": 10000,
+       "slippage": 0
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "R1",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 2,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "R2",
+            "direction": "short",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 4,
+         "stage": "close",
+         "commands": [
+          {
+           "close_all": {
+            "comment": "end",
+            "immediately": false
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 1.0,
+        "id": "R1",
+        "comment": "R1",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 3,
+        "time_ms": 1767236400000,
+        "price": 103.7012,
+        "qty": -1.0,
+        "id": "R2",
+        "comment": "R2",
+        "exit": true,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 3,
+        "time_ms": 1767236400000,
+        "price": 103.7012,
+        "qty": -1.0,
+        "id": "R2",
+        "comment": "R2",
+        "exit": false,
+        "reversal_close": 1,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 5,
+        "time_ms": 1767243600000,
+        "price": 105.9097,
+        "qty": 1.0,
+        "id": "Close entry(s) order all",
+        "comment": "end",
+        "exit": true,
+        "kind": "close",
+        "commission": 0.0
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
+   "name": "strategy-close-fifo",
+   "role": "strategy",
+   "script": "strategy_close_fifo.py",
+   "guest": "guest_strategy_close_fifo",
+   "params": {},
+   "script_sha256": "4d3868c9fd6700b28aafdbe54674a80d7ea6ab04b33c731c68b6d7ac1b54ec27",
+   "declaration": {
+    "id": "python_close_fifo_strategy",
+    "title": "Close FIFO strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": [],
+    "strategy": {
+     "initial_capital": 10000,
+     "pyramiding": 2,
+     "commission_type": "percent",
+     "commission_value": 0.0,
+     "slippage": 0
+    }
+   },
+   "expected": {
+    "main": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767229200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 2",
+       "time_ms": 1767236400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767240000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767243600000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "commission_type": "percent",
+       "commission_value": 0.0,
+       "initial_capital": 10000,
+       "pyramiding": 2,
+       "slippage": 0
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "A",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 2,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "B",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 3,
+         "stage": "close",
+         "commands": [
+          {
+           "close": {
+            "id": "B",
+            "comment": "close-b",
+            "qty": null,
+            "qty_percent": null,
+            "immediately": false
+           }
+          }
+         ]
+        },
+        {
+         "bar": 4,
+         "stage": "close",
+         "commands": [
+          {
+           "close_all": {
+            "comment": "end",
+            "immediately": false
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 1.0,
+        "id": "A",
+        "comment": "A",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 3,
+        "time_ms": 1767236400000,
+        "price": 103.7012,
+        "qty": 1.0,
+        "id": "B",
+        "comment": "B",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 4,
+        "time_ms": 1767240000000,
+        "price": 105.0552,
+        "qty": -1.0,
+        "id": "Close entry(s) order B",
+        "comment": "close-b",
+        "exit": true,
+        "kind": "close",
+        "commission": 0.0
+       },
+       {
+        "bar": 5,
+        "time_ms": 1767243600000,
+        "price": 105.9097,
+        "qty": -1.0,
+        "id": "Close entry(s) order all",
+        "comment": "end",
+        "exit": true,
+        "kind": "close",
+        "commission": 0.0
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
+   "name": "strategy-close-any",
+   "role": "strategy",
+   "script": "strategy_close_any.py",
+   "guest": "guest_strategy_close_any",
+   "params": {},
+   "script_sha256": "23975bfc72d6f08ce3713c056088bb2f1abf754a08e927f93561f8f3f1445b55",
+   "declaration": {
+    "id": "python_close_any_strategy",
+    "title": "Close ANY strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": [],
+    "strategy": {
+     "initial_capital": 10000,
+     "pyramiding": 2,
+     "close_entries_rule": "any",
+     "commission_type": "percent",
+     "commission_value": 0.0,
+     "slippage": 0
+    }
+   },
+   "expected": {
+    "main": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767229200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 2",
+       "time_ms": 1767236400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767240000000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767243600000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "close_entries_rule": "any",
+       "commission_type": "percent",
+       "commission_value": 0.0,
+       "initial_capital": 10000,
+       "pyramiding": 2,
+       "slippage": 0
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "A",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 2,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "B",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 3,
+         "stage": "close",
+         "commands": [
+          {
+           "close": {
+            "id": "B",
+            "comment": "close-b",
+            "qty": null,
+            "qty_percent": null,
+            "immediately": false
+           }
+          }
+         ]
+        },
+        {
+         "bar": 4,
+         "stage": "close",
+         "commands": [
+          {
+           "close_all": {
+            "comment": "end",
+            "immediately": false
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 1.0,
+        "id": "A",
+        "comment": "A",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 3,
+        "time_ms": 1767236400000,
+        "price": 103.7012,
+        "qty": 1.0,
+        "id": "B",
+        "comment": "B",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 4,
+        "time_ms": 1767240000000,
+        "price": 105.0552,
+        "qty": -1.0,
+        "id": "Close entry(s) order B",
+        "comment": "close-b",
+        "exit": true,
+        "kind": "close",
+        "commission": 0.0
+       },
+       {
+        "bar": 5,
+        "time_ms": 1767243600000,
+        "price": 105.9097,
+        "qty": -1.0,
+        "id": "Close entry(s) order all",
+        "comment": "end",
+        "exit": true,
+        "kind": "close",
+        "commission": 0.0
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
+   "name": "strategy-commission-per-contract",
+   "role": "strategy",
+   "script": "strategy_commission_per_contract.py",
+   "guest": "guest_strategy_commission_per_contract",
+   "params": {},
+   "script_sha256": "f7c53361b6d3c7cba4c96a7fc7795a2dc8c10b7da63f096079e89f9d431cfcd9",
+   "declaration": {
+    "id": "python_commission_per_contract_strategy",
+    "title": "Commission per contract strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": [],
+    "strategy": {
+     "initial_capital": 10000,
+     "commission_type": "strategy.commission.cash_per_contract",
+     "commission_value": 0.5,
+     "slippage": 0
+    }
+   },
+   "expected": {
+    "main": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 2 filled on main. New strategy position is 2",
+       "time_ms": 1767229200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 2 filled on main. New strategy position is 0",
+       "time_ms": 1767232800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767236400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767240000000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "commission_type": "strategy.commission.cash_per_contract",
+       "commission_value": 0.5,
+       "initial_capital": 10000,
+       "slippage": 0
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "C1",
+            "direction": "long",
+            "qty": 2.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 1,
+         "stage": "close",
+         "commands": [
+          {
+           "close": {
+            "id": "C1",
+            "comment": "close-c1",
+            "qty": null,
+            "qty_percent": null,
+            "immediately": false
+           }
+          }
+         ]
+        },
+        {
+         "bar": 2,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "C2",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 3,
+         "stage": "close",
+         "commands": [
+          {
+           "close": {
+            "id": "C2",
+            "comment": "close-c2",
+            "qty": null,
+            "qty_percent": null,
+            "immediately": false
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 2.0,
+        "id": "C1",
+        "comment": "C1",
+        "exit": false,
+        "kind": "entry",
+        "commission": 1.0
+       },
+       {
+        "bar": 2,
+        "time_ms": 1767232800000,
+        "price": 101.9573,
+        "qty": -2.0,
+        "id": "Close entry(s) order C1",
+        "comment": "close-c1",
+        "exit": true,
+        "kind": "close",
+        "commission": 1.0
+       },
+       {
+        "bar": 3,
+        "time_ms": 1767236400000,
+        "price": 103.7012,
+        "qty": 1.0,
+        "id": "C2",
+        "comment": "C2",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.5
+       },
+       {
+        "bar": 4,
+        "time_ms": 1767240000000,
+        "price": 105.0552,
+        "qty": -1.0,
+        "id": "Close entry(s) order C2",
+        "comment": "close-c2",
+        "exit": true,
+        "kind": "close",
+        "commission": 0.5
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
+   "name": "strategy-commission-per-order",
+   "role": "strategy",
+   "script": "strategy_commission_per_order.py",
+   "guest": "guest_strategy_commission_per_order",
+   "params": {},
+   "script_sha256": "2e46fc4df61122489d3d869516ac55f72ebcfb69ba7c6cf077643516596996f5",
+   "declaration": {
+    "id": "python_commission_per_order_strategy",
+    "title": "Commission per order strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": [],
+    "strategy": {
+     "initial_capital": 10000,
+     "commission_type": "strategy.commission.cash_per_order",
+     "commission_value": 1.0,
+     "slippage": 0
+    }
+   },
+   "expected": {
+    "main": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 2 filled on main. New strategy position is 2",
+       "time_ms": 1767229200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 2 filled on main. New strategy position is 0",
+       "time_ms": 1767232800000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767236400000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 1 filled on main. New strategy position is 0",
+       "time_ms": 1767240000000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "commission_type": "strategy.commission.cash_per_order",
+       "commission_value": 1.0,
+       "initial_capital": 10000,
+       "slippage": 0
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "C1",
+            "direction": "long",
+            "qty": 2.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 1,
+         "stage": "close",
+         "commands": [
+          {
+           "close": {
+            "id": "C1",
+            "comment": "close-c1",
+            "qty": null,
+            "qty_percent": null,
+            "immediately": false
+           }
+          }
+         ]
+        },
+        {
+         "bar": 2,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "C2",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 3,
+         "stage": "close",
+         "commands": [
+          {
+           "close": {
+            "id": "C2",
+            "comment": "close-c2",
+            "qty": null,
+            "qty_percent": null,
+            "immediately": false
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 2.0,
+        "id": "C1",
+        "comment": "C1",
+        "exit": false,
+        "kind": "entry",
+        "commission": 1.0
+       },
+       {
+        "bar": 2,
+        "time_ms": 1767232800000,
+        "price": 101.9573,
+        "qty": -2.0,
+        "id": "Close entry(s) order C1",
+        "comment": "close-c1",
+        "exit": true,
+        "kind": "close",
+        "commission": 1.0
+       },
+       {
+        "bar": 3,
+        "time_ms": 1767236400000,
+        "price": 103.7012,
+        "qty": 1.0,
+        "id": "C2",
+        "comment": "C2",
+        "exit": false,
+        "kind": "entry",
+        "commission": 1.0
+       },
+       {
+        "bar": 4,
+        "time_ms": 1767240000000,
+        "price": 105.0552,
+        "qty": -1.0,
+        "id": "Close entry(s) order C2",
+        "comment": "close-c2",
+        "exit": true,
+        "kind": "close",
+        "commission": 1.0
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
+   "name": "strategy-sizing-fixed",
+   "role": "strategy",
+   "script": "strategy_sizing_fixed.py",
+   "guest": "guest_strategy_sizing_fixed",
+   "params": {},
+   "script_sha256": "9777c02b85b77e8391aff510d9a15de0d63dc35cbab03b5032a47ae5ad1a3e88",
+   "declaration": {
+    "id": "python_sizing_fixed_strategy",
+    "title": "Sizing fixed strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": [],
+    "strategy": {
+     "initial_capital": 10000,
+     "default_qty_type": "strategy.fixed",
+     "default_qty_value": 2.0,
+     "commission_type": "percent",
+     "commission_value": 0.0,
+     "slippage": 0
+    }
+   },
+   "expected": {
+    "main": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 2 filled on main. New strategy position is 2",
+       "time_ms": 1767229200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 2 filled on main. New strategy position is 0",
+       "time_ms": 1767232800000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "commission_type": "percent",
+       "commission_value": 0.0,
+       "default_qty_type": "strategy.fixed",
+       "default_qty_value": 2.0,
+       "initial_capital": 10000,
+       "slippage": 0
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "D",
+            "direction": "long",
+            "qty": null,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 1,
+         "stage": "close",
+         "commands": [
+          {
+           "close_all": {
+            "comment": "end",
+            "immediately": false
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 2.0,
+        "id": "D",
+        "comment": "D",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 2,
+        "time_ms": 1767232800000,
+        "price": 101.9573,
+        "qty": -2.0,
+        "id": "Close entry(s) order all",
+        "comment": "end",
+        "exit": true,
+        "kind": "close",
+        "commission": 0.0
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
+   "name": "strategy-sizing-cash",
+   "role": "strategy",
+   "script": "strategy_sizing_cash.py",
+   "guest": "guest_strategy_sizing_cash",
+   "params": {},
+   "script_sha256": "11163a9ee84412167fb5902b2c795829f6317e968f4271322a8d2ece297dc7d0",
+   "declaration": {
+    "id": "python_sizing_cash_strategy",
+    "title": "Sizing cash strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": [],
+    "strategy": {
+     "initial_capital": 10000,
+     "default_qty_type": "strategy.cash",
+     "default_qty_value": 500.0,
+     "commission_type": "percent",
+     "commission_value": 0.0,
+     "slippage": 0
+    }
+   },
+   "expected": {
+    "main": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 5 filled on main. New strategy position is 5",
+       "time_ms": 1767229200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 5 filled on main. New strategy position is 0",
+       "time_ms": 1767232800000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "commission_type": "percent",
+       "commission_value": 0.0,
+       "default_qty_type": "strategy.cash",
+       "default_qty_value": 500.0,
+       "initial_capital": 10000,
+       "slippage": 0
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "D",
+            "direction": "long",
+            "qty": null,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 1,
+         "stage": "close",
+         "commands": [
+          {
+           "close_all": {
+            "comment": "end",
+            "immediately": false
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 5.0,
+        "id": "D",
+        "comment": "D",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 2,
+        "time_ms": 1767232800000,
+        "price": 101.9573,
+        "qty": -5.0,
+        "id": "Close entry(s) order all",
+        "comment": "end",
+        "exit": true,
+        "kind": "close",
+        "commission": 0.0
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
+   "name": "strategy-sizing-percent",
+   "role": "strategy",
+   "script": "strategy_sizing_percent.py",
+   "guest": "guest_strategy_sizing_percent",
+   "params": {},
+   "script_sha256": "20321786805d5b513f8978ec1245513a9cf95bbf4559f205119cdc8ccb89f63f",
+   "declaration": {
+    "id": "python_sizing_percent_strategy",
+    "title": "Sizing percent of equity strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": [],
+    "strategy": {
+     "initial_capital": 10000,
+     "default_qty_type": "strategy.percent_of_equity",
+     "default_qty_value": 10.0,
+     "commission_type": "percent",
+     "commission_value": 0.0,
+     "slippage": 0
+    }
+   },
+   "expected": {
+    "main": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 10 filled on main. New strategy position is 10",
+       "time_ms": 1767229200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 10 filled on main. New strategy position is 0",
+       "time_ms": 1767232800000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "commission_type": "percent",
+       "commission_value": 0.0,
+       "default_qty_type": "strategy.percent_of_equity",
+       "default_qty_value": 10.0,
+       "initial_capital": 10000,
+       "slippage": 0
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "D",
+            "direction": "long",
+            "qty": null,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 1,
+         "stage": "close",
+         "commands": [
+          {
+           "close_all": {
+            "comment": "end",
+            "immediately": false
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 10.0,
+        "id": "D",
+        "comment": "D",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 2,
+        "time_ms": 1767232800000,
+        "price": 101.9573,
+        "qty": -10.0,
+        "id": "Close entry(s) order all",
+        "comment": "end",
+        "exit": true,
+        "kind": "close",
+        "commission": 0.0
+       }
+      ],
+      "protections": []
+     }
+    }
+   }
+  },
+  {
+   "name": "strategy-calc-on-fills",
+   "role": "strategy",
+   "script": "strategy_calc_on_fills.py",
+   "guest": "guest_strategy_calc_on_fills",
+   "params": {},
+   "script_sha256": "0e42afbd288cc3581db58ba5e20c92291b015b5488b40553cd320c37d59eae2e",
+   "declaration": {
+    "id": "python_calc_on_fills_strategy",
+    "title": "Calc on order fills strategy (Python)",
+    "short_title": "",
+    "description": "",
+    "category": "",
+    "overlay": true,
+    "inputs": {},
+    "requests": {},
+    "periods": [],
+    "metrics": [],
+    "strategy": {
+     "initial_capital": 10000,
+     "pyramiding": 2,
+     "calc_on_order_fills": true,
+     "commission_type": "percent",
+     "commission_value": 0.0,
+     "slippage": 0
+    }
+   },
+   "expected": {
+    "main": {
+     "plots": [],
+     "plot_styles": {},
+     "alerts": [
+      {
+       "name": "order fill",
+       "message": "Order buy @ 1 filled on main. New strategy position is 1",
+       "time_ms": 1767229200000,
+       "severity": "INFO"
+      },
+      {
+       "name": "order fill",
+       "message": "Order sell @ 2 filled on main. New strategy position is 0",
+       "time_ms": 1767240000000,
+       "severity": "INFO"
+      }
+     ],
+     "visuals": [],
+     "bar_visuals": [],
+     "orders": [],
+     "fills": [],
+     "position_size": 0.0,
+     "equity_curve": [],
+     "metrics": {},
+     "matched": null,
+     "unavailable": null,
+     "backtest": {
+      "declared": {
+       "calc_on_order_fills": true,
+       "commission_type": "percent",
+       "commission_value": 0.0,
+       "initial_capital": 10000,
+       "pyramiding": 2,
+       "slippage": 0
+      },
+      "tape": {
+       "steps": [
+        {
+         "bar": 0,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "F1",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 1,
+         "stage": {
+          "fill": 0
+         },
+         "commands": [
+          {
+           "entry": {
+            "id": "F2",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 1,
+         "stage": {
+          "fill": 1
+         },
+         "commands": [
+          {
+           "entry": {
+            "id": "F2",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 1,
+         "stage": "close",
+         "commands": [
+          {
+           "entry": {
+            "id": "F2",
+            "direction": "long",
+            "qty": 1.0,
+            "limit": null,
+            "stop": null,
+            "oca_name": "",
+            "oca_type": "none",
+            "comment": ""
+           }
+          }
+         ]
+        },
+        {
+         "bar": 3,
+         "stage": "close",
+         "commands": [
+          {
+           "close_all": {
+            "comment": "end",
+            "immediately": false
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "fills": [
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 1.0,
+        "id": "F1",
+        "comment": "F1",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 1,
+        "time_ms": 1767229200000,
+        "price": 100.0,
+        "qty": 1.0,
+        "id": "F2",
+        "comment": "F2",
+        "exit": false,
+        "kind": "entry",
+        "commission": 0.0
+       },
+       {
+        "bar": 4,
+        "time_ms": 1767240000000,
+        "price": 105.0552,
+        "qty": -2.0,
+        "id": "Close entry(s) order all",
+        "comment": "end",
+        "exit": true,
+        "kind": "close",
+        "commission": 0.0
        }
       ],
       "protections": []

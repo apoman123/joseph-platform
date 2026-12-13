@@ -1164,6 +1164,1363 @@ fn intraday_risk_rule_resets_on_the_exchange_day_alike() {
     );
 }
 
+/// The case `strategy-order-types` of `expected.json`: its bars and the
+/// Python twin's order record.
+fn order_types_case() -> (Vec<Bar>, Backtest) {
+    let text =
+        std::fs::read_to_string(parity_dir().join("expected.json")).expect("expected.json exists");
+    let fixture: Value = serde_json::from_str(&text).expect("expected.json is JSON");
+    let bars: Vec<Bar> =
+        serde_json::from_value(fixture["series"]["main"].clone()).expect("main bars");
+    let case = fixture["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["name"] == "strategy-order-types")
+        .expect("expected.json has the strategy-order-types case; run generate.py");
+    let record = serde_json::from_value(case["expected"]["main"]["backtest"].clone())
+        .expect("the Python twin reported its orders");
+    (bars, record)
+}
+
+/// Runs the `strategy-order-types` guest on `bars` and returns its order
+/// record.
+fn order_types_guest_record(bars: &[Bar]) -> Backtest {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
+    let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+    let artifacts = build_guests(&request).unwrap_or_else(|error| panic!("building: {error}"));
+    let wasm = artifacts
+        .iter()
+        .find(|artifact| artifact.name == "guest_strategy_order_types")
+        .expect("the strategy-order-types guest is built");
+    let bytes = std::fs::read(&wasm.path).expect("readable module");
+    let runner = Runner::new(Limits::default()).expect("engine starts");
+    let module = runner.load(&bytes).expect("module loads");
+    let mut job = Job::new("strategy-order-types", 1, "sha256:parity", Role::Strategy)
+        .with_bars(bars.to_vec());
+    job.instrument_id = "parity:spot:main".to_owned();
+    job.timeframe = "1h".to_owned();
+    let output = runner.run(&module, &job).expect("the guest runs");
+    output
+        .result
+        .backtest
+        .expect("the guest reports its orders")
+}
+
+/// Runs the `strategy-order-types` Pine twin on `bars` through the Pine
+/// host and returns its result.
+fn pine_order_types_result(bars: &[Bar]) -> Value {
+    let source = std::fs::read_to_string(parity_dir().join("strategy_order_types.pine"))
+        .expect("the Pine twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": "strategy-order-types",
+        "kind": "strategy",
+        "instrument": instrument(),
+        "timeframe": "1h",
+        "bars": bars,
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Returns the fills' ids of an outcome.
+fn fill_ids(outcome: &Value) -> Vec<String> {
+    outcome["strategy"]["fills"]
+        .as_array()
+        .map(|fills| {
+            fills
+                .iter()
+                .filter_map(|fill| fill["id"].as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Returns the quantity of the fill with `id`, if it filled.
+fn filled_qty(outcome: &Value, id: &str) -> Option<f64> {
+    outcome["strategy"]["fills"]
+        .as_array()
+        .and_then(|fills| {
+            fills.iter().find_map(|fill| {
+                (fill["id"].as_str() == Some(id)).then(|| fill["qty"].as_f64().unwrap_or_default())
+            })
+        })
+        .or(Some(0.0))
+}
+
+/// Checks that order-type behaviour agrees in all three languages: the
+/// same fills, waiting orders and Strategy Reports, and that the vector
+/// really exercised a stop-limit entry, a `qty_percent` partial exit, a
+/// cancelled OCA pair and a reduced OCA pair.
+#[test]
+fn order_types_agree_across_languages() {
+    let (bars, python) = order_types_case();
+    let python = host_outcome(&bars, python);
+    let rust = host_outcome(&bars, order_types_guest_record(&bars));
+    let pine = pine_order_types_result(&bars);
+    let pine_strategy = &pine["strategy"];
+    for (label, sdk) in [("python", &python), ("rust", &rust)] {
+        assert_eq!(
+            sdk["strategy"]["fills"], pine_strategy["fills"],
+            "{label} fills differ from Pine's"
+        );
+        assert_eq!(
+            sdk["strategy"]["pending"], pine_strategy["pending"],
+            "{label} waiting orders differ from Pine's"
+        );
+        assert_eq!(
+            without_properties(&sdk["strategy"]["report"]),
+            without_properties(&pine_strategy["report"]),
+            "{label} Strategy Report differs from Pine's"
+        );
+        for field in [
+            "fills",
+            "trades",
+            "orders",
+            "position_size",
+            "equity_curve",
+            "metrics",
+        ] {
+            assert_eq!(
+                sdk["summary"][field], pine[field],
+                "{label} {field} differs from Pine's"
+            );
+        }
+    }
+    // The partial exit closed half of the market entry at its target.
+    assert_eq!(
+        filled_qty(&pine, "P"),
+        Some(-0.5),
+        "the qty_percent exit closes half: {pine:?}"
+    );
+    // The stop-limit entry armed at its stop and filled at its trigger.
+    assert!(
+        fill_ids(&pine).contains(&"SL".to_owned()),
+        "the stop-limit entry fills: {:?}",
+        fill_ids(&pine)
+    );
+    // The cancel group: the first limit fills, the second is cancelled
+    // even though its limit sits inside the bar's range.
+    let ids = fill_ids(&pine);
+    assert!(ids.contains(&"OC1".to_owned()), "OC1 fills: {ids:?}");
+    assert!(
+        !ids.contains(&"OC2".to_owned()),
+        "the OCA cancel removes OC2: {ids:?}"
+    );
+    // The reduce group: the first fills 0.3, shrinking the second from
+    // 0.5 to 0.2, which then fills at its own limit.
+    assert_eq!(filled_qty(&pine, "OR1"), Some(0.3), "OR1 fills 0.3");
+    assert!(
+        (filled_qty(&pine, "OR2").unwrap_or_default() - 0.2).abs() < 1e-9,
+        "OR2 fills the reduced 0.2, not its ordered 0.5"
+    );
+}
+
+/// The case `strategy-risk-direction` of `expected.json`: its bars and
+/// the Python twin's order record.
+fn risk_direction_case() -> (Vec<Bar>, Backtest) {
+    let text =
+        std::fs::read_to_string(parity_dir().join("expected.json")).expect("expected.json exists");
+    let fixture: Value = serde_json::from_str(&text).expect("expected.json is JSON");
+    let bars: Vec<Bar> =
+        serde_json::from_value(fixture["series"]["main"].clone()).expect("main bars");
+    let case = fixture["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["name"] == "strategy-risk-direction")
+        .expect("expected.json has the strategy-risk-direction case; run generate.py");
+    let record = serde_json::from_value(case["expected"]["main"]["backtest"].clone())
+        .expect("the Python twin reported its orders");
+    (bars, record)
+}
+
+/// Runs the `strategy-risk-direction` guest on `bars` and returns its
+/// order record.
+fn risk_direction_guest_record(bars: &[Bar]) -> Backtest {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
+    let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+    let artifacts = build_guests(&request).unwrap_or_else(|error| panic!("building: {error}"));
+    let wasm = artifacts
+        .iter()
+        .find(|artifact| artifact.name == "guest_strategy_risk_direction")
+        .expect("the strategy-risk-direction guest is built");
+    let bytes = std::fs::read(&wasm.path).expect("readable module");
+    let runner = Runner::new(Limits::default()).expect("engine starts");
+    let module = runner.load(&bytes).expect("module loads");
+    let mut job = Job::new(
+        "strategy-risk-direction",
+        1,
+        "sha256:parity",
+        Role::Strategy,
+    )
+    .with_bars(bars.to_vec());
+    job.instrument_id = "parity:spot:main".to_owned();
+    job.timeframe = "1h".to_owned();
+    let output = runner.run(&module, &job).expect("the guest runs");
+    output
+        .result
+        .backtest
+        .expect("the guest reports its orders")
+}
+
+/// Runs the `strategy-risk-direction` Pine twin on `bars` through the
+/// Pine host and returns its result.
+fn pine_risk_direction_result(bars: &[Bar]) -> Value {
+    let source = std::fs::read_to_string(parity_dir().join("strategy_risk_direction.pine"))
+        .expect("the Pine twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": "strategy-risk-direction",
+        "kind": "strategy",
+        "instrument": instrument(),
+        "timeframe": "1h",
+        "bars": bars,
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Checks that the two soft risk rules behave alike in all three
+/// languages: the same fills, waiting orders and Strategy Reports, and
+/// that the vector really exercised them — an entry against the allowed
+/// direction only closes (S1 closes L1, S2 closes L2) or is ignored while
+/// flat (S3), and an entry past the position cap fills only up to it (L2
+/// orders 5 and fills 2; L3 finds the position at the cap and fills
+/// nothing).
+#[test]
+fn risk_direction_rules_agree_across_languages() {
+    let (bars, python) = risk_direction_case();
+    let python = host_outcome(&bars, python);
+    let rust = host_outcome(&bars, risk_direction_guest_record(&bars));
+    let pine = pine_risk_direction_result(&bars);
+    let pine_strategy = &pine["strategy"];
+    for (label, sdk) in [("python", &python), ("rust", &rust)] {
+        assert_eq!(
+            sdk["strategy"]["fills"], pine_strategy["fills"],
+            "{label} fills differ from Pine's"
+        );
+        assert_eq!(
+            sdk["strategy"]["pending"], pine_strategy["pending"],
+            "{label} waiting orders differ from Pine's"
+        );
+        assert_eq!(
+            without_properties(&sdk["strategy"]["report"]),
+            without_properties(&pine_strategy["report"]),
+            "{label} Strategy Report differs from Pine's"
+        );
+        for field in [
+            "fills",
+            "trades",
+            "orders",
+            "position_size",
+            "equity_curve",
+            "metrics",
+        ] {
+            assert_eq!(
+                sdk["summary"][field], pine[field],
+                "{label} {field} differs from Pine's"
+            );
+        }
+    }
+    let ids = fill_ids(&pine);
+    assert_eq!(
+        ids,
+        vec![
+            "L1".to_owned(),
+            "S1".to_owned(),
+            "L2".to_owned(),
+            "S2".to_owned()
+        ],
+        "L3 (at the cap) and S3 (flat, blocked) fill nothing: {ids:?}"
+    );
+    // The entry against the allowed direction closed instead of entering.
+    assert_eq!(filled_qty(&pine, "S1"), Some(-1.0), "S1 closes L1");
+    assert_eq!(filled_qty(&pine, "S2"), Some(-2.0), "S2 closes L2");
+    // The position cap shrank L2's order of 5 to the remaining 2.
+    assert_eq!(filled_qty(&pine, "L2"), Some(2.0), "L2 fills up to the cap");
+    assert_eq!(
+        pine["position_size"].as_f64(),
+        Some(0.0),
+        "the strategy ends flat"
+    );
+}
+
+/// The case `strategy-risk-halts` of `expected.json`: its daily bars and
+/// the Python twin's order record.
+fn risk_halts_case() -> (Vec<Bar>, Backtest) {
+    let text =
+        std::fs::read_to_string(parity_dir().join("expected.json")).expect("expected.json exists");
+    let fixture: Value = serde_json::from_str(&text).expect("expected.json is JSON");
+    let bars: Vec<Bar> =
+        serde_json::from_value(fixture["series"]["daily"].clone()).expect("daily bars");
+    let case = fixture["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["name"] == "strategy-risk-halts")
+        .expect("expected.json has the strategy-risk-halts case; run generate.py");
+    let record = serde_json::from_value(case["expected"]["daily"]["backtest"].clone())
+        .expect("the Python twin reported its orders");
+    (bars, record)
+}
+
+/// [`host_outcome`] verifying a record over daily bars: on a daily
+/// timeframe every bar is a session, which the halting rules count.
+fn host_outcome_daily(bars: &[Bar], record: Backtest) -> Value {
+    let run = HostRun {
+        settings: base_settings(),
+        bars: broker_bars(bars),
+        timeframe: "1d".into(),
+        record,
+        context: ReportContext {
+            symbol: Some("parity:perp:MAIN".into()),
+            timeframe: Some("1d".into()),
+            inputs: vec![],
+        },
+        intrabars: vec![],
+    };
+    let verified = verify_run(&run).unwrap_or_else(|error| panic!("the record verifies: {error}"));
+    json!({"strategy": verified.report, "summary": verified.summary})
+}
+
+/// Runs the `strategy-risk-halts` guest on `bars` (daily timeframe) and
+/// returns its order record.
+fn risk_halts_guest_record(bars: &[Bar]) -> Backtest {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
+    let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+    let artifacts = build_guests(&request).unwrap_or_else(|error| panic!("building: {error}"));
+    let wasm = artifacts
+        .iter()
+        .find(|artifact| artifact.name == "guest_strategy_risk_halts")
+        .expect("the strategy-risk-halts guest is built");
+    let bytes = std::fs::read(&wasm.path).expect("readable module");
+    let runner = Runner::new(Limits::default()).expect("engine starts");
+    let module = runner.load(&bytes).expect("module loads");
+    let mut job = Job::new("strategy-risk-halts", 1, "sha256:parity", Role::Strategy)
+        .with_bars(bars.to_vec());
+    job.instrument_id = "parity:spot:main".to_owned();
+    job.timeframe = "1d".to_owned();
+    let output = runner.run(&module, &job).expect("the guest runs");
+    output
+        .result
+        .backtest
+        .expect("the guest reports its orders")
+}
+
+/// Runs the `strategy-risk-halts` Pine twin on `bars` (daily timeframe)
+/// through the Pine host and returns its result.
+fn pine_risk_halts_result(bars: &[Bar]) -> Value {
+    let source = std::fs::read_to_string(parity_dir().join("strategy_risk_halts.pine"))
+        .expect("the Pine twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": "strategy-risk-halts",
+        "kind": "strategy",
+        "instrument": instrument(),
+        "timeframe": "1d",
+        "bars": bars,
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Checks that the halting risk rules behave alike in all three
+/// languages: the same fills, waiting orders and Strategy Reports, and
+/// that the vector really exercised them — each losing session's
+/// intraday loss closes the position with a "Risk management" fill, and
+/// two losing sessions in a row stop trading for good, so the last
+/// entry never fills.
+#[test]
+fn risk_halts_rules_agree_across_languages() {
+    let (bars, python) = risk_halts_case();
+    let python = host_outcome_daily(&bars, python);
+    let rust = host_outcome_daily(&bars, risk_halts_guest_record(&bars));
+    let pine = pine_risk_halts_result(&bars);
+    let pine_strategy = &pine["strategy"];
+    for (label, sdk) in [("python", &python), ("rust", &rust)] {
+        assert_eq!(
+            sdk["strategy"]["fills"], pine_strategy["fills"],
+            "{label} fills differ from Pine's"
+        );
+        assert_eq!(
+            sdk["strategy"]["pending"], pine_strategy["pending"],
+            "{label} waiting orders differ from Pine's"
+        );
+        assert_eq!(
+            without_properties(&sdk["strategy"]["report"]),
+            without_properties(&pine_strategy["report"]),
+            "{label} Strategy Report differs from Pine's"
+        );
+        for field in [
+            "fills",
+            "trades",
+            "orders",
+            "position_size",
+            "equity_curve",
+            "metrics",
+        ] {
+            assert_eq!(
+                sdk["summary"][field], pine[field],
+                "{label} {field} differs from Pine's"
+            );
+        }
+    }
+    // Two entries and the two intraday-loss closes, in bar order.
+    let ids = fill_ids(&pine);
+    assert_eq!(
+        ids,
+        vec![
+            "L1".to_owned(),
+            "Risk management".to_owned(),
+            "L2".to_owned(),
+            "Risk management".to_owned(),
+        ],
+        "the halts close each losing session's position: {ids:?}"
+    );
+    // The permanent halt stopped trading: the last entry never filled
+    // and nothing waits any more.
+    assert!(
+        !ids.contains(&"L3".to_owned()),
+        "the consecutive-loss-days halt stops L3: {ids:?}"
+    );
+    assert_eq!(
+        pine_strategy["pending"],
+        json!([]),
+        "nothing waits after the permanent halt"
+    );
+    assert_eq!(pine["position_size"].as_f64(), Some(0.0), "ends flat");
+}
+
+/// The case `strategy-risk-drawdown` of `expected.json`: its daily bars
+/// and the Python twin's order record.
+fn risk_drawdown_case() -> (Vec<Bar>, Backtest) {
+    let text =
+        std::fs::read_to_string(parity_dir().join("expected.json")).expect("expected.json exists");
+    let fixture: Value = serde_json::from_str(&text).expect("expected.json is JSON");
+    let bars: Vec<Bar> =
+        serde_json::from_value(fixture["series"]["drawdown"].clone()).expect("drawdown bars");
+    let case = fixture["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["name"] == "strategy-risk-drawdown")
+        .expect("expected.json has the strategy-risk-drawdown case; run generate.py");
+    let record = serde_json::from_value(case["expected"]["drawdown"]["backtest"].clone())
+        .expect("the Python twin reported its orders");
+    (bars, record)
+}
+
+/// Runs the `strategy-risk-drawdown` guest on `bars` (daily timeframe)
+/// and returns its order record.
+fn risk_drawdown_guest_record(bars: &[Bar]) -> Backtest {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
+    let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+    let artifacts = build_guests(&request).unwrap_or_else(|error| panic!("building: {error}"));
+    let wasm = artifacts
+        .iter()
+        .find(|artifact| artifact.name == "guest_strategy_risk_drawdown")
+        .expect("the strategy-risk-drawdown guest is built");
+    let bytes = std::fs::read(&wasm.path).expect("readable module");
+    let runner = Runner::new(Limits::default()).expect("engine starts");
+    let module = runner.load(&bytes).expect("module loads");
+    let mut job = Job::new("strategy-risk-drawdown", 1, "sha256:parity", Role::Strategy)
+        .with_bars(bars.to_vec());
+    job.instrument_id = "parity:spot:main".to_owned();
+    job.timeframe = "1d".to_owned();
+    let output = runner.run(&module, &job).expect("the guest runs");
+    output
+        .result
+        .backtest
+        .expect("the guest reports its orders")
+}
+
+/// Runs the `strategy-risk-drawdown` Pine twin on `bars` (daily
+/// timeframe) through the Pine host and returns its result.
+fn pine_risk_drawdown_result(bars: &[Bar]) -> Value {
+    let source = std::fs::read_to_string(parity_dir().join("strategy_risk_drawdown.pine"))
+        .expect("the Pine twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": "strategy-risk-drawdown",
+        "kind": "strategy",
+        "instrument": instrument(),
+        "timeframe": "1d",
+        "bars": bars,
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Checks that `max_drawdown` behaves alike in all three languages: the
+/// same fills, waiting orders and Strategy Reports, and that the vector
+/// really exercised it — the crash bar's drawdown past the limit closes
+/// the position with a "Risk management" fill and stops trading for
+/// good, so the later entry never fills and nothing waits.
+#[test]
+fn risk_drawdown_rule_agrees_across_languages() {
+    let (bars, python) = risk_drawdown_case();
+    let python = host_outcome_daily(&bars, python);
+    let rust = host_outcome_daily(&bars, risk_drawdown_guest_record(&bars));
+    let pine = pine_risk_drawdown_result(&bars);
+    let pine_strategy = &pine["strategy"];
+    for (label, sdk) in [("python", &python), ("rust", &rust)] {
+        assert_eq!(
+            sdk["strategy"]["fills"], pine_strategy["fills"],
+            "{label} fills differ from Pine's"
+        );
+        assert_eq!(
+            sdk["strategy"]["pending"], pine_strategy["pending"],
+            "{label} waiting orders differ from Pine's"
+        );
+        assert_eq!(
+            without_properties(&sdk["strategy"]["report"]),
+            without_properties(&pine_strategy["report"]),
+            "{label} Strategy Report differs from Pine's"
+        );
+        for field in [
+            "fills",
+            "trades",
+            "orders",
+            "position_size",
+            "equity_curve",
+            "metrics",
+        ] {
+            assert_eq!(
+                sdk["summary"][field], pine[field],
+                "{label} {field} differs from Pine's"
+            );
+        }
+    }
+    let ids = fill_ids(&pine);
+    assert_eq!(
+        ids,
+        vec!["L1".to_owned(), "Risk management".to_owned()],
+        "the drawdown halt closes the position: {ids:?}"
+    );
+    assert_eq!(
+        pine_strategy["pending"],
+        json!([]),
+        "the permanent halt drops the later entry"
+    );
+    assert_eq!(pine["position_size"].as_f64(), Some(0.0), "ends flat");
+}
+
+/// The case `strategy-netting` of `expected.json`: its bars and the
+/// Python twin's order record.
+fn netting_case() -> (Vec<Bar>, Backtest) {
+    let text =
+        std::fs::read_to_string(parity_dir().join("expected.json")).expect("expected.json exists");
+    let fixture: Value = serde_json::from_str(&text).expect("expected.json is JSON");
+    let bars: Vec<Bar> =
+        serde_json::from_value(fixture["series"]["main"].clone()).expect("main bars");
+    let case = fixture["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["name"] == "strategy-netting")
+        .expect("expected.json has the strategy-netting case; run generate.py");
+    let record = serde_json::from_value(case["expected"]["main"]["backtest"].clone())
+        .expect("the Python twin reported its orders");
+    (bars, record)
+}
+
+/// Runs the `strategy-netting` guest on `bars` and returns its order
+/// record.
+fn netting_guest_record(bars: &[Bar]) -> Backtest {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
+    let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+    let artifacts = build_guests(&request).unwrap_or_else(|error| panic!("building: {error}"));
+    let wasm = artifacts
+        .iter()
+        .find(|artifact| artifact.name == "guest_strategy_netting")
+        .expect("the strategy-netting guest is built");
+    let bytes = std::fs::read(&wasm.path).expect("readable module");
+    let runner = Runner::new(Limits::default()).expect("engine starts");
+    let module = runner.load(&bytes).expect("module loads");
+    let mut job =
+        Job::new("strategy-netting", 1, "sha256:parity", Role::Strategy).with_bars(bars.to_vec());
+    job.instrument_id = "parity:spot:main".to_owned();
+    job.timeframe = "1h".to_owned();
+    let output = runner.run(&module, &job).expect("the guest runs");
+    output
+        .result
+        .backtest
+        .expect("the guest reports its orders")
+}
+
+/// Runs the `strategy-netting` Pine twin on `bars` through the Pine host
+/// and returns its result.
+fn pine_netting_result(bars: &[Bar]) -> Value {
+    let source = std::fs::read_to_string(parity_dir().join("strategy_netting.pine"))
+        .expect("the Pine twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": "strategy-netting",
+        "kind": "strategy",
+        "instrument": instrument(),
+        "timeframe": "1h",
+        "bars": bars,
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Checks that `strategy.order`'s netting behaves alike in all three
+/// languages: the same fills, waiting orders and Strategy Reports, and
+/// that the vector really exercised it — an order against the position
+/// reduces it instead of reversing it (N2 sells 0.4 against the long 1,
+/// leaving 0.6; N3 sells 1, closing the 0.6 and opening 0.4 short),
+/// before `close_all` ends the run flat.
+#[test]
+fn netting_agrees_across_languages() {
+    let (bars, python) = netting_case();
+    let python = host_outcome(&bars, python);
+    let rust = host_outcome(&bars, netting_guest_record(&bars));
+    let pine = pine_netting_result(&bars);
+    let pine_strategy = &pine["strategy"];
+    for (label, sdk) in [("python", &python), ("rust", &rust)] {
+        assert_eq!(
+            sdk["strategy"]["fills"], pine_strategy["fills"],
+            "{label} fills differ from Pine's"
+        );
+        assert_eq!(
+            sdk["strategy"]["pending"], pine_strategy["pending"],
+            "{label} waiting orders differ from Pine's"
+        );
+        assert_eq!(
+            without_properties(&sdk["strategy"]["report"]),
+            without_properties(&pine_strategy["report"]),
+            "{label} Strategy Report differs from Pine's"
+        );
+        for field in [
+            "fills",
+            "trades",
+            "orders",
+            "position_size",
+            "equity_curve",
+            "metrics",
+        ] {
+            assert_eq!(
+                sdk["summary"][field], pine[field],
+                "{label} {field} differs from Pine's"
+            );
+        }
+    }
+    // N1 buys 1; N2 reduces it to 0.6 instead of reversing; N3 closes
+    // the 0.6 and opens 0.4 short; close_all buys the 0.4 back.
+    assert_eq!(filled_qty(&pine, "N1"), Some(1.0), "N1 buys 1");
+    assert_eq!(filled_qty(&pine, "N2"), Some(-0.4), "N2 reduces by 0.4");
+    let n3: Vec<f64> = pine["strategy"]["fills"]
+        .as_array()
+        .expect("fills")
+        .iter()
+        .filter(|fill| fill["id"].as_str() == Some("N3"))
+        .filter_map(|fill| fill["qty"].as_f64())
+        .collect();
+    assert_eq!(
+        n3,
+        vec![-0.6, -0.4],
+        "N3 closes 0.6 and opens 0.4 short: {n3:?}"
+    );
+    assert_eq!(
+        pine["position_size"].as_f64(),
+        Some(0.0),
+        "close_all ends flat"
+    );
+}
+
+/// The case `strategy-reversal` of `expected.json`: its bars and the
+/// Python twin's order record.
+fn reversal_case() -> (Vec<Bar>, Backtest) {
+    let text =
+        std::fs::read_to_string(parity_dir().join("expected.json")).expect("expected.json exists");
+    let fixture: Value = serde_json::from_str(&text).expect("expected.json is JSON");
+    let bars: Vec<Bar> =
+        serde_json::from_value(fixture["series"]["main"].clone()).expect("main bars");
+    let case = fixture["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["name"] == "strategy-reversal")
+        .expect("expected.json has the strategy-reversal case; run generate.py");
+    let record = serde_json::from_value(case["expected"]["main"]["backtest"].clone())
+        .expect("the Python twin reported its orders");
+    (bars, record)
+}
+
+/// Runs the `strategy-reversal` guest on `bars` and returns its order
+/// record.
+fn reversal_guest_record(bars: &[Bar]) -> Backtest {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
+    let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+    let artifacts = build_guests(&request).unwrap_or_else(|error| panic!("building: {error}"));
+    let wasm = artifacts
+        .iter()
+        .find(|artifact| artifact.name == "guest_strategy_reversal")
+        .expect("the strategy-reversal guest is built");
+    let bytes = std::fs::read(&wasm.path).expect("readable module");
+    let runner = Runner::new(Limits::default()).expect("engine starts");
+    let module = runner.load(&bytes).expect("module loads");
+    let mut job =
+        Job::new("strategy-reversal", 1, "sha256:parity", Role::Strategy).with_bars(bars.to_vec());
+    job.instrument_id = "parity:spot:main".to_owned();
+    job.timeframe = "1h".to_owned();
+    let output = runner.run(&module, &job).expect("the guest runs");
+    output
+        .result
+        .backtest
+        .expect("the guest reports its orders")
+}
+
+/// Runs the `strategy-reversal` Pine twin on `bars` through the Pine
+/// host and returns its result.
+fn pine_reversal_result(bars: &[Bar]) -> Value {
+    let source = std::fs::read_to_string(parity_dir().join("strategy_reversal.pine"))
+        .expect("the Pine twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": "strategy-reversal",
+        "kind": "strategy",
+        "instrument": instrument(),
+        "timeframe": "1h",
+        "bars": bars,
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Checks that a reversal behaves alike in all three languages: the
+/// same fills, waiting orders and Strategy Reports, and that the vector
+/// really exercised it — the opposite `strategy.entry` closes the long
+/// and opens the short in one order (R2 fills twice on the same bar),
+/// before `close_all` ends the run flat.
+#[test]
+fn reversal_agrees_across_languages() {
+    let (bars, python) = reversal_case();
+    let python = host_outcome(&bars, python);
+    let rust = host_outcome(&bars, reversal_guest_record(&bars));
+    let pine = pine_reversal_result(&bars);
+    let pine_strategy = &pine["strategy"];
+    for (label, sdk) in [("python", &python), ("rust", &rust)] {
+        assert_eq!(
+            sdk["strategy"]["fills"], pine_strategy["fills"],
+            "{label} fills differ from Pine's"
+        );
+        assert_eq!(
+            sdk["strategy"]["pending"], pine_strategy["pending"],
+            "{label} waiting orders differ from Pine's"
+        );
+        assert_eq!(
+            without_properties(&sdk["strategy"]["report"]),
+            without_properties(&pine_strategy["report"]),
+            "{label} Strategy Report differs from Pine's"
+        );
+        for field in [
+            "fills",
+            "trades",
+            "orders",
+            "position_size",
+            "equity_curve",
+            "metrics",
+        ] {
+            assert_eq!(
+                sdk["summary"][field], pine[field],
+                "{label} {field} differs from Pine's"
+            );
+        }
+    }
+    // R1 buys 1; R2 closes it and opens the short 1 (two fills, one
+    // order); close_all buys the short back.
+    let ids = fill_ids(&pine);
+    assert_eq!(
+        ids,
+        vec![
+            "R1".to_owned(),
+            "R2".to_owned(),
+            "R2".to_owned(),
+            "Close entry(s) order all".to_owned(),
+        ],
+        "the reversal closes and opens in one order: {ids:?}"
+    );
+    assert_eq!(pine["position_size"].as_f64(), Some(0.0), "ends flat");
+}
+
+/// The close-rule case (`strategy-close-fifo` or `strategy-close-any`)
+/// of `expected.json`: its bars and the Python twin's order record.
+fn close_rule_case(variant: &str) -> (Vec<Bar>, Backtest) {
+    let text =
+        std::fs::read_to_string(parity_dir().join("expected.json")).expect("expected.json exists");
+    let fixture: Value = serde_json::from_str(&text).expect("expected.json is JSON");
+    let bars: Vec<Bar> =
+        serde_json::from_value(fixture["series"]["main"].clone()).expect("main bars");
+    let name = format!("strategy-close-{variant}");
+    let case = fixture["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["name"] == name)
+        .unwrap_or_else(|| panic!("expected.json has the {name} case; run generate.py"));
+    let record = serde_json::from_value(case["expected"]["main"]["backtest"].clone())
+        .expect("the Python twin reported its orders");
+    (bars, record)
+}
+
+/// Runs the close-rule guest (`strategy-close-fifo` or
+/// `strategy-close-any`) on `bars` and returns its order record.
+fn close_rule_guest_record(variant: &str, bars: &[Bar]) -> Backtest {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
+    let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+    let artifacts = build_guests(&request).unwrap_or_else(|error| panic!("building: {error}"));
+    let guest = format!("guest_strategy_close_{variant}");
+    let wasm = artifacts
+        .iter()
+        .find(|artifact| artifact.name == guest)
+        .unwrap_or_else(|| panic!("the {guest} guest is built"));
+    let bytes = std::fs::read(&wasm.path).expect("readable module");
+    let runner = Runner::new(Limits::default()).expect("engine starts");
+    let module = runner.load(&bytes).expect("module loads");
+    let name = format!("strategy-close-{variant}");
+    let mut job = Job::new(&name, 1, "sha256:parity", Role::Strategy).with_bars(bars.to_vec());
+    job.instrument_id = "parity:spot:main".to_owned();
+    job.timeframe = "1h".to_owned();
+    let output = runner.run(&module, &job).expect("the guest runs");
+    output
+        .result
+        .backtest
+        .expect("the guest reports its orders")
+}
+
+/// Runs the close-rule Pine twin (`strategy-close-fifo` or
+/// `strategy-close-any`) on `bars` through the Pine host and returns
+/// its result.
+fn pine_close_rule_result(variant: &str, bars: &[Bar]) -> Value {
+    let source =
+        std::fs::read_to_string(parity_dir().join(format!("strategy_close_{variant}.pine")))
+            .expect("the Pine twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": format!("strategy-close-{variant}"),
+        "kind": "strategy",
+        "instrument": instrument(),
+        "timeframe": "1h",
+        "bars": bars,
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Checks that both close rules behave alike in all three languages and
+/// differently from each other: the same fills, waiting orders and
+/// Strategy Reports per variant, and — across the variants — the first
+/// trade closes the oldest entry under FIFO but the entry the exit
+/// names under ANY.
+#[test]
+fn close_rules_agree_and_differ() {
+    let mut first_entries = Vec::new();
+    for variant in ["fifo", "any"] {
+        let (bars, python) = close_rule_case(variant);
+        let python = host_outcome(&bars, python);
+        let rust = host_outcome(&bars, close_rule_guest_record(variant, &bars));
+        let pine = pine_close_rule_result(variant, &bars);
+        let pine_strategy = &pine["strategy"];
+        for (label, sdk) in [("python", &python), ("rust", &rust)] {
+            assert_eq!(
+                sdk["strategy"]["fills"], pine_strategy["fills"],
+                "{variant}/{label} fills differ from Pine's"
+            );
+            assert_eq!(
+                sdk["strategy"]["pending"], pine_strategy["pending"],
+                "{variant}/{label} waiting orders differ from Pine's"
+            );
+            assert_eq!(
+                without_properties(&sdk["strategy"]["report"]),
+                without_properties(&pine_strategy["report"]),
+                "{variant}/{label} Strategy Report differs from Pine's"
+            );
+            for field in [
+                "fills",
+                "trades",
+                "orders",
+                "position_size",
+                "equity_curve",
+                "metrics",
+            ] {
+                assert_eq!(
+                    sdk["summary"][field], pine[field],
+                    "{variant}/{label} {field} differs from Pine's"
+                );
+            }
+        }
+        let ids = fill_ids(&pine);
+        assert_eq!(
+            ids,
+            vec![
+                "A".to_owned(),
+                "B".to_owned(),
+                "Close entry(s) order B".to_owned(),
+                "Close entry(s) order all".to_owned(),
+            ],
+            "{variant}: the itinerary's fills: {ids:?}"
+        );
+        // The first trade's entry: FIFO takes the oldest (A), ANY the
+        // entry the close names (B).
+        let trades = pine_strategy["report"]["trades"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{variant}: the report lists its trades"));
+        first_entries.push(
+            trades
+                .first()
+                .and_then(|trade| trade["entry_id"].as_str())
+                .map(str::to_owned)
+                .unwrap_or_default(),
+        );
+    }
+    assert_eq!(
+        first_entries,
+        vec!["A".to_owned(), "B".to_owned()],
+        "FIFO closes the oldest entry, ANY the named one"
+    );
+}
+
+/// The sizing case of `expected.json` ("fixed", "cash" or "percent"):
+/// its bars and the Python twin's order record.
+fn sizing_case(variant: &str) -> (Vec<Bar>, Backtest) {
+    let text =
+        std::fs::read_to_string(parity_dir().join("expected.json")).expect("expected.json exists");
+    let fixture: Value = serde_json::from_str(&text).expect("expected.json is JSON");
+    let bars: Vec<Bar> =
+        serde_json::from_value(fixture["series"]["main"].clone()).expect("main bars");
+    let name = format!("strategy-sizing-{variant}");
+    let case = fixture["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["name"] == name)
+        .unwrap_or_else(|| panic!("expected.json has the {name} case; run generate.py"));
+    let record = serde_json::from_value(case["expected"]["main"]["backtest"].clone())
+        .expect("the Python twin reported its orders");
+    (bars, record)
+}
+
+/// Runs the sizing guest (`guest-strategy-sizing-<variant>`) on `bars`
+/// and returns its order record.
+fn sizing_guest_record(variant: &str, bars: &[Bar]) -> Backtest {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
+    let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+    let artifacts = build_guests(&request).unwrap_or_else(|error| panic!("building: {error}"));
+    let guest = format!("guest_strategy_sizing_{variant}");
+    let wasm = artifacts
+        .iter()
+        .find(|artifact| artifact.name == guest)
+        .unwrap_or_else(|| panic!("the {guest} guest is built"));
+    let bytes = std::fs::read(&wasm.path).expect("readable module");
+    let runner = Runner::new(Limits::default()).expect("engine starts");
+    let module = runner.load(&bytes).expect("module loads");
+    let name = format!("strategy-sizing-{variant}");
+    let mut job = Job::new(&name, 1, "sha256:parity", Role::Strategy).with_bars(bars.to_vec());
+    job.instrument_id = "parity:spot:main".to_owned();
+    job.timeframe = "1h".to_owned();
+    let output = runner.run(&module, &job).expect("the guest runs");
+    output
+        .result
+        .backtest
+        .expect("the guest reports its orders")
+}
+
+/// Runs the sizing Pine twin (`strategy_sizing_<variant>.pine`) on
+/// `bars` through the Pine host and returns its result.
+fn pine_sizing_result(variant: &str, bars: &[Bar]) -> Value {
+    let source =
+        std::fs::read_to_string(parity_dir().join(format!("strategy_sizing_{variant}.pine")))
+            .expect("the Pine twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": format!("strategy-sizing-{variant}"),
+        "kind": "strategy",
+        "instrument": instrument(),
+        "timeframe": "1h",
+        "bars": bars,
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Checks that each default sizing behaves alike in all three languages
+/// and sizes the quantityless entry as declared: two contracts fixed,
+/// five cash, ten percent of equity.
+#[test]
+fn sizings_agree_and_size_as_declared() {
+    let expected = [("fixed", 2.0), ("cash", 5.0), ("percent", 10.0)];
+    for (variant, qty) in expected {
+        let (bars, python) = sizing_case(variant);
+        let python = host_outcome(&bars, python);
+        let rust = host_outcome(&bars, sizing_guest_record(variant, &bars));
+        let pine = pine_sizing_result(variant, &bars);
+        let pine_strategy = &pine["strategy"];
+        for (label, sdk) in [("python", &python), ("rust", &rust)] {
+            assert_eq!(
+                sdk["strategy"]["fills"], pine_strategy["fills"],
+                "{variant}/{label} fills differ from Pine's"
+            );
+            assert_eq!(
+                sdk["strategy"]["pending"], pine_strategy["pending"],
+                "{variant}/{label} waiting orders differ from Pine's"
+            );
+            assert_eq!(
+                without_properties(&sdk["strategy"]["report"]),
+                without_properties(&pine_strategy["report"]),
+                "{variant}/{label} Strategy Report differs from Pine's"
+            );
+            for field in [
+                "fills",
+                "trades",
+                "orders",
+                "position_size",
+                "equity_curve",
+                "metrics",
+            ] {
+                assert_eq!(
+                    sdk["summary"][field], pine[field],
+                    "{variant}/{label} {field} differs from Pine's"
+                );
+            }
+        }
+        assert_eq!(
+            filled_qty(&pine, "D"),
+            Some(qty),
+            "{variant}: the default sizing trades {qty} contracts"
+        );
+    }
+}
+
+/// The commission case of `expected.json` ("per_contract" or
+/// "per_order"): its bars and the Python twin's order record.
+fn commission_case(variant: &str) -> (Vec<Bar>, Backtest) {
+    let text =
+        std::fs::read_to_string(parity_dir().join("expected.json")).expect("expected.json exists");
+    let fixture: Value = serde_json::from_str(&text).expect("expected.json is JSON");
+    let bars: Vec<Bar> =
+        serde_json::from_value(fixture["series"]["main"].clone()).expect("main bars");
+    let name = format!("strategy-commission-{}", variant.replace('_', "-"));
+    let case = fixture["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["name"] == name)
+        .unwrap_or_else(|| panic!("expected.json has the {name} case; run generate.py"));
+    let record = serde_json::from_value(case["expected"]["main"]["backtest"].clone())
+        .expect("the Python twin reported its orders");
+    (bars, record)
+}
+
+/// Runs the commission guest (`guest-strategy-commission-<variant>`) on
+/// `bars` and returns its order record.
+fn commission_guest_record(variant: &str, bars: &[Bar]) -> Backtest {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
+    let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+    let artifacts = build_guests(&request).unwrap_or_else(|error| panic!("building: {error}"));
+    let guest = format!("guest_strategy_commission_{variant}");
+    let wasm = artifacts
+        .iter()
+        .find(|artifact| artifact.name == guest)
+        .unwrap_or_else(|| panic!("the {guest} guest is built"));
+    let bytes = std::fs::read(&wasm.path).expect("readable module");
+    let runner = Runner::new(Limits::default()).expect("engine starts");
+    let module = runner.load(&bytes).expect("module loads");
+    let name = format!("strategy-commission-{variant}");
+    let mut job = Job::new(&name, 1, "sha256:parity", Role::Strategy).with_bars(bars.to_vec());
+    job.instrument_id = "parity:spot:main".to_owned();
+    job.timeframe = "1h".to_owned();
+    let output = runner.run(&module, &job).expect("the guest runs");
+    output
+        .result
+        .backtest
+        .expect("the guest reports its orders")
+}
+
+/// Runs the commission Pine twin (`strategy_commission_<variant>.pine`)
+/// on `bars` through the Pine host and returns its result.
+fn pine_commission_result(variant: &str, bars: &[Bar]) -> Value {
+    let source =
+        std::fs::read_to_string(parity_dir().join(format!("strategy_commission_{variant}.pine")))
+            .expect("the Pine twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": format!("strategy-commission-{variant}"),
+        "kind": "strategy",
+        "instrument": instrument(),
+        "timeframe": "1h",
+        "bars": bars,
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Checks that each commission form behaves alike in all three
+/// languages and charges as declared: the per-contract fee leaves the
+/// small round trip profitable (1.0 fee under its 1.354 gross) while
+/// the per-order fee turns it negative (2.0 fee), the 2-contract
+/// round trip paying the same 2.0 either way.
+#[test]
+fn commission_forms_agree_and_charge_as_declared() {
+    let mut large_profit: Option<f64> = None;
+    for (variant, small_positive) in [("per_contract", true), ("per_order", false)] {
+        let (bars, python) = commission_case(variant);
+        let python = host_outcome(&bars, python);
+        let rust = host_outcome(&bars, commission_guest_record(variant, &bars));
+        let pine = pine_commission_result(variant, &bars);
+        let pine_strategy = &pine["strategy"];
+        for (label, sdk) in [("python", &python), ("rust", &rust)] {
+            assert_eq!(
+                sdk["strategy"]["fills"], pine_strategy["fills"],
+                "{variant}/{label} fills differ from Pine's"
+            );
+            assert_eq!(
+                sdk["strategy"]["pending"], pine_strategy["pending"],
+                "{variant}/{label} waiting orders differ from Pine's"
+            );
+            assert_eq!(
+                without_properties(&sdk["strategy"]["report"]),
+                without_properties(&pine_strategy["report"]),
+                "{variant}/{label} Strategy Report differs from Pine's"
+            );
+            for field in [
+                "fills",
+                "trades",
+                "orders",
+                "position_size",
+                "equity_curve",
+                "metrics",
+            ] {
+                assert_eq!(
+                    sdk["summary"][field], pine[field],
+                    "{variant}/{label} {field} differs from Pine's"
+                );
+            }
+        }
+        let trades = pine_strategy["report"]["trades"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{variant}: the report lists its trades"));
+        assert_eq!(trades.len(), 2, "{variant}: two round trips");
+        // The small C2 round trip: gross 1.354 against a 1.0 per-
+        // contract fee (profitable) or a 2.0 per-order fee (negative).
+        let small = trades[1]["profit"].as_f64().unwrap_or(f64::NAN);
+        assert_eq!(
+            small > 0.0,
+            small_positive,
+            "{variant}: the small trade's profit is {small}"
+        );
+        // Both forms charge the 2-contract round trip 2.0, so its
+        // profit matches.
+        let large = trades[0]["profit"].as_f64().unwrap_or(f64::NAN);
+        if let Some(first) = large_profit {
+            assert_eq!(
+                large, first,
+                "{variant}: the large trade matches the other form"
+            );
+        } else {
+            large_profit = Some(large);
+        }
+    }
+}
+
+/// The case `strategy-calc-on-fills` of `expected.json`: its bars and
+/// the Python twin's order record.
+fn calc_on_fills_case() -> (Vec<Bar>, Backtest) {
+    let text =
+        std::fs::read_to_string(parity_dir().join("expected.json")).expect("expected.json exists");
+    let fixture: Value = serde_json::from_str(&text).expect("expected.json is JSON");
+    let bars: Vec<Bar> =
+        serde_json::from_value(fixture["series"]["main"].clone()).expect("main bars");
+    let case = fixture["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["name"] == "strategy-calc-on-fills")
+        .expect("expected.json has the strategy-calc-on-fills case; run generate.py");
+    let record = serde_json::from_value(case["expected"]["main"]["backtest"].clone())
+        .expect("the Python twin reported its orders");
+    (bars, record)
+}
+
+/// Runs the `strategy-calc-on-fills` guest on `bars` and returns its
+/// order record.
+fn calc_on_fills_guest_record(bars: &[Bar]) -> Backtest {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
+    let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+    let artifacts = build_guests(&request).unwrap_or_else(|error| panic!("building: {error}"));
+    let wasm = artifacts
+        .iter()
+        .find(|artifact| artifact.name == "guest_strategy_calc_on_fills")
+        .expect("the strategy-calc-on-fills guest is built");
+    let bytes = std::fs::read(&wasm.path).expect("readable module");
+    let runner = Runner::new(Limits::default()).expect("engine starts");
+    let module = runner.load(&bytes).expect("module loads");
+    let mut job = Job::new("strategy-calc-on-fills", 1, "sha256:parity", Role::Strategy)
+        .with_bars(bars.to_vec());
+    job.instrument_id = "parity:spot:main".to_owned();
+    job.timeframe = "1h".to_owned();
+    let output = runner.run(&module, &job).expect("the guest runs");
+    output
+        .result
+        .backtest
+        .expect("the guest reports its orders")
+}
+
+/// Runs the `strategy-calc-on-fills` Pine twin on `bars` through the
+/// Pine host and returns its result.
+fn pine_calc_on_fills_result(bars: &[Bar]) -> Value {
+    let source = std::fs::read_to_string(parity_dir().join("strategy_calc_on_fills.pine"))
+        .expect("the Pine twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": "strategy-calc-on-fills",
+        "kind": "strategy",
+        "instrument": instrument(),
+        "timeframe": "1h",
+        "bars": bars,
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Checks that `calc_on_order_fills` behaves alike in all three
+/// languages and works as declared: the follow-up entry places and
+/// fills on the same bar as the first fill (the script recalculates
+/// after the fill), before `close_all` ends the run flat.
+#[test]
+fn calc_on_fills_agrees_across_languages() {
+    let (bars, python) = calc_on_fills_case();
+    let python = host_outcome(&bars, python);
+    let rust = host_outcome(&bars, calc_on_fills_guest_record(&bars));
+    let pine = pine_calc_on_fills_result(&bars);
+    let pine_strategy = &pine["strategy"];
+    for (label, sdk) in [("python", &python), ("rust", &rust)] {
+        assert_eq!(
+            sdk["strategy"]["fills"], pine_strategy["fills"],
+            "{label} fills differ from Pine's"
+        );
+        assert_eq!(
+            sdk["strategy"]["pending"], pine_strategy["pending"],
+            "{label} waiting orders differ from Pine's"
+        );
+        assert_eq!(
+            without_properties(&sdk["strategy"]["report"]),
+            without_properties(&pine_strategy["report"]),
+            "{label} Strategy Report differs from Pine's"
+        );
+        for field in [
+            "fills",
+            "trades",
+            "orders",
+            "position_size",
+            "equity_curve",
+            "metrics",
+        ] {
+            assert_eq!(
+                sdk["summary"][field], pine[field],
+                "{label} {field} differs from Pine's"
+            );
+        }
+    }
+    // F1 fills on bar 1's open; the recalc places F2, which fills on
+    // the same bar; close_all then closes both.
+    let ids = fill_ids(&pine);
+    assert_eq!(
+        ids,
+        vec![
+            "F1".to_owned(),
+            "F2".to_owned(),
+            "Close entry(s) order all".to_owned(),
+        ],
+        "the follow-up fills on the same bar: {ids:?}"
+    );
+    let bars_of: Vec<usize> = pine_strategy["fills"]
+        .as_array()
+        .expect("fills")
+        .iter()
+        .map(|fill| fill["bar"].as_u64().expect("bar") as usize)
+        .collect();
+    assert_eq!(
+        bars_of,
+        vec![1, 1, 4],
+        "F1 and F2 fill on bar 1, close_all on bar 4"
+    );
+    assert_eq!(pine["position_size"].as_f64(), Some(0.0), "ends flat");
+}
+
 /// Returns the compiled validator of the Terminal's Strategy Report
 /// contract, `StrategyReportOutput` in
 /// `joseph-terminal/packages/contracts/schemas/strategy-report.schema.json`.

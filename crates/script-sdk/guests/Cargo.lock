@@ -52,7 +52,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "guest-strategy-calc-on-fills"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
 name = "guest-strategy-cancel"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
+name = "guest-strategy-close-any"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
+name = "guest-strategy-close-fifo"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
+name = "guest-strategy-commission-per-contract"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
+name = "guest-strategy-commission-per-order"
 version = "0.1.0"
 dependencies = [
  "joseph-script-sdk",
@@ -73,6 +108,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "guest-strategy-netting"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
+name = "guest-strategy-order-types"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
 name = "guest-strategy-orders"
 version = "0.1.0"
 dependencies = [
@@ -87,7 +136,56 @@ dependencies = [
 ]
 
 [[package]]
+name = "guest-strategy-reversal"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
+name = "guest-strategy-risk-direction"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
+name = "guest-strategy-risk-drawdown"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
+name = "guest-strategy-risk-halts"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
 name = "guest-strategy-session"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
+name = "guest-strategy-sizing-cash"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
+name = "guest-strategy-sizing-fixed"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
+name = "guest-strategy-sizing-percent"
 version = "0.1.0"
 dependencies = [
  "joseph-script-sdk",

@@ -1,0 +1,9 @@
+//@version=6
+// SPDX-License-Identifier: MIT
+// Pine twin of guest-strategy-sizing-percent and strategy_sizing_percent.py:
+// a percentage of equity sizes the entry.
+strategy("Sizing percent of equity strategy (Pine)", initial_capital = 10000, default_qty_type = strategy.percent_of_equity, default_qty_value = 10, commission_type = strategy.commission.percent, commission_value = 0.0, slippage = 0)
+if bar_index == 0
+    strategy.entry("D", strategy.long)
+if bar_index == 1
+    strategy.close_all(comment = "end")

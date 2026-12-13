@@ -376,11 +376,11 @@ f	ta.pivotlow	series@float	source=int@S,float@S;leftbars=int@S,float@S;rightbars
 f	strategy.close_all	void	comment?=string@S;alert_message?=string@S;immediately?=bool@S;disable_alert?=bool@S
 f	strategy.close	void	id=string@S;comment?=string@S;qty?=int@S,float@S;qty_percent?=int@S,float@S;alert_message?=string@S;immediately?=bool@S;disable_alert?=bool@S
 f	strategy.risk.max_position_size	void	contracts=int@s,float@s
-f	strategy.risk.max_intraday_loss	void	value=int@s,float@s;type=string@s;alert_message?=string@s
+f	strategy.risk.max_intraday_loss	void	value=int@s,float@s;type?=string@s;alert_message?=string@s
 f	strategy.risk.max_intraday_filled_orders	void	count=int@s;alert_message?=string@s
 f	strategy.risk.allow_entry_in	void	value=string@s
 f	strategy.risk.max_cons_loss_days	void	count=int@s;alert_message?=string@s
-f	strategy.risk.max_drawdown	void	value=int@s,float@s;type=string@s;alert_message?=string@s
+f	strategy.risk.max_drawdown	void	value=int@s,float@s;type?=string@s;alert_message?=string@s
 f	box.copy	series@box	id=box@S
 f	box.new	series@box	top_left=chart.point@-;bottom_right=chart.point@-;border_color?=color@S;border_width?=int@S;border_style?=string@S;extend?=string@S;xloc?=string@S;bgcolor?=color@S;text?=string@S;text_size?=int@S,string@S;text_color?=color@S;text_halign?=string@S;text_valign?=string@S;text_wrap?=string@S;text_font_family?=string@S;force_overlay?=bool@c;text_formatting?=text_format@S
 f	box.new	series@box	left=int@S;top=int@S,float@S;right=int@S;bottom=int@S,float@S;border_color?=color@S;border_width?=int@S;border_style?=string@S;extend?=string@S;xloc?=string@S;bgcolor?=color@S;text?=string@S;text_size?=int@S,string@S;text_color?=color@S;text_halign?=string@S;text_valign?=string@S;text_wrap?=string@S;text_font_family?=string@S;force_overlay?=bool@c;text_formatting?=text_format@S

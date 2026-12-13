@@ -129,6 +129,76 @@ def aggregate_htf(bars, bucket_ms):
 
 SERIES["htf4h"] = aggregate_htf(SERIES["main"], 4 * HOUR_MS)
 
+DAY_MS = 24 * HOUR_MS
+
+
+def risk_bars():
+    """Builds the five daily bars of the risk-halts vector.
+
+    Every bar is a session on a daily timeframe, so the two big down
+    bars are two losing sessions: the first trips the intraday loss
+    rule, the second the consecutive-loss-days rule.
+
+    Returns:
+        Bar dictionaries in time order.
+    """
+    prices = [
+        (100.0, 100.5, 99.5, 100.0),
+        (100.0, 100.2, 93.0, 93.5),
+        (93.5, 93.8, 93.0, 93.5),
+        (93.5, 93.6, 86.0, 87.0),
+        (87.0, 87.2, 86.8, 87.0),
+    ]
+    return [
+        {
+            "time_ms": START_MS + index * DAY_MS,
+            "end_ms": START_MS + (index + 1) * DAY_MS,
+            "open": open_,
+            "high": high,
+            "low": low,
+            "close": close,
+            "volume": 1000.0,
+            "is_final": True,
+        }
+        for index, (open_, high, low, close) in enumerate(prices)
+    ]
+
+
+SERIES["daily"] = risk_bars()
+
+
+def drawdown_bars():
+    """Builds the four daily bars of the drawdown-halt vector.
+
+    The third bar's crash takes equity far below the running peak, so
+    ``max_drawdown`` halts trading for good mid-bar.
+
+    Returns:
+        Bar dictionaries in time order.
+    """
+    prices = [
+        (100.0, 100.0, 100.0, 100.0),
+        (100.0, 100.2, 99.8, 100.0),
+        (100.0, 100.2, 90.0, 91.0),
+        (91.0, 91.2, 90.8, 91.0),
+    ]
+    return [
+        {
+            "time_ms": START_MS + index * DAY_MS,
+            "end_ms": START_MS + (index + 1) * DAY_MS,
+            "open": open_,
+            "high": high,
+            "low": low,
+            "close": close,
+            "volume": 1000.0,
+            "is_final": True,
+        }
+        for index, (open_, high, low, close) in enumerate(prices)
+    ]
+
+
+SERIES["drawdown"] = drawdown_bars()
+
 CASES = [
     {
         "name": "indicator-ema-close",
@@ -217,6 +287,120 @@ CASES = [
         "script": "strategy_orders.py",
         "guest": "guest_strategy_orders",
         "params": {"fast": 5, "slow": 20},
+        "series": ["main"],
+    },
+    {
+        "name": "strategy-order-types",
+        "role": "strategy",
+        "script": "strategy_order_types.py",
+        "guest": "guest_strategy_order_types",
+        "params": {},
+        "series": ["main"],
+    },
+    {
+        "name": "strategy-risk-direction",
+        "role": "strategy",
+        "script": "strategy_risk_direction.py",
+        "guest": "guest_strategy_risk_direction",
+        "params": {},
+        "series": ["main"],
+    },
+    {
+        "name": "strategy-risk-halts",
+        "role": "strategy",
+        "script": "strategy_risk_halts.py",
+        "guest": "guest_strategy_risk_halts",
+        "params": {},
+        "simulation": {"timeframe": "1d"},
+        "series": ["daily"],
+    },
+    {
+        "name": "strategy-risk-drawdown",
+        "role": "strategy",
+        "script": "strategy_risk_drawdown.py",
+        "guest": "guest_strategy_risk_drawdown",
+        "params": {},
+        "simulation": {"timeframe": "1d"},
+        "series": ["drawdown"],
+    },
+    {
+        "name": "strategy-netting",
+        "role": "strategy",
+        "script": "strategy_netting.py",
+        "guest": "guest_strategy_netting",
+        "params": {},
+        "series": ["main"],
+    },
+    {
+        "name": "strategy-reversal",
+        "role": "strategy",
+        "script": "strategy_reversal.py",
+        "guest": "guest_strategy_reversal",
+        "params": {},
+        "series": ["main"],
+    },
+    {
+        "name": "strategy-close-fifo",
+        "role": "strategy",
+        "script": "strategy_close_fifo.py",
+        "guest": "guest_strategy_close_fifo",
+        "params": {},
+        "series": ["main"],
+    },
+    {
+        "name": "strategy-close-any",
+        "role": "strategy",
+        "script": "strategy_close_any.py",
+        "guest": "guest_strategy_close_any",
+        "params": {},
+        "series": ["main"],
+    },
+    {
+        "name": "strategy-commission-per-contract",
+        "role": "strategy",
+        "script": "strategy_commission_per_contract.py",
+        "guest": "guest_strategy_commission_per_contract",
+        "params": {},
+        "series": ["main"],
+    },
+    {
+        "name": "strategy-commission-per-order",
+        "role": "strategy",
+        "script": "strategy_commission_per_order.py",
+        "guest": "guest_strategy_commission_per_order",
+        "params": {},
+        "series": ["main"],
+    },
+    {
+        "name": "strategy-sizing-fixed",
+        "role": "strategy",
+        "script": "strategy_sizing_fixed.py",
+        "guest": "guest_strategy_sizing_fixed",
+        "params": {},
+        "series": ["main"],
+    },
+    {
+        "name": "strategy-sizing-cash",
+        "role": "strategy",
+        "script": "strategy_sizing_cash.py",
+        "guest": "guest_strategy_sizing_cash",
+        "params": {},
+        "series": ["main"],
+    },
+    {
+        "name": "strategy-sizing-percent",
+        "role": "strategy",
+        "script": "strategy_sizing_percent.py",
+        "guest": "guest_strategy_sizing_percent",
+        "params": {},
+        "series": ["main"],
+    },
+    {
+        "name": "strategy-calc-on-fills",
+        "role": "strategy",
+        "script": "strategy_calc_on_fills.py",
+        "guest": "guest_strategy_calc_on_fills",
+        "params": {},
         "series": ["main"],
     },
     {

@@ -30,7 +30,8 @@ impl Strategy for SessionStrategy {
     fn on_bar(&mut self, ctx: &mut StrategyContext) -> Result<(), ScriptError> {
         let index = ctx.bar_index().unwrap_or(0);
         if index == 0 {
-            ctx.strategy().risk(RiskRule::MaxIntradayFilledOrders { count: 2 })?;
+            ctx.strategy()
+                .risk(RiskRule::MaxIntradayFilledOrders { count: 2 })?;
             ctx.entry(Side::Long, 1.0)?;
         } else if index == 1 {
             ctx.close("done")?;

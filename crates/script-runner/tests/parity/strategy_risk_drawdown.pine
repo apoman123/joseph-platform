@@ -1,0 +1,10 @@
+//@version=6
+// SPDX-License-Identifier: MIT
+// Pine twin of guest-strategy-risk-drawdown and strategy_risk_drawdown.py:
+// the drawdown rule halts trading for good on daily bars.
+strategy("Risk drawdown strategy (Pine)", initial_capital = 10000, commission_type = strategy.commission.percent, commission_value = 0.0, slippage = 0)
+strategy.risk.max_drawdown(40)
+if bar_index == 0
+    strategy.entry("L1", strategy.long, qty = 10)
+if bar_index == 3
+    strategy.entry("L2", strategy.long, qty = 10)

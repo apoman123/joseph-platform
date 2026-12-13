@@ -1,0 +1,20 @@
+//@version=6
+// SPDX-License-Identifier: MIT
+// Pine twin of guest-strategy-order-types and strategy_order_types.py: market
+// and stop-limit entries, a qty_percent partial exit and two OCA groups.
+// The limits target the fixed parity series' falling ranges (see the Python
+// twin's docstring).
+strategy("Order types strategy (Pine)", initial_capital = 10000, pyramiding = 5, commission_type = strategy.commission.percent, commission_value = 0.0, slippage = 0)
+if bar_index == 0
+    strategy.entry("M", strategy.long, qty = 1, comment = "market-entry")
+    strategy.exit("P", "M", qty_percent = 50, profit = 200, comment = "partial")
+if bar_index == 3
+    strategy.entry("SL", strategy.long, qty = 1, stop = close + 0.3, limit = close + 0.8, comment = "stop-limit")
+if bar_index == 21
+    strategy.entry("OC1", strategy.long, qty = 1, limit = close - 2.0, oca_name = "oc-a", oca_type = strategy.oca.cancel, comment = "oca-one")
+    strategy.entry("OC2", strategy.long, qty = 1, limit = close - 2.5, oca_name = "oc-a", oca_type = strategy.oca.cancel, comment = "oca-two")
+if bar_index == 22
+    strategy.entry("OR1", strategy.long, qty = 0.3, limit = close - 0.2, oca_name = "oc-b", oca_type = strategy.oca.reduce, comment = "oca-red-1")
+    strategy.entry("OR2", strategy.long, qty = 0.5, limit = close - 0.8, oca_name = "oc-b", oca_type = strategy.oca.reduce, comment = "oca-red-2")
+if bar_index == 24
+    strategy.close_all(comment = "end")

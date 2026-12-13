@@ -1,0 +1,13 @@
+//@version=6
+// SPDX-License-Identifier: MIT
+// Pine twin of guest-strategy-commission-per-order and
+// strategy_commission_per_order.py: one fee per fill, whatever its size.
+strategy("Commission per order strategy (Pine)", initial_capital = 10000, commission_type = strategy.commission.cash_per_order, commission_value = 1.0, slippage = 0)
+if bar_index == 0
+    strategy.entry("C1", strategy.long, qty = 2)
+if bar_index == 1
+    strategy.close("C1", comment = "close-c1")
+if bar_index == 2
+    strategy.entry("C2", strategy.long, qty = 1)
+if bar_index == 3
+    strategy.close("C2", comment = "close-c2")

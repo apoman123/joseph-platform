@@ -1,0 +1,12 @@
+//@version=6
+// SPDX-License-Identifier: MIT
+// Pine twin of guest-strategy-calc-on-fills and strategy_calc_on_fills.py:
+// the script recalculates on every fill group, so the follow-up entry
+// places on the same bar its first fill happened on.
+strategy("Calc on order fills strategy (Pine)", initial_capital = 10000, pyramiding = 2, calc_on_order_fills = true, commission_type = strategy.commission.percent, commission_value = 0.0, slippage = 0)
+if bar_index == 0
+    strategy.entry("F1", strategy.long, qty = 1)
+if bar_index == 1 and strategy.position_size > 0
+    strategy.entry("F2", strategy.long, qty = 1)
+if bar_index == 3
+    strategy.close_all(comment = "end")
