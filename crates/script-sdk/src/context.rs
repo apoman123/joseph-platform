@@ -2356,6 +2356,173 @@ impl Orders<'_> {
     pub fn risk(&mut self, rule: RiskRule) -> Result<(), ScriptError> {
         self.send(Command::Risk(rule))
     }
+
+    /// Returns the broker the orders fill against.
+    fn broker(&self) -> &Broker {
+        self.session.session.broker()
+    }
+
+    /// `strategy.account_currency`: the run's account currency, or the
+    /// empty string when the run declares none and carries no instrument
+    /// quote.
+    pub fn account_currency(&self) -> String {
+        self.broker().props.currency.clone().unwrap_or_default()
+    }
+
+    /// `strategy.position_entry_name`: the id of the entry that opened the
+    /// position, or the empty string when flat.
+    pub fn position_entry_name(&self) -> String {
+        self.broker().position_entry_name().to_owned()
+    }
+
+    /// `strategy.default_entry_qty`: the default entry size if an order
+    /// filled at `price`.
+    ///
+    /// Args:
+    ///     price: Fill price.
+    ///
+    /// Returns:
+    ///     Contracts from the run's default quantity settings.
+    pub fn default_entry_qty(&self, price: f64) -> f64 {
+        self.broker().default_qty(price)
+    }
+
+    /// `strategy.convert_to_account`: `value` from the symbol's currency
+    /// to the account's.
+    pub fn convert_to_account(&self, value: f64) -> f64 {
+        self.broker().convert_to_account(value)
+    }
+
+    /// `strategy.convert_to_symbol`: `value` from the account's currency
+    /// to the symbol's.
+    pub fn convert_to_symbol(&self, value: f64) -> f64 {
+        self.broker().convert_to_symbol(value)
+    }
+
+    /// `strategy.avg_trade`: the mean profit of the closed trades, or
+    /// `None` when there are none.
+    pub fn avg_trade(&self) -> Option<f64> {
+        self.broker().avg_trade()
+    }
+
+    /// `strategy.avg_trade_percent`: [`Orders::avg_trade`] as percents of
+    /// each trade's entry value.
+    pub fn avg_trade_percent(&self) -> Option<f64> {
+        self.broker().avg_trade_percent()
+    }
+
+    /// `strategy.avg_winning_trade`: the mean profit of the winning
+    /// trades, or `None` when there are none.
+    pub fn avg_winning_trade(&self) -> Option<f64> {
+        self.broker().avg_winning_trade()
+    }
+
+    /// `strategy.avg_winning_trade_percent`: [`Orders::avg_winning_trade`]
+    /// as percents of each trade's entry value.
+    pub fn avg_winning_trade_percent(&self) -> Option<f64> {
+        self.broker().avg_winning_trade_percent()
+    }
+
+    /// `strategy.avg_losing_trade`: the mean profit of the losing trades,
+    /// or `None` when there are none.
+    pub fn avg_losing_trade(&self) -> Option<f64> {
+        self.broker().avg_losing_trade()
+    }
+
+    /// `strategy.avg_losing_trade_percent`: [`Orders::avg_losing_trade`]
+    /// as percents of each trade's entry value.
+    pub fn avg_losing_trade_percent(&self) -> Option<f64> {
+        self.broker().avg_losing_trade_percent()
+    }
+
+    /// `strategy.grossprofit`: the sum of the winning trades' profits.
+    pub fn gross_profit(&self) -> f64 {
+        self.broker().gross_profit()
+    }
+
+    /// `strategy.grossprofit_percent`: [`Orders::gross_profit`] as a
+    /// percent of the initial capital.
+    pub fn gross_profit_percent(&self) -> f64 {
+        self.broker().gross_profit_percent()
+    }
+
+    /// `strategy.grossloss`: the sum of the losing trades' losses, as a
+    /// positive amount.
+    pub fn gross_loss(&self) -> f64 {
+        self.broker().gross_loss()
+    }
+
+    /// `strategy.grossloss_percent`: [`Orders::gross_loss`] as a percent
+    /// of the initial capital.
+    pub fn gross_loss_percent(&self) -> f64 {
+        self.broker().gross_loss_percent()
+    }
+
+    /// `strategy.wintrades`: the number of closed trades with a positive
+    /// profit.
+    pub fn win_trades(&self) -> usize {
+        self.broker().wins()
+    }
+
+    /// `strategy.losstrades`: the number of closed trades with a negative
+    /// profit.
+    pub fn loss_trades(&self) -> usize {
+        self.broker().losses()
+    }
+
+    /// `strategy.eventrades`: the number of closed trades with a zero
+    /// profit.
+    pub fn even_trades(&self) -> usize {
+        self.broker().even_trades()
+    }
+
+    /// `strategy.max_runup`: the largest close-to-close run-up of equity
+    /// so far.
+    pub fn max_runup(&self) -> f64 {
+        self.broker().max_runup
+    }
+
+    /// `strategy.max_runup_percent`: [`Orders::max_runup`] as a percentage
+    /// of the trough it rose from.
+    pub fn max_runup_percent(&self) -> f64 {
+        self.broker().max_runup_pct
+    }
+
+    /// `strategy.max_drawdown`: the largest close-to-close drawdown of
+    /// equity so far.
+    pub fn max_drawdown(&self) -> f64 {
+        self.broker().max_drawdown
+    }
+
+    /// `strategy.max_drawdown_percent`: [`Orders::max_drawdown`] as a
+    /// percentage of the peak it fell from.
+    pub fn max_drawdown_percent(&self) -> f64 {
+        self.broker().max_drawdown_pct
+    }
+
+    /// `strategy.margin_liquidation_price`: the price that would liquidate
+    /// the position, or `None` when flat or unleveraged.
+    pub fn margin_liquidation_price(&self) -> Option<f64> {
+        self.broker().liquidation_price()
+    }
+
+    /// `strategy.max_contracts_held_all`: the most contracts held at once,
+    /// long plus short.
+    pub fn max_contracts_held_all(&self) -> f64 {
+        self.broker().max_contracts_held_all()
+    }
+
+    /// `strategy.max_contracts_held_long`: the most contracts held long
+    /// at once.
+    pub fn max_contracts_held_long(&self) -> f64 {
+        self.broker().max_contracts_held_long()
+    }
+
+    /// `strategy.max_contracts_held_short`: the most contracts held short
+    /// at once.
+    pub fn max_contracts_held_short(&self) -> f64 {
+        self.broker().max_contracts_held_short()
+    }
 }
 
 impl Deref for StrategyContext {

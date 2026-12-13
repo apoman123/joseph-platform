@@ -197,6 +197,19 @@ CASES = [
         "series": ["main"],
     },
     {
+        "name": "strategy-readers",
+        "role": "strategy",
+        "script": "strategy_readers.py",
+        "guest": "guest_strategy_readers",
+        "params": {},
+        "simulation": {
+            "initial_equity": 10000.0,
+            "commission_bps": 0.0,
+            "slippage_bps": 0.0,
+        },
+        "series": ["main"],
+    },
+    {
         "name": "strategy-htf",
         "role": "strategy",
         "script": "strategy_htf.py",

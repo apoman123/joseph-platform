@@ -12,6 +12,7 @@ members = [
     "strategy-cross",
     "strategy-htf",
     "strategy-orders",
+    "strategy-readers",
 ]
 resolver = "2"
 

@@ -226,6 +226,22 @@ that is not finite and above zero, …) returns an `invalid_input` error.
 `net_profit`, `commission_paid`, `lots` (open trades), `trades` (closed
 trades), `pending` and `fills`.
 
+`ctx.strategy()` also exposes the Pine-named aggregate readers Python has
+(see [Trade statistics](STRATEGIES.md#trade-statistics)):
+`account_currency()`, `position_entry_name()`,
+`default_entry_qty(price)`, `convert_to_account(value)`,
+`convert_to_symbol(value)`, `win_trades()`, `loss_trades()`, `even_trades()`,
+`gross_profit()`, `gross_profit_percent()`, `gross_loss()` (a positive
+amount), `gross_loss_percent()`, `avg_trade()`, `avg_trade_percent()`,
+`avg_winning_trade()`, `avg_winning_trade_percent()`,
+`avg_losing_trade()` (a negative mean), `avg_losing_trade_percent()`,
+`max_runup()`, `max_runup_percent()`, `max_drawdown()`,
+`max_drawdown_percent()`, `margin_liquidation_price()` and
+`max_contracts_held_all()`, `max_contracts_held_long()`,
+`max_contracts_held_short()`. The average readers and
+`margin_liquidation_price()` return `None` when there is no trade or no
+open position.
+
 Properties are part of the declaration, with Pine's argument names; a run's
 `strategy_properties` replace them:
 
@@ -387,7 +403,8 @@ role: `indicator-ema`, `indicator-visuals` (one object of every visual
 category), `alert-cross`, `strategy-cross` (the original
 entry and close calls), `strategy-orders` (the order API: a limit entry, an
 exit bracket with a trailing stop, declared properties), `strategy-htf` (a
-higher-timeframe filter through a declared request) and `filter-trend`.
+higher-timeframe filter through a declared request), `strategy-readers` (the
+Pine-named aggregate readers, plotted) and `filter-trend`.
 It also has `limits-probe`, which breaks each limit on purpose. The
 integration tests in `crates/script-runner/tests/guests.rs` build these
 guests and check:

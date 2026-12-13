@@ -13,6 +13,7 @@ deploy/secrets/
 
 # Rust workspace build output
 /target/
+crates/script-sdk/guests/target/
 
 # Licensed overview data and market-data access tokens
 /deploy/overview-data/

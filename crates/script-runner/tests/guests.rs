@@ -438,6 +438,12 @@ fn guests_describe_their_role_and_inputs() {
             vec![],
         ),
         (
+            "guest_strategy_readers",
+            Role::Strategy,
+            "rust_readers_strategy",
+            vec![],
+        ),
+        (
             "guest_filter_trend",
             Role::Filter,
             "rust_above_average",

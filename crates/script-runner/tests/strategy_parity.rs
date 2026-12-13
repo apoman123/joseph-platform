@@ -28,7 +28,7 @@ use joseph_backtest::{
 use joseph_script_runner::guest_build::{GuestBuild, Toolchain, build_guests};
 use joseph_script_runner::{Job, Limits, Runner};
 use joseph_script_sdk::Role;
-use joseph_script_sdk::wire::Bar;
+use joseph_script_sdk::wire::{Bar, PlotSeries, RunResult};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -36,6 +36,9 @@ use std::path::Path;
 fn parity_dir() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/parity")
 }
+
+/// One plotted reader series: its name, then each point's time and value.
+type ReaderSeries = (String, Vec<(i64, Option<f64>)>);
 
 /// The case `strategy-orders` of `expected.json`: its bars and the Python
 /// twin's order record.
@@ -382,6 +385,111 @@ fn pine_htf_result(bars: &[Bar]) -> Value {
     outcome["result"].clone()
 }
 
+/// The case `strategy-readers` of `expected.json`: its bars, the Python
+/// twin's plotted reader values and its order record.
+fn readers_case() -> (Vec<Bar>, Value, Backtest) {
+    let text =
+        std::fs::read_to_string(parity_dir().join("expected.json")).expect("expected.json exists");
+    let fixture: Value = serde_json::from_str(&text).expect("expected.json is JSON");
+    let bars: Vec<Bar> =
+        serde_json::from_value(fixture["series"]["main"].clone()).expect("main bars");
+    let case = fixture["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["name"] == "strategy-readers")
+        .expect("expected.json has the strategy-readers case; run generate.py");
+    let plots = case["expected"]["main"]["plots"].clone();
+    let record = serde_json::from_value(case["expected"]["main"]["backtest"].clone())
+        .expect("the Python twin reported its orders");
+    (bars, plots, record)
+}
+
+/// Runs the `strategy-readers` guest on `bars` and returns its result.
+fn readers_guest(bars: &[Bar]) -> RunResult {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk/guests/Cargo.toml");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strategy-parity-guests");
+    let request = GuestBuild::new(manifest, target).toolchain(Toolchain::Current);
+    let artifacts = build_guests(&request).unwrap_or_else(|error| panic!("building: {error}"));
+    let wasm = artifacts
+        .iter()
+        .find(|artifact| artifact.name == "guest_strategy_readers")
+        .expect("the strategy-readers guest is built");
+    let bytes = std::fs::read(&wasm.path).expect("readable module");
+    let runner = Runner::new(Limits::default()).expect("engine starts");
+    let module = runner.load(&bytes).expect("module loads");
+    let mut job =
+        Job::new("strategy-readers", 1, "sha256:parity", Role::Strategy).with_bars(bars.to_vec());
+    job.instrument_id = "parity:spot:main".to_owned();
+    job.timeframe = "1h".to_owned();
+    runner.run(&module, &job).expect("the guest runs").result
+}
+
+/// Runs the `strategy-readers` Pine twin on `bars` and returns its
+/// result.
+fn pine_readers_result(bars: &[Bar]) -> Value {
+    let source = std::fs::read_to_string(parity_dir().join("strategy_readers.pine"))
+        .expect("the Pine readers twin exists");
+    let request = json!({
+        "source": source,
+        "script_id": "strategy-readers",
+        "kind": "strategy",
+        "instrument": instrument(),
+        "timeframe": "1h",
+        "bars": bars,
+    });
+    let outcome: Value = serde_json::from_str(&joseph_pine_host::run_json(&request.to_string()))
+        .expect("the Pine host answers JSON");
+    assert!(
+        outcome["error"].is_null(),
+        "Pine failed: {}",
+        outcome["error"]
+    );
+    outcome["result"].clone()
+}
+
+/// Returns the plotted values of `plots` as comparable records: series
+/// name, then each point's time and value.
+fn reader_plot_values(plots: &Value) -> Vec<ReaderSeries> {
+    plots
+        .as_array()
+        .expect("plots")
+        .iter()
+        .map(|series| {
+            let name = series["name"].as_str().expect("plot name").to_owned();
+            let points = series["points"]
+                .as_array()
+                .expect("plot points")
+                .iter()
+                .map(|point| {
+                    (
+                        point["time_ms"].as_i64().expect("time"),
+                        point["value"].as_f64(),
+                    )
+                })
+                .collect();
+            (name, points)
+        })
+        .collect()
+}
+
+/// Returns [`reader_plot_values`] records from the guest's `plots`.
+fn guest_plot_values(plots: &[PlotSeries]) -> Vec<ReaderSeries> {
+    plots
+        .iter()
+        .map(|series| {
+            (
+                series.name.clone(),
+                series
+                    .points
+                    .iter()
+                    .map(|point| (point.time_ms, point.value))
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
 /// Checks that all three languages fill alike and report alike, and that
 /// the strategy exercised limit and stop entries, every bracket leg and the
 /// periodic close.
@@ -492,6 +600,72 @@ fn htf_filter_strategies_agree_across_languages() {
     assert!(
         comments.contains(&"htf up") && comments.contains(&"htf down"),
         "both directions fill: {comments:?}"
+    );
+}
+
+/// Checks that every strategy aggregate reader agrees across the three
+/// languages: the same plotted values on every bar, the same fills,
+/// Strategy Reports and summaries, and close comments that prove the
+/// string readers.
+#[test]
+fn strategy_reader_values_agree_across_languages() {
+    let (bars, python_plots, python) = readers_case();
+    let python = host_outcome(&bars, python);
+    let guest = readers_guest(&bars);
+    let rust = host_outcome(&bars, guest.backtest.expect("the guest reports its orders"));
+    let pine = pine_readers_result(&bars);
+    let pine_strategy = &pine["strategy"];
+    let expected = reader_plot_values(&python_plots);
+    assert_eq!(
+        guest_plot_values(&guest.plots),
+        expected,
+        "rust reader plots differ from Python's"
+    );
+    assert_eq!(
+        reader_plot_values(&pine["plots"]),
+        expected,
+        "pine reader plots differ from Python's"
+    );
+    for (label, sdk) in [("python", &python), ("rust", &rust)] {
+        assert_eq!(
+            sdk["strategy"]["fills"], pine_strategy["fills"],
+            "{label} fills differ from Pine's"
+        );
+        assert_eq!(
+            sdk["strategy"]["pending"], pine_strategy["pending"],
+            "{label} waiting orders differ from Pine's"
+        );
+        assert_eq!(
+            without_properties(&sdk["strategy"]["report"]),
+            without_properties(&pine_strategy["report"]),
+            "{label} Strategy Report differs from Pine's"
+        );
+        for field in [
+            "fills",
+            "trades",
+            "orders",
+            "position_size",
+            "equity_curve",
+            "metrics",
+        ] {
+            assert_eq!(
+                sdk["summary"][field], pine[field],
+                "{label} {field} differs from Pine's"
+            );
+        }
+    }
+    let fills = pine_strategy["fills"].as_array().expect("fills");
+    let comments: Vec<&str> = fills
+        .iter()
+        .filter_map(|fill| fill["comment"].as_str())
+        .collect();
+    assert!(
+        comments.contains(&"cross down"),
+        "the strategy traded: {comments:?}"
+    );
+    assert!(
+        comments.iter().any(|comment| comment.ends_with("|Short")),
+        "a close proves the entry name and currency: {comments:?}"
     );
 }
 

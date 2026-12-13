@@ -59,6 +59,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "guest-strategy-readers"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
