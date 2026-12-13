@@ -377,6 +377,102 @@
   background: var(--sodium);
 }
 
+.seasonYears {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.seasonTile {
+  background: var(--chart-bg);
+  border: 1px solid var(--fathom-soft);
+  border-radius: 6px;
+  font-size: var(--text-sm);
+  padding: 4px 10px;
+}
+
+.seasonMonths {
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  width: 100%;
+}
+
+.seasonMonths th {
+  color: var(--haze);
+  font-weight: 400;
+  padding: 2px 6px;
+  text-align: right;
+}
+
+.seasonMonths td {
+  border: 1px solid var(--fathom-soft);
+  height: 22px;
+  min-width: 34px;
+  padding: 0;
+}
+
+.seasonWeekdays {
+  border-bottom: 1px solid var(--fathom-soft);
+  display: flex;
+  gap: var(--space-1);
+  height: 120px;
+}
+
+.seasonWeekCol {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.seasonWeekHalf {
+  display: flex;
+  flex: 1;
+}
+
+.seasonWeekHalf:first-of-type {
+  align-items: flex-end;
+  border-bottom: 1px solid var(--fathom-soft);
+}
+
+.seasonWeekHalf:last-of-type {
+  align-items: flex-start;
+}
+
+.seasonWeekPos {
+  background: var(--bid);
+  margin: 0 auto;
+  width: 60%;
+}
+
+.seasonWeekNeg {
+  background: var(--ask);
+  margin: 0 auto;
+  width: 60%;
+}
+
+.seasonGrid {
+  display: grid;
+  font-size: var(--text-xs);
+  gap: 2px;
+  grid-template-columns: 2.6em repeat(24, minmax(0, 1fr));
+}
+
+.seasonGridHour {
+  color: var(--haze);
+  text-align: center;
+}
+
+.seasonGridLabel {
+  color: var(--haze);
+  line-height: 16px;
+}
+
+.seasonGridCell {
+  border: 1px solid var(--fathom-soft);
+  border-radius: 2px;
+  height: 16px;
+}
+
 .plot {
   display: grid;
   grid-template-columns: 1fr auto;

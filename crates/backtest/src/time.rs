@@ -33,6 +33,11 @@ pub(crate) fn hour_of_day(time_ms: i64) -> i64 {
     time_ms.rem_euclid(DAY_MS) / 3_600_000
 }
 
+/// Returns the UTC year of `time_ms`.
+pub(crate) fn year_of(time_ms: i64) -> i64 {
+    civil_from_days(time_ms.div_euclid(DAY_MS)).0
+}
+
 /// Returns the day of week of `time_ms` in UTC, 0–6 with Sunday first (the
 /// epoch day 1970-01-01 was a Thursday).
 pub(crate) fn day_of_week(time_ms: i64) -> i64 {
@@ -88,5 +93,8 @@ mod tests {
         assert_eq!(hour_of_day(t), 8);
         assert_eq!(day_of_week(t), 0);
         assert_eq!(month_of_year(t), 11);
+        assert_eq!(year_of(0), 1970);
+        assert_eq!(year_of(t), 2026);
+        assert_eq!(year_of(-60_000), 1969);
     }
 }

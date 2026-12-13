@@ -335,6 +335,9 @@ fn an_empty_run_reports_nothing_undefined() {
     assert_eq!(r.streaks, Streaks::default());
     assert!(r.time_patterns.hour.is_empty());
     assert!(r.signals.is_empty());
+    assert_eq!(r.monte_carlo, None);
+    assert_eq!(r.rolling, None);
+    assert_eq!(r.seasonality, None);
     assert_eq!(r.drawdown_periods, 0);
     assert_eq!(r.longest_drawdown_bars, None);
     near(r.current_drawdown, 0.0);

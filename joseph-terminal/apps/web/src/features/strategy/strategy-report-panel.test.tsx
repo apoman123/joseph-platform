@@ -10,7 +10,8 @@
  * tab's sections and sub-tabs, the header run controls, the Trades tab's
  * column setup, the unit toggles, the CSV exports and the Strategy
  * Properties dialog. The Metrics tab's last sections are the Monte Carlo
- * fan chart of the closed trades' permutation and the rolling windows.
+ * fan chart of the closed trades' permutation, the rolling windows and
+ * the seasonality.
  */
 
 import {DEMO_SAMPLE_STRATEGY_ID} from '@joseph/mock-provider';
@@ -77,6 +78,13 @@ describe('Strategy Report panel', () => {
       'aria-pressed',
       'true'
     );
+    // The seasonality section (the sample run closes trades): the year
+    // tiles, the monthly heatmap, the weekday bars and the entry grid.
+    expect(screen.getByTestId('seasonality')).toBeInTheDocument();
+    expect(screen.getByTestId('seasonality-years')).toBeInTheDocument();
+    expect(screen.getByTestId('seasonality-months')).toBeInTheDocument();
+    expect(screen.getByTestId('seasonality-weekdays')).toBeInTheDocument();
+    expect(screen.getByTestId('seasonality-entry')).toBeInTheDocument();
     await user.click(screen.getByRole('tab', {name: 'Benchmarking'}));
     expect(
       screen.getByRole('table', {name: 'Benchmarking'})

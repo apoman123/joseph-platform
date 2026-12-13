@@ -28,6 +28,7 @@ import type {
   BacktestRolling,
   BacktestRollingPoint,
   BacktestRollingSeries,
+  BacktestSeasonality,
   BacktestSideStats,
   BacktestSignalStats,
   BacktestStreaks,
@@ -897,6 +898,81 @@ function rolling(
 }
 
 /**
+ * Sums one seasonality bucket of trades.
+ * @param ts Trades of the bucket.
+ * @return Net profit, trade count and winner count.
+ */
+function seasonBucket(ts: readonly Trade[]): {
+  net_profit: number;
+  trades: number;
+  winners: number;
+} {
+  return {
+    net_profit: ts.reduce((sum, t) => sum + t.pnl, 0),
+    trades: ts.length,
+    winners: ts.filter(t => t.pnl > 0).length,
+  };
+}
+
+/**
+ * Computes the report's seasonality, as the engine's `seasonality`:
+ * the realized profit and loss by month, year and weekday, bucketed on
+ * the trades' exit time (when the profit is realized), and the entry
+ * grid of profit and loss by entry hour and weekday. Null without
+ * closed trades.
+ * @param trades Closed trades.
+ * @return Analytics, or null without trades.
+ */
+function seasonality(trades: readonly Trade[]): BacktestSeasonality | null {
+  if (!trades.length) return null;
+  const push = (groups: Map<number, Trade[]>, key: number, t: Trade) => {
+    const group = groups.get(key);
+    if (group) {
+      group.push(t);
+    } else {
+      groups.set(key, [t]);
+    }
+  };
+  const monthGroups = new Map<number, Trade[]>();
+  const yearGroups = new Map<number, Trade[]>();
+  const weekdayGroups: Trade[][] = Array.from({length: 7}, () => []);
+  const entryGroups = new Map<number, Trade[]>();
+  for (const t of trades) {
+    const exit = new Date(t.exitTime);
+    const year = exit.getUTCFullYear();
+    // The key sorts months by year then month.
+    push(monthGroups, year * 12 + exit.getUTCMonth() + 1, t);
+    push(yearGroups, year, t);
+    weekdayGroups[exit.getUTCDay()]?.push(t);
+    const entry = new Date(t.entryTime);
+    push(entryGroups, entry.getUTCDay() * 24 + entry.getUTCHours(), t);
+  }
+  return {
+    months: [...monthGroups.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([key, ts]) => ({
+        year: Math.floor((key - 1) / 12),
+        month: ((key - 1) % 12) + 1,
+        ...seasonBucket(ts),
+      })),
+    years: [...yearGroups.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([year, ts]) => ({year, ...seasonBucket(ts)})),
+    weekdays: weekdayGroups.map((ts, weekday) => ({
+      weekday,
+      ...seasonBucket(ts),
+    })),
+    entry: [...entryGroups.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([key, ts]) => ({
+        weekday: Math.floor(key / 24),
+        hour: key % 24,
+        ...seasonBucket(ts),
+      })),
+  };
+}
+
+/**
  * Returns the alternating run-up and drawdown segments of the close
  * equity curve, as the engine's `periods`: each segment runs from one
  * extreme to the next extreme in the other direction. The first bar
@@ -1290,6 +1366,7 @@ function buildReport(
     signals: signals(trades),
     monte_carlo: monteCarlo(trades, capital),
     rolling: rolling(trades, equity, times, capital),
+    seasonality: seasonality(trades),
     properties: {
       symbol: context.symbol,
       timeframe: context.timeframe,

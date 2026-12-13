@@ -38,6 +38,7 @@ pub mod risk;
 pub mod rolling;
 pub mod run;
 pub mod script;
+pub mod seasonality;
 pub mod session;
 pub mod strategy;
 pub mod time;
@@ -70,6 +71,9 @@ pub use script::{
     bar_inputs, bar_inputs_with, bar_inputs_with_rates, check_command, fx_rate_at, new_sessions,
     new_sessions_in, run_settings_json, script_props, target_commands, verify, verify_json,
     verify_run, verify_with_intrabars, verify_with_rates,
+};
+pub use seasonality::{
+    SeasonEntryCell, SeasonMonth, SeasonWeekday, SeasonYear, Seasonality, seasonality,
 };
 pub use session::Session;
 pub use strategy::{CloseAllArgs, CloseArgs, Command, EntryArgs, ExitArgs};

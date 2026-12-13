@@ -25,6 +25,7 @@ use crate::broker::Broker;
 use crate::ledger::{Trade, percent_of};
 use crate::props::Props;
 use crate::rolling::{DEFAULT_ROLLING_BARS, DEFAULT_ROLLING_TRADES, Rolling, rolling};
+use crate::seasonality::{Seasonality, seasonality};
 use crate::time::{day_of_week, hour_of_day, month_index, month_of_year};
 use serde::{Deserialize, Serialize};
 
@@ -822,6 +823,11 @@ pub struct Report {
     /// trades and the windows of consecutive bars over the equity curve,
     /// each `None` when the run has too little data for its window.
     pub rolling: Option<Rolling>,
+    /// The seasonality analytics: the realized profit and loss by month,
+    /// year and weekday (bucketed on the trades' exit time), and the
+    /// entry grid of profit and loss by entry hour and weekday. None
+    /// without closed trades.
+    pub seasonality: Option<Seasonality>,
     /// The Properties tab.
     pub properties: Properties,
 }
@@ -974,6 +980,7 @@ impl Report {
             DEFAULT_ROLLING_TRADES,
             DEFAULT_ROLLING_BARS,
         );
+        report.seasonality = seasonality(&broker.trades);
         let ((dd_intrabar, dd_intrabar_pct), (ru_intrabar, ru_intrabar_pct)) =
             trade_excursions(broker);
         report.max_drawdown_intrabar = dd_intrabar;

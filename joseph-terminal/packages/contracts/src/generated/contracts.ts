@@ -6204,6 +6204,10 @@ export interface BacktestReport {
    * Rolling-window analytics: windows of consecutive closed trades and windows of consecutive bars over the equity curve; null when the run has too little data for both windows.
    */
   rolling: BacktestRolling | null;
+  /**
+   * Seasonality analytics: the realized profit and loss by month, year and weekday, and the entry grid of profit and loss by entry hour and weekday; null without closed trades.
+   */
+  seasonality: BacktestSeasonality | null;
   properties: BacktestProperties;
 }
 /**
@@ -6772,6 +6776,134 @@ export interface BacktestRollingPoint {
    * The window's Sortino ratio; null as sharpe.
    */
   sortino: number | null;
+}
+/**
+ * Seasonality analytics: the realized profit and loss by month, year and weekday, and the entry grid of profit and loss by entry hour and weekday.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestSeasonality".
+ */
+export interface BacktestSeasonality {
+  /**
+   * Months with trades, sorted by year then month.
+   */
+  months: BacktestSeasonMonth[];
+  /**
+   * Years with trades, sorted by year.
+   */
+  years: BacktestSeasonYear[];
+  /**
+   * All seven weekdays, Sunday first, zeros included.
+   */
+  weekdays: BacktestSeasonWeekday[];
+  /**
+   * Entry cells with trades, sorted by weekday then hour.
+   */
+  entry: BacktestSeasonEntryCell[];
+}
+/**
+ * One UTC month of realized profit and loss.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestSeasonMonth".
+ */
+export interface BacktestSeasonMonth {
+  /**
+   * The year.
+   */
+  year: number;
+  /**
+   * The month, 1-12.
+   */
+  month: number;
+  /**
+   * The net profit of the month's trades.
+   */
+  net_profit: number;
+  /**
+   * Trades closed in the month.
+   */
+  trades: number;
+  /**
+   * Winning trades (a positive profit).
+   */
+  winners: number;
+}
+/**
+ * One UTC year of realized profit and loss.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestSeasonYear".
+ */
+export interface BacktestSeasonYear {
+  /**
+   * The year.
+   */
+  year: number;
+  /**
+   * The net profit of the year's trades.
+   */
+  net_profit: number;
+  /**
+   * Trades closed in the year.
+   */
+  trades: number;
+  /**
+   * Winning trades (a positive profit).
+   */
+  winners: number;
+}
+/**
+ * One day of week of realized profit and loss, Sunday first.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestSeasonWeekday".
+ */
+export interface BacktestSeasonWeekday {
+  /**
+   * The day of week, 0-6 with Sunday first.
+   */
+  weekday: number;
+  /**
+   * The net profit of the weekday's trades.
+   */
+  net_profit: number;
+  /**
+   * Trades closed on the weekday.
+   */
+  trades: number;
+  /**
+   * Winning trades (a positive profit).
+   */
+  winners: number;
+}
+/**
+ * One cell of the entry grid: trades opened in one UTC hour of one day of week.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "BacktestSeasonEntryCell".
+ */
+export interface BacktestSeasonEntryCell {
+  /**
+   * The day of week, 0-6 with Sunday first.
+   */
+  weekday: number;
+  /**
+   * The entry hour in UTC, 0-23.
+   */
+  hour: number;
+  /**
+   * The net profit of the cell's trades.
+   */
+  net_profit: number;
+  /**
+   * Trades opened in the cell.
+   */
+  trades: number;
+  /**
+   * Winning trades (a positive profit).
+   */
+  winners: number;
 }
 /**
  * The Strategy Report's Properties tab.

@@ -88,6 +88,7 @@
         "signals",
         "monte_carlo",
         "rolling",
+        "seasonality",
         "properties"
       ],
       "properties": {
@@ -349,6 +350,17 @@
             }
           ],
           "description": "Rolling-window analytics: windows of consecutive closed trades and windows of consecutive bars over the equity curve; null when the run has too little data for both windows."
+        },
+        "seasonality": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BacktestSeasonality"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Seasonality analytics: the realized profit and loss by month, year and weekday, and the entry grid of profit and loss by entry hour and weekday; null without closed trades."
         },
         "properties": {
           "$ref": "#/$defs/BacktestProperties"
@@ -975,6 +987,189 @@
           "description": "The window's Sortino ratio; null as sharpe."
         }
       }
+    },
+    "BacktestSeasonality": {
+      "type": "object",
+      "properties": {
+        "months": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestSeasonMonth"
+          },
+          "description": "Months with trades, sorted by year then month."
+        },
+        "years": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestSeasonYear"
+          },
+          "description": "Years with trades, sorted by year."
+        },
+        "weekdays": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestSeasonWeekday"
+          },
+          "description": "All seven weekdays, Sunday first, zeros included."
+        },
+        "entry": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BacktestSeasonEntryCell"
+          },
+          "description": "Entry cells with trades, sorted by weekday then hour."
+        }
+      },
+      "required": [
+        "months",
+        "years",
+        "weekdays",
+        "entry"
+      ],
+      "additionalProperties": false,
+      "description": "Seasonality analytics: the realized profit and loss by month, year and weekday, and the entry grid of profit and loss by entry hour and weekday."
+    },
+    "BacktestSeasonMonth": {
+      "type": "object",
+      "properties": {
+        "year": {
+          "type": "integer",
+          "description": "The year."
+        },
+        "month": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12,
+          "description": "The month, 1-12."
+        },
+        "net_profit": {
+          "type": "number",
+          "description": "The net profit of the month's trades."
+        },
+        "trades": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Trades closed in the month."
+        },
+        "winners": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Winning trades (a positive profit)."
+        }
+      },
+      "required": [
+        "year",
+        "month",
+        "net_profit",
+        "trades",
+        "winners"
+      ],
+      "additionalProperties": false,
+      "description": "One UTC month of realized profit and loss."
+    },
+    "BacktestSeasonYear": {
+      "type": "object",
+      "properties": {
+        "year": {
+          "type": "integer",
+          "description": "The year."
+        },
+        "net_profit": {
+          "type": "number",
+          "description": "The net profit of the year's trades."
+        },
+        "trades": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Trades closed in the year."
+        },
+        "winners": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Winning trades (a positive profit)."
+        }
+      },
+      "required": [
+        "year",
+        "net_profit",
+        "trades",
+        "winners"
+      ],
+      "additionalProperties": false,
+      "description": "One UTC year of realized profit and loss."
+    },
+    "BacktestSeasonWeekday": {
+      "type": "object",
+      "properties": {
+        "weekday": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "description": "The day of week, 0-6 with Sunday first."
+        },
+        "net_profit": {
+          "type": "number",
+          "description": "The net profit of the weekday's trades."
+        },
+        "trades": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Trades closed on the weekday."
+        },
+        "winners": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Winning trades (a positive profit)."
+        }
+      },
+      "required": [
+        "weekday",
+        "net_profit",
+        "trades",
+        "winners"
+      ],
+      "additionalProperties": false,
+      "description": "One day of week of realized profit and loss, Sunday first."
+    },
+    "BacktestSeasonEntryCell": {
+      "type": "object",
+      "properties": {
+        "weekday": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "description": "The day of week, 0-6 with Sunday first."
+        },
+        "hour": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23,
+          "description": "The entry hour in UTC, 0-23."
+        },
+        "net_profit": {
+          "type": "number",
+          "description": "The net profit of the cell's trades."
+        },
+        "trades": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Trades opened in the cell."
+        },
+        "winners": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Winning trades (a positive profit)."
+        }
+      },
+      "required": [
+        "weekday",
+        "hour",
+        "net_profit",
+        "trades",
+        "winners"
+      ],
+      "additionalProperties": false,
+      "description": "One cell of the entry grid: trades opened in one UTC hour of one day of week."
     },
     "BacktestPeriod": {
       "title": "BacktestPeriod",

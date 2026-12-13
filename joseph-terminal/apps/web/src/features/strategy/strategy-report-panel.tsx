@@ -11,8 +11,8 @@
  * benchmarking and risk-adjusted performance), the trades analysis
  * (profit distribution, outcomes, streaks and time patterns), the equity
  * run-ups and drawdowns, the capital efficiency, the Monte Carlo fan
- * chart and the rolling windows, with an All/Long/Short switch; the
- * Trades tab with TradingView's
+ * chart, the rolling windows and the seasonality, with an All/Long/Short
+ * switch; the Trades tab with TradingView's
  * columns, a column setup, sorting and the CSV export; and the Properties
  * the run used.
  * The header carries the run controls — testing period, initial capital,
@@ -42,6 +42,7 @@ import {EmptyState, Notice} from '../trading/ui/primitives';
 import {EquityChart} from './equity-chart';
 import {MonteCarloChart} from './monte-carlo';
 import {RollingChart} from './rolling-chart';
+import {SeasonalityChart} from './seasonality';
 import {
   SIDE_LABELS,
   TRADE_COLUMNS,
@@ -851,6 +852,12 @@ function MetricsTab({
       </Section>
       <Section title="Rolling windows">
         <RollingChart rolling={report.rolling} currency={currency} />
+      </Section>
+      <Section title="Seasonality">
+        <SeasonalityChart
+          seasonality={report.seasonality}
+          currency={currency}
+        />
       </Section>
     </>
   );

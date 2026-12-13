@@ -355,6 +355,7 @@ Properties tab. A metric with nothing to divide by is `None`.
 | Properties | `properties`: the symbol, timeframe, bar range, trading range, inputs and `Props` |
 | Monte Carlo (beyond TradingView) | `monte_carlo`: the permutation analytics of the closed trades' order — the equity fan-chart bands, the final-equity and max-drawdown distributions and the risk of ruin. `None` when the run has no closed trades. |
 | Rolling windows (beyond TradingView) | `rolling`: the windows of consecutive closed trades and the windows of consecutive bars over the equity curve — each window's net profit, win rate, Sharpe and Sortino. `None` when the run has too little data for both windows. |
+| Seasonality (beyond TradingView) | `seasonality`: the realized profit and loss by month, year and weekday (bucketed on the trades' exit time), and the entry grid of profit and loss by entry hour and weekday. `None` without closed trades. |
 
 ### Formulas
 
@@ -465,6 +466,23 @@ analytics is `None` when both are. The windows slide one position at a
 time, so the series show where in the run the strategy earned (or lost)
 its money.
 
+### Seasonality
+
+TradingView has no counterpart here. The [`seasonality`] module answers
+*when* the run made and lost its money, in UTC:
+
+- the [`SeasonMonth`] and [`SeasonYear`] cells hold the realized profit
+  and loss — the net profit, the trade count and the winner count — of
+  the trades closed in a UTC month or year, bucketed on the exit time,
+  when the profit is realized;
+- the [`SeasonWeekday`] cells hold the same for each day of week,
+  Sunday first, all seven included;
+- the [`SeasonEntryCell`] grid cross-tabs entry time and outcome: the
+  profit and loss of the trades opened in one UTC hour of one day of
+  week.
+
+[`Seasonality`] is `None` without closed trades.
+
 ## Changes from OpenTern
 
 - **Bugs fixed:**
@@ -496,6 +514,8 @@ its money.
     ([`analytics`]), beyond TradingView.
   - The rolling-window analytics of the closed trades and the equity
     curve ([`rolling`]), beyond TradingView.
+  - The seasonality analytics of the realized profit and loss ([`seasonality`]),
+    beyond TradingView.
 - **Moved:** `allow_entry_in` moved from `Props` to the risk rules, where
   `strategy.risk.allow_entry_in` sets it.
 - **Not ported:** OpenTern's `quant/` (Strategy Lab), `paper.rs` and
@@ -515,6 +535,7 @@ its money.
 | `src/alerts.rs` (unit tests) | The order-fill alert rendering: TradingView's default template, per-order messages, a reversal's legs merged into one alert, disabled orders silent, exit-leg messages, close ids, and the `{{strategy.*}}` and `{{ticker}}` placeholders. |
 | `src/analytics.rs` (unit tests) | The permutation analytics against hand-worked values: the fan-chart bands, the final-equity and max-drawdown distributions and the risk of ruin of known trade sets, and the splitmix64 reproducibility. |
 | `src/rolling.rs` (unit tests) | The rolling windows against hand-worked values: the trade windows' net profit, win rate, Sharpe and Sortino, the bar windows' equity change and up-bar share, and a short run having no analytics. |
+| `src/seasonality.rs` (unit tests) | The seasonality against hand-worked values: the realized profit and loss buckets on the exit time, the entry grid on the entry time, and a run without trades having no seasonality. |
 | `tests/report.rs` | Every report tab against hand-worked values, and the CSV. |
 
 OpenTern's README claims a TradingView match on BINANCE:BTCUSDT 1D over 40
@@ -603,6 +624,12 @@ SDK property surfaces on declaring the names.
 [`MonteCarlo`]: src/analytics.rs
 [`rolling`]: src/rolling.rs
 [`Rolling`]: src/rolling.rs
+[`seasonality`]: src/seasonality.rs
+[`Seasonality`]: src/seasonality.rs
+[`SeasonMonth`]: src/seasonality.rs
+[`SeasonYear`]: src/seasonality.rs
+[`SeasonWeekday`]: src/seasonality.rs
+[`SeasonEntryCell`]: src/seasonality.rs
 [`Lot`]: src/ledger.rs
 [`Trade`]: src/ledger.rs
 [`Report::new(&broker, &bars)`]: src/report.rs

@@ -105,6 +105,34 @@ describe('runDemoStrategy', () => {
     expect(mc?.risk_of_ruin).toBe(0);
     // Five bars and two trades: too little data for either window.
     expect(report.rolling).toBeNull();
+    // Seasonality: the exits are on day 2 (Sat Jan 3) and day 4
+    // (Mon Jan 5), 1970; the entries on day 1 (Fri) and day 2
+    // (Sat), both at 00:00 UTC.
+    const season = report.seasonality;
+    expect(season?.months).toEqual([
+      {year: 1970, month: 1, net_profit: 14, trades: 2, winners: 2},
+    ]);
+    expect(season?.years).toEqual([
+      {year: 1970, net_profit: 14, trades: 2, winners: 2},
+    ]);
+    expect(season?.weekdays).toHaveLength(7);
+    expect(season?.weekdays[6]).toMatchObject({
+      weekday: 6,
+      net_profit: 10,
+      trades: 1,
+      winners: 1,
+    });
+    expect(season?.weekdays[1]).toMatchObject({
+      weekday: 1,
+      net_profit: 4,
+      trades: 1,
+      winners: 1,
+    });
+    expect(season?.weekdays[0]).toMatchObject({trades: 0, net_profit: 0});
+    expect(season?.entry).toEqual([
+      {weekday: 5, hour: 0, net_profit: 10, trades: 1, winners: 1},
+      {weekday: 6, hour: 0, net_profit: 4, trades: 1, winners: 1},
+    ]);
     expect(isStrategyReport(out)).toBe(true);
   });
 
@@ -154,6 +182,27 @@ describe('runDemoStrategy', () => {
       index: 99,
       net_profit: 49,
     });
+    // Seasonality: the exits land on the bar after each close order —
+    // even days from 1970-01-02 to 1970-04-11 — so they span four
+    // months of 1970; every entry sits at 00:00 UTC on one of the
+    // seven weekdays.
+    const season = out.report.seasonality;
+    expect(season?.months).toHaveLength(4);
+    expect(season?.months[0]).toMatchObject({
+      year: 1970,
+      month: 1,
+      trades: 15,
+    });
+    expect(season?.months.at(-1)).toMatchObject({
+      year: 1970,
+      month: 4,
+      trades: 6,
+    });
+    expect(season?.years).toEqual([
+      {year: 1970, net_profit: 50, trades: 50, winners: 50},
+    ]);
+    expect(season?.entry).toHaveLength(7);
+    expect(season?.entry.every(cell => cell.hour === 0)).toBe(true);
     expect(isStrategyReport(out)).toBe(true);
   });
 

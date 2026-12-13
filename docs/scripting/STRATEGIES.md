@@ -341,7 +341,9 @@ Every strategy result, whatever the language, carries:
   final-equity and max-drawdown distributions and the risk of ruin) and
   `rolling`: the rolling windows of consecutive closed trades and of
   consecutive bars over the equity curve, each window's net profit, win
-  rate, Sharpe and Sortino — Joseph extensions beyond TradingView that
+  rate, Sharpe and Sortino; and `seasonality`: the realized profit and
+  loss by month, year and weekday, and the entry grid of profit and loss
+  by entry hour and weekday — Joseph extensions beyond TradingView that
   are `null` without enough data. `fills` are the broker's fills (bar,
   time, price, signed quantity, order id, comment, exit leg, commission)
   and `pending` the orders still waiting. The
@@ -375,6 +377,7 @@ still carry the same value in `pine.strategy` too).
 | Properties | Trading and backtesting range, symbol, inputs and the properties the run used |
 | Monte Carlo | Joseph extension beyond TradingView: the fan chart of the closed trades' permutation — the equity's P5, median and P95 after each trade, the risk of ruin and the final-equity and max-drawdown distributions; a note instead without closed trades |
 | Rolling windows | Joseph extension beyond TradingView: the windows of consecutive closed trades and of consecutive bars over the equity curve, charted as Sharpe, Sortino, win rate or net profit; a note instead without enough data |
+| Seasonality | Joseph extension beyond TradingView: the realized profit and loss by month and year as a calendar heatmap, by weekday as bars, and the entry grid of profit and loss by entry hour and weekday; a note instead without closed trades |
 
 The metrics show in the account currency, as percentages or both, and the
 List of trades and the metrics export as CSV (the trades with TradingView's
@@ -387,7 +390,9 @@ P5, median and P95 out per trade, with the risk of ruin and the
 final-equity and max-drawdown distributions. The Rolling windows section
 charts the windows of consecutive trades and of consecutive bars over
 the equity curve as the selected metric — Sharpe, Sortino, win rate or
-net profit. The formulas are in the
+net profit. The Seasonality section charts when the run made and lost
+its money: the monthly calendar heatmap, the weekday bars and the entry
+grid of profit and loss by entry hour and weekday. The formulas are in the
 [`joseph-backtest` README](../../crates/backtest/README.md#strategy-report).
 
 **Strategy Properties.** *Strategy properties* edits what a run passes as
