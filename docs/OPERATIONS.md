@@ -175,6 +175,8 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | `JOSEPH_FORWARD_SIGNALS`, `JOSEPH_ALERT_INTERVAL_S` | `true`, `2` (≥0.5) | Forward PAPER/SHADOW/AUTO_LIVE entries; alert outbox pass |
 | `JOSEPH_ALERT_LIVE_INTERVAL_S`, `JOSEPH_ALERT_LIVE_CONCURRENCY` | `1` (≥0.1), `2` (1–32) | Live alert jobs (only once, once per bar, every time): shortest time between two script rounds of one symbol and timeframe, and script runs at once across all of them ([cost](scripting/ALERTS.md#live-evaluation-and-its-cost)); read alike by the Rust Market service |
 | `JOSEPH_TELEGRAM_BOT_TOKEN`, `JOSEPH_LINE_CHANNEL_TOKEN`, `JOSEPH_WEBHOOK_SECRET`, `JOSEPH_SMTP_HOST`, `_PORT` (`587`), `_FROM`, `_USERNAME`, `_PASSWORD` | unset | Notification channels, read alike by the Rust Market service; secrets also as `[_FILE]`, compose: under `/run/joseph-secrets` |
+| `JOSEPH_WHATSAPP_ACCESS_TOKEN`, `_PHONE_NUMBER_ID`, `_TEMPLATE`; `_LANGUAGE` (`en_US`), `_API_VERSION` (`v27.0`) | unset | Meta WhatsApp Cloud API sender: access token, business phone number id and an approved template with one BODY parameter; off unless the three core settings are set ([alert delivery](../README.md#alert-delivery)) |
+| `JOSEPH_WEB_PUSH_PRIVATE_KEY`, `_PUBLIC_KEY`, `_CONTACT` | unset | VAPID key pair and contact for encrypted browser/mobile push; generate the keys with `uv run python scripts/generate_push_keys.py` in `joseph-market-engine` ([alert delivery](../README.md#alert-delivery)) |
 | `JOSEPH_ALPACA_KEY_ID`, `JOSEPH_ALPACA_SECRET_KEY` | unset | [US data](#market-data-setup) |
 | `JOSEPH_ALPACA_FEED` | `iex` | Free IEX only |
 | `JOSEPH_ALPACA_SECONDS_HISTORY_MS`† | `1800000` | US seconds-bar history |

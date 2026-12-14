@@ -46,7 +46,7 @@ The `Dockerfile` builds a standalone image on port 3000; pass the same variables
 | `contracts` | JSON Schemas (source of truth), generated types, `Decimal`, HTTP/WS clients, OpenAPI/AsyncAPI |
 | `feature-registry` | Feature manifests, lifecycle, dependencies, the `FeatureContext` |
 | `chart-core` | `ChartPort` and the Lightweight Charts adapter (its only importer) |
-| `drawing-core`, `drawing-tools` | Anchored drawings, undo, migrations, engine-series sync; 37 tools |
+| `drawing-core`, `drawing-tools` | Anchored drawings, undo, migrations, engine-series sync; 52 tools |
 | `terminal-shell` | Workspace, sync, sessions, persistence, hotkeys |
 | `chart-trading` | Order-ticket state machine |
 | `mock-provider` | DEMO market, broker and strategy services |

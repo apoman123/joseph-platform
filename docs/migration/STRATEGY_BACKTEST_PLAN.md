@@ -1,14 +1,17 @@
 # Strategy Backtest Redesign — Implementation Plan
 
-Status: Phase 1 complete (2026-12-12) — backend rejection verified in both engines
-(integration tests + clippy + ruff/pydoclint green), UI hardening applied (editor
-runBody), strategy panel audited (already strategy-only), DEMO audited, language
-allowlist documented as enforced-at-source (Task 1.2). Phase 2 next. This plan is
-the prerequisite the user asked for before implementation; phases execute in order
-1 → 5. Open questions Q1-Q3 (§7) were asked and timed out unanswered; provisional
-defaults apply (Q1: opt-in persistence YES, Q2: sensitivity YES, Q3: align
-sessions) — they affect only Phase 3.8 and Phase 4. Answer Q1-Q3 before Phase
-3.8/4 to override the defaults.
+Status: Delivered (2026-12-14). The whole wave — Phases 1–5, 33 commits from
+the plan-doc commit `728275b` through the Phase 5 docs commit `2942ef6` —
+passed every offline gate on the development host; Appendix B below records
+the gate results and the delivered feature list. Phase 1 was verified on
+2026-12-12 (backend rejection in both engines: integration tests + clippy +
+ruff/pydoclint green), UI hardening applied (editor runBody), strategy panel
+audited (already strategy-only), DEMO audited, language allowlist documented
+as enforced-at-source (Task 1.2). Open questions Q1-Q3 (§7) were asked and
+timed out unanswered; the provisional defaults (Q1: opt-in persistence YES,
+Q2: sensitivity YES, Q3: align sessions) shipped with Phases 3–4. This plan
+is the prerequisite the user asked for before implementation; phases
+executed in order 1 → 5.
 
 **Goal:** make a backtest runnable only from a Rust, Python or PineScript strategy
 script; bring the Strategy Tester to full TradingView parity (features and usage);

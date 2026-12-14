@@ -329,7 +329,7 @@ to SDK strategies only, not to Pine.
 **In the Terminal.** A Pine strategy added to the chart drives the
 Strategy Report panel, its equity chart and its execution marks, and the
 Strategy Properties dialog reruns it with `strategy_properties` saved with
-the study; see [Strategies](STRATEGIES.md#strategy-report). The report's
+the study; see [Strategies](STRATEGIES.md#the-strategy-report-panel). The report's
 JSON is the `StrategyReportOutput` contract
 (`joseph-terminal/packages/contracts/schemas/strategy-report.schema.json`),
 which `crates/pine-host/tests/report_contract.rs` checks the engine against.

@@ -3,7 +3,8 @@
 The brief every coding agent working on the Pine engine and OpenTern
 parity gets before its task. The coordinator (the person or agent who
 merges) adds the task itself. See
-[the continuation plan](CONTINUATION_PLAN.md) for the current state.
+[the migration baseline](OPENTERN_RUST_BASELINE.md) for the delivered
+state and the open items.
 
 ## Context
 

@@ -74,7 +74,17 @@ for credentials. F&O feeds stay deferred (decision 2026-11-23).
 
 ## Status
 
-Work paused on 2026-12-11 so development can continue on another computer.
-[The continuation plan](CONTINUATION_PLAN.md) records what is on `main`,
-the four branches waiting to merge and how to finish each, the next work
-packages in order, and the decisions waiting on the maintainer.
+Work paused on 2026-12-11 so development could continue on another
+computer. The continuation plan written for that pause has been carried
+out and removed from the repository; its last revision stays in the git
+history. The four branches it listed were merged into `main` on
+2026-12-12, each re-verified before the next began
+([the migration baseline](OPENTERN_RUST_BASELINE.md#verification-on-2026-12-12)).
+Since then the strategy backtest redesign has been delivered in full:
+Phases 1–5 of [the backtest plan](STRATEGY_BACKTEST_PLAN.md), verified on
+2026-12-14 in its Appendix B, with the decisions recorded in
+[ADR 0012](../adr/0012-strategy-backtests-from-strategy-scripts.md). The
+plan's later work packages — free intervals and range bars, paper
+accounts, the remaining market-data batches, the unified settings page,
+the agent panel, the Pine remainder and tiers 2–3 — have no delivery
+entries in the baseline yet.
