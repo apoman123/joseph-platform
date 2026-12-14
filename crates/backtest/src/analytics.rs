@@ -138,15 +138,13 @@ pub fn monte_carlo(profits: &[f64], capital: f64, draws: usize, seed: u64) -> Op
     if n == 0 || draws == 0 {
         return None;
     }
-    // The per-index equity across the draws: index i holds the equity
-    // after i trades for every draw, flat and sorted in place below.
-    let mut by_index = vec![vec![0.0f64; draws]; n + 1];
+    let mut curves: Vec<Vec<f64>> = Vec::with_capacity(draws);
     let mut finals = Vec::with_capacity(draws);
     let mut drawdowns = Vec::with_capacity(draws);
     let mut ruined = 0usize;
     let mut rng = Splitmix64::new(seed);
     let mut order: Vec<usize> = (0..n).collect();
-    for draw in 0..draws {
+    for _ in 0..draws {
         // Fisher-Yates: a uniform permutation of the trade order.
         for i in (1..n).rev() {
             let j = rng.next_below(i + 1);
@@ -154,14 +152,15 @@ pub fn monte_carlo(profits: &[f64], capital: f64, draws: usize, seed: u64) -> Op
         }
         // The draw's equity curve: capital, then each profit in the
         // permuted order.
+        let mut curve = Vec::with_capacity(n + 1);
+        curve.push(capital);
         let mut equity = capital;
         let mut peak = capital;
         let mut drawdown = 0.0f64;
         let mut depleted = false;
-        by_index[0][draw] = capital;
-        for (step, &index) in order.iter().enumerate() {
+        for &index in order.iter() {
             equity += profits[index];
-            by_index[step + 1][draw] = equity;
+            curve.push(equity);
             peak = peak.max(equity);
             drawdown = drawdown.max(peak - equity);
             depleted |= equity <= 0.0;
@@ -169,7 +168,13 @@ pub fn monte_carlo(profits: &[f64], capital: f64, draws: usize, seed: u64) -> Op
         ruined += usize::from(depleted);
         finals.push(equity);
         drawdowns.push(drawdown);
+        curves.push(curve);
     }
+    // The per-index equity across the draws: index i holds the equity
+    // after i trades for every draw, flat and sorted in place below.
+    let mut by_index: Vec<Vec<f64>> = (0..=n)
+        .map(|step| curves.iter().map(|curve| curve[step]).collect())
+        .collect();
     // Sort each index's across-draw values once, then read the three
     // percentiles off the sorted row.
     let mut p5 = Vec::with_capacity(n + 1);

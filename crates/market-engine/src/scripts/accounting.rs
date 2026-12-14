@@ -90,6 +90,7 @@ fn intrabar_bars(intrabars: Option<&Value>) -> Vec<Vec<Bar>> {
 /// Returns a validation error when the record is missing, malformed, out
 /// of bounds or does not reproduce its fills, or when a property is
 /// refused.
+#[allow(clippy::too_many_arguments)]
 pub fn reconcile(
     mut result: ScriptResult,
     record: Option<Value>,

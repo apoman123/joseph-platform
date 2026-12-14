@@ -1507,6 +1507,7 @@ pub fn period_bounds(
 /// `ScriptService.run`, after execution); `benchmark` (the benchmark
 /// symbol the run names, its closes aligned with the bars) fills the
 /// Strategy Report's benchmark analytics.
+#[allow(clippy::too_many_arguments)]
 fn shape(
     entry: &Resolved<'_>,
     mut result: Value,
