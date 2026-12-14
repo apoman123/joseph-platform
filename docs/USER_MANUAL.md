@@ -325,7 +325,7 @@ An activation evaluates bars that close after it was created or resumed, never h
 | *List of trades* | Each trade's exit and entry: type, signal, date, price, contracts, profit, cumulative profit, run-up and drawdown. Click a column title to sort; click a trade number to show its bar on the chart |
 | *Properties* | Trading and backtesting range, symbol, inputs and the strategy properties the run used |
 
-The currency and *%* buttons show money metrics as amounts, percentages or both. *Export trades CSV* saves the List of trades with TradingView's columns; *Export metrics CSV* saves every metric with its All, Long and Short values. Cells that look like spreadsheet formulas are neutralised.
+The currency and *%* buttons show money metrics as amounts, percentages or both. *Export trades CSV* saves the List of trades with TradingView's columns; *Export metrics CSV* saves every metric with its All, Long and Short values; *Export report XLSX* bundles the whole report in one workbook — Metrics (every tab with its All, Long and Short values), Trades (TradingView's columns) and Properties (the settings the run used). Cells that look like spreadsheet formulas are neutralised.
 
 **Equity chart.** The legend turns *Equity*, *Buy & hold* and *Drawdown* on and off; *Absolute* or *Percent* switches money and percent of initial capital, and *Log scale* applies when every value is above zero. Drag across the chart to zoom in: a row shows that range's P&L, max drawdown and trades closed. The mouse wheel zooms too; double-click or *Reset zoom* goes back. Hovering shows the bar's equity, buy & hold, drawdown and the trades closed on it; a click shows that bar on the price chart. The worst drawdown is shaded in the drawdown strip.
 
