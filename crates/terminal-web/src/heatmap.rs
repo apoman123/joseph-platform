@@ -180,6 +180,7 @@ fn tile_view(state: ArcRwSignal<Tile>, classes: TileClasses) -> impl IntoView {
             {move || title.with(|tile| tile.title.as_ref().map(|text| view! {
                 <span class=classes.tile_title.clone() style=format!("font-size:{}px", tile.title_size)>{text.clone()}</span>
             }))}
+            {" "}
             {move || state.with(|tile| tile.value.as_ref().map(|text| view! {
                 <span class=classes.tile_value.clone() style=format!("font-size:{}px", tile.value_size)>{text.clone()}</span>
             }))}
