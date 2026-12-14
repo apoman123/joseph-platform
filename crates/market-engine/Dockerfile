@@ -9,6 +9,9 @@ COPY joseph-market-engine/src/joseph/platform/migrations/ joseph-market-engine/s
 # The coin-name table, shared with the Python service, is embedded in
 # joseph-market-core's symbol search.
 COPY joseph-market-engine/src/joseph/market_data/domain/coin_names.json joseph-market-engine/src/joseph/market_data/domain/coin_names.json
+# The screener presets, shared with the Python service, are embedded in
+# the Rust market engine's screening jobs.
+COPY joseph-market-engine/src/joseph/screening/presets.json joseph-market-engine/src/joseph/screening/presets.json
 RUN cargo build --locked --release -p joseph-market-engine \
     && cargo build --locked --release -p joseph-terminal-web --target wasm32-unknown-unknown \
     && wasm-bindgen --target web --out-dir /terminal-web --out-name terminal_web \

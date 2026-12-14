@@ -6,3 +6,4 @@
 !joseph-market-engine/src/joseph/platform/migrations/
 !joseph-market-engine/src/joseph/platform/migrations/**
 !joseph-market-engine/src/joseph/market_data/domain/coin_names.json
+!joseph-market-engine/src/joseph/screening/presets.json
