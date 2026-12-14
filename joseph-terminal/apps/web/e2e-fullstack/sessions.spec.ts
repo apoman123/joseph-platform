@@ -28,11 +28,7 @@ import {
   type Instrument,
   type SessionList,
 } from '@joseph/contracts';
-import {
-  expect,
-  type APIRequestContext,
-  type Page,
-} from '@playwright/test';
+import {expect, type APIRequestContext, type Page} from '@playwright/test';
 import {test} from './fixtures';
 import {API, TOKEN} from '../playwright.fullstack.config';
 import {firstCanvas, showDataWindow} from '../e2e/support';
