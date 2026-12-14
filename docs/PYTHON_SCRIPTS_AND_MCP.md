@@ -338,6 +338,17 @@ are `builtin:ema-trend-long`, `builtin:rsi-reversion-short` and
 `builtin:pivot-bounce-long`; their source is public and can be copied into an
 owned script.
 
+A run can keep itself in the tenant's backtest history with `persist: true`
+(strategies only — an indicator or filter that asks for it is refused with
+422; the service needs a database); the answer then carries the `run_id` it
+was kept under. The same flag on `POST /v1/scripts/run-batch` keeps every
+strategy study of the batch, each under its own `run_id` — this is how the
+terminal's parameter sweep stores its grid. Read the history back with
+`GET /v1/backtests` (the tenant's runs, newest first, with their Summary),
+`GET /v1/backtests/{run_id}` (the row plus its settings, inputs and Strategy
+Report) and `DELETE /v1/backtests/{run_id}` (204; reading it again is a
+404). Runs stay within their tenant.
+
 ### Strategy activations
 
 `POST /v1/strategy-activations` evaluates a strategy live on closed bars:
@@ -532,8 +543,9 @@ The official Python SDK is locked to **2.3.0**, targeting MCP **2026-07-28** wit
 SDK-supported legacy negotiation. Tools have stable names, strict argument
 schemas, output schemas, permission checks, and side-effect annotations. The
 catalog derives every user `/v1/` HTTP operation from both engines' OpenAPI:
-market/history/feed health, the script catalog and study runs, Python sources/versions,
-filters/alerts, strategy activations/signals, notification subscriptions,
+market/history/feed health, the script catalog and study runs, the backtest
+run history, Python sources/versions, filters/alerts, strategy
+activations/signals, notification subscriptions,
 accounts/orders/positions/fills/risk/deployments/consents. Internal service-token
 routes and MCP credential bootstrap are deliberately excluded.
 
