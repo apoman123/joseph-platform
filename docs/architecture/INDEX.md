@@ -28,6 +28,7 @@ LWC is the Lightweight Charts library. The browser holds only a session token; v
 | Contracts (JSON Schema 2020-12) and shared examples | `joseph-terminal/packages/contracts/{schemas,fixtures}/` |
 | Market data, Python scripts (indicators, strategies, filters, alerts) and strategy activations, signals, alerts | `joseph-market-engine/src/joseph/` ([modules](../../joseph-market-engine/README.md#modules-srcjoseph)) |
 | Built-in indicator, strategy, filter and alert scripts, script catalog | `joseph-market-engine/src/joseph/scripts/` (`builtin/`, `catalog.py`, `activations.py`; ADR 0010, ADR 0011) |
+| Strategy backtests: script runs on the shared broker emulator, the Strategy Report and the run history | `crates/backtest/` (emulator and report), market-engine script runs and `/v1/backtests` history, the terminal Strategy panel ([ADR 0012](../adr/0012-strategy-backtests-from-strategy-scripts.md)) |
 | Script plugin packages (optional) | Installed beside the market engine, never in this repository; entry-point group `joseph.scripts` ([operations](../OPERATIONS.md#script-plugins)) |
 | Risk gateway, OMS, vault, audit, venue and broker adapters | `joseph-execution-engine/src/joseph_execution/` |
 | Cross-service system tests | `system-tests/` |
