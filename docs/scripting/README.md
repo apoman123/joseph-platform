@@ -361,6 +361,11 @@ ordinary Python modules and packages instead, bundled with each script. Built-in
   host enforces this as well.
 - **Bounded output.** Reuse drawing ids instead of creating a new object on
   every bar.
+- **Backtests are script-driven.** A backtest runs only from a strategy
+  script — Rust, Python or Pine — through `POST /v1/scripts/{script_id}/run`
+  (or `run-batch` for a parameter sweep). There is no declarative backtest
+  configuration and no separate backtest engine; indicators and filters have
+  no backtest semantics ([ADR 0012](../adr/0012-strategy-backtests-from-strategy-scripts.md)).
 
 ## The script editor
 
