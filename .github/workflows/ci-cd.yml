@@ -154,7 +154,16 @@ jobs:
             --allow-only="LGPL-3.0-only"
           uv export --frozen --no-dev --no-hashes --no-emit-project \
             -o /tmp/requirements.txt
-          uvx pip-audit -r /tmp/requirements.txt --no-deps --disable-pip
+          # orjson 3.13.0 is the latest release and carries four open
+          # advisories with no fixed version, so no upgrade clears them.
+          # Ignore them until orjson ships a fix, then delete this list.
+          #   PYSEC-2026-4403 hash collision in orjson.loads (key swap)
+          #   PYSEC-2026-4404 heap overflow in orjson.dumps (string+number)
+          #   PYSEC-2026-4405 use-after-free in orjson.loads (memoryview)
+          #   PYSEC-2026-4406 heap overflow in orjson.dumps (nested arrays)
+          uvx pip-audit -r /tmp/requirements.txt --no-deps --disable-pip \
+            --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 \
+            --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
       - uses: actions/upload-artifact@v4
         if: always()
         with:

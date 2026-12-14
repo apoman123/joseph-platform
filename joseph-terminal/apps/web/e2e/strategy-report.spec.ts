@@ -95,7 +95,10 @@ test('the Strategy Report follows a strategy on the chart', async ({page}) => {
   const xlsx = await readFile(xlsxPath);
   expect([...xlsx.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
 
-  // A trade shows its bar on the chart.
+  // A trade shows its bar on the chart. The trade rows and their Show
+  // trade buttons live in the Trades tab, which the run controls above
+  // left on Metrics.
+  await report.getByRole('tab', {name: 'Trades', exact: true}).click();
   await report
     .getByRole('button', {name: 'Show trade 1 entry on the chart'})
     .click();
