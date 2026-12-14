@@ -611,3 +611,36 @@ Source: TradingView Pine strategies docs + Help Center (retrieved 2026-12-12).
 | input.* kinds and UI params | Pine only (G4) | 3.6 |
 | 9000-trade limit vs deep mode | Joseph keeps all trades — document | 5.2 |
 | Publications compact report | out of scope (no publication system) — note in docs | 5.3 |
+
+## Appendix B — Verification on 2026-12-14 (backtest redesign wave)
+
+The whole wave (Phases 1–5; 33 commits from the plan-doc commit `728275b`
+through the Phase 5 docs commit `2942ef6`) passed every offline gate on the
+development host:
+
+| Gate | Result |
+| --- | --- |
+| `make test-python` | 2576 + 1054 + 6 passed, 85 skipped, 0 failed |
+| `make test-terminal` | 191 files / 1670 tests passed; contract, boundary/architecture, secret and license checks passed |
+| `make test-system` | 141 passed (both engines booted) |
+| `make lint` / `make typecheck` | 0 / 0 |
+| `cargo fmt --all --check` | 0 |
+| `cargo test` (backtest, market-engine, pine, pine-host, script-runner, market-mcp) | 70 suites ok, 0 failed — parity suite, report contract and MCP tool parity included |
+| Goldens (`tools/market_v1_goldens.py --check`) | 0 — every case matches on both hosts |
+| `export_openapi.py --check` (both engines), `make contracts`, MCP catalog regeneration | no drift |
+
+`make test-e2e` (Playwright) could not run on this host: Chromium needs
+`libasound.so.2`, which is absent and cannot be installed without sudo. The
+E2E tier stays as CI defines it. No load-sensitive failure occurred in this
+run, so no isolated reruns were needed; the two heavy terminal tests that
+timed out under the 191-worker load during the wave pass in isolation
+(flake policy, §5).
+
+Delivered: backtests only from Rust, Python or Pine strategy scripts
+([ADR 0012](../adr/0012-strategy-backtests-from-strategy-scripts.md));
+TradingView Strategy Tester parity enforced by the three-language parity
+suite; the analytics beyond TradingView (Monte Carlo fan chart, rolling
+windows, seasonality, trade outcomes, benchmark comparison) with engine
+computations, golden tests and Terminal charts; the opt-in run history
+with side-by-side comparison and parameter sweeps; and full MCP
+reachability.
