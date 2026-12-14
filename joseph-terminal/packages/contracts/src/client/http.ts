@@ -20,6 +20,8 @@ import type {
   AccountSummary,
   AmendRequest,
   AuditEventList,
+  BacktestRun,
+  BacktestRunList,
   CandleBatch,
   CatalogList,
   CatalogScript,
@@ -842,6 +844,38 @@ export class HttpStrategyClient implements StrategyClient {
       `/v1/scripts/${encodeURIComponent(scriptId)}/run`,
       undefined,
       request
+    );
+  }
+
+  /**
+   * Lists persisted backtest runs (`GET /v1/backtests`).
+   * @return History rows, newest first.
+   */
+  listBacktestRuns(): Promise<BacktestRunList> {
+    return this.http.request('GET', '/v1/backtests');
+  }
+
+  /**
+   * Reads one persisted run (`GET /v1/backtests/{run_id}`).
+   * @param runId Run id.
+   * @return The stored run with settings, inputs and report.
+   */
+  getBacktestRun(runId: string): Promise<BacktestRun> {
+    return this.http.request(
+      'GET',
+      `/v1/backtests/${encodeURIComponent(runId)}`
+    );
+  }
+
+  /**
+   * Deletes one persisted run (`DELETE /v1/backtests/{run_id}`).
+   * @param runId Run id.
+   * @return Completion after HTTP 204.
+   */
+  async deleteBacktestRun(runId: string): Promise<void> {
+    await this.http.request(
+      'DELETE',
+      `/v1/backtests/${encodeURIComponent(runId)}`
     );
   }
 

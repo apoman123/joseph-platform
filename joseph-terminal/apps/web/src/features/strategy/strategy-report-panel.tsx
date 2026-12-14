@@ -216,14 +216,25 @@ export function StrategyReportPanel({
     ? state.strategySettings[script.script_id]
     : undefined;
   usePanelMarks(runtime, panelSettings);
+  const savedScript = state.saved
+    ? state.scripts.find(row => row.script_id === state.saved?.script_id)
+    : undefined;
   const sources = reportSources(
     chart,
     results,
     state.backtest && script
       ? {result: state.backtest, title: script.title}
+      : null,
+    state.saved
+      ? {run: state.saved, title: savedScript?.title ?? state.saved.script_id}
       : null
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // A stored run opened from the history shows its own report.
+  const savedId = state.saved ? `saved:${state.saved.run_id}` : null;
+  useEffect(() => {
+    if (savedId) setSelectedId(savedId);
+  }, [savedId]);
   const source = sources.find(row => row.id === selectedId) ?? sources[0];
   const [tab, setTab] = useState<ReportTab>('metrics');
   const [display, setDisplay] = useState<MetricDisplay>({
@@ -340,11 +351,13 @@ export function StrategyReportPanel({
         <button
           type="button"
           className="j-btn j-btn--sm"
-          disabled={!source?.output}
+          disabled={!source?.output || source?.origin === 'saved'}
           title={
-            source?.output
-              ? undefined
-              : 'Available for strategies that return a Strategy Report'
+            source?.origin === 'saved'
+              ? 'Stored runs are immutable'
+              : source?.output
+                ? undefined
+                : 'Available for strategies that return a Strategy Report'
           }
           onClick={() => void setDialog(true)}
         >

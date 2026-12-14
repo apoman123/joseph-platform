@@ -481,7 +481,10 @@ Read the history back with:
 | `DELETE /v1/backtests/{run_id}` | 204; the row is gone, and reading it again is a 404 |
 
 Runs stay within their tenant: another tenant's list never shows them, and
-reading or deleting one it does not own is a 404.
+reading or deleting one it does not own is a 404. The Strategy panel's
+*History* tab is the terminal's reader of these routes: it lists the runs,
+opens a stored report in the Strategy Report, deletes a run and compares up
+to four side by side.
 
 ## How the host checks a run
 

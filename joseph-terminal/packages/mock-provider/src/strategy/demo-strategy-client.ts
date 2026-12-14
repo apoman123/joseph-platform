@@ -7,15 +7,20 @@
 /**
  * @fileoverview DEMO implementation of `StrategyClient`: the built-in
  * Strategy scripts as display data, synthetic DEMO backtests, in-memory
- * activations (AUTO_LIVE is always rejected) and fixture signals. DEMO has
- * no Python runtime; nothing here implements a strategy.
+ * activations (AUTO_LIVE is always rejected), fixture signals and a small
+ * seeded run history. DEMO has no Python runtime; nothing here implements
+ * a strategy.
  */
 
 import {
   ApiError,
+  isStrategyReport,
   type AlertSubscription,
   type AlertDelivery,
   type AlertSubscriptionList,
+  type BacktestRun,
+  type BacktestRunItem,
+  type BacktestRunList,
   type ErrorCode,
   type ScriptResult,
   type ScriptRun,
@@ -55,6 +60,15 @@ export interface DemoStrategyOptions {
 const AUTO_LIVE_REFUSAL =
   'AUTO_LIVE cannot be activated from the market engine. Create an execution-engine deployment for one account with limits, then give explicit scoped consent; live trading is disabled by default.';
 
+/** One day in milliseconds; the seeded history spaces its runs by it. */
+const DAY_MS = 86_400_000;
+
+/** Instrument of the seeded DEMO history runs. */
+const DEMO_HISTORY_INSTRUMENT = 'mock:perp:BTCUSD';
+
+/** Timeframe of the seeded DEMO history runs. */
+const DEMO_HISTORY_TF = '1h';
+
 /**
  * Builds an `ApiError` with a contract error body.
  * @param status HTTP status code.
@@ -73,9 +87,19 @@ function apiError(status: number, code: ErrorCode, message: string): ApiError {
 }
 
 /**
+ * Drops the stored report and settings of a run for a list row.
+ * @param run Stored run.
+ * @return The list row.
+ */
+function historyItem(run: BacktestRun): BacktestRunItem {
+  const {settings: _settings, inputs: _inputs, report: _report, ...item} = run;
+  return item;
+}
+
+/**
  * DEMO strategy service: built-in strategy descriptions, synthetic
- * backtests, in-memory activations and fixture signals. Nothing is
- * persisted.
+ * backtests, in-memory activations, fixture signals and a seeded sample
+ * run history. Nothing survives the session.
  */
 export class DemoStrategyClient implements StrategyClient {
   private readonly now: () => number;
@@ -84,6 +108,8 @@ export class DemoStrategyClient implements StrategyClient {
   private readonly subscriptions = new Map<string, AlertSubscription>();
   private readonly owned = new Map<string, StrategyScript>();
   private readonly activations = new Map<string, StrategyActivation>();
+  private readonly history = new Map<string, BacktestRun>();
+  private seeded = false;
   private sequence = 0;
 
   /**
@@ -226,6 +252,100 @@ export class DemoStrategyClient implements StrategyClient {
       });
     }
     return demoBacktest(scriptId, request, this.now());
+  }
+
+  /**
+   * Seeds the history once: three sample-strategy runs a day apart, so
+   * the History tab has something to open and compare in DEMO. The runs
+   * are DEMO-labelled like every other DEMO result.
+   */
+  private seedHistory(): void {
+    if (this.seeded) return;
+    this.seeded = true;
+    const grids = [
+      {fast: 9, slow: 21},
+      {fast: 5, slow: 20},
+      {fast: 15, slow: 30},
+    ];
+    grids.forEach((inputs, index) => {
+      const request: ScriptRun = {
+        instrument_id: DEMO_HISTORY_INSTRUMENT,
+        tf: DEMO_HISTORY_TF,
+        limit: 300,
+        inputs,
+      };
+      const result = runDemoSample({
+        instrumentId: request.instrument_id,
+        tf: request.tf,
+        candles: demoStrategyCandles(request, this.now()),
+        inputs,
+        properties: null,
+        mintick: demoMintick(request.instrument_id),
+      });
+      const runId = `run_demo_${index + 1}`;
+      const stored = result.pine?.strategy;
+      const output = isStrategyReport(stored) ? stored : null;
+      this.history.set(runId, {
+        run_id: runId,
+        script_id: DEMO_SAMPLE_STRATEGY_ID,
+        version: 0,
+        language: 'pine',
+        instrument_id: request.instrument_id,
+        timeframe: request.tf,
+        created_at_ms: this.now() - (grids.length - 1 - index) * DAY_MS,
+        settings: {limit: 300, initial_equity: 10_000},
+        inputs,
+        summary: {
+          ...(result.metrics ?? {}),
+          ...(output
+            ? {
+                return_pct: output.report.all.net_profit_pct,
+                trade_count: output.report.all.total_trades,
+              }
+            : {}),
+        },
+        report: output ?? {},
+      });
+    });
+  }
+
+  /**
+   * Lists the seeded DEMO history, newest first.
+   * @return History rows with their Summary.
+   */
+  async listBacktestRuns(): Promise<BacktestRunList> {
+    this.seedHistory();
+    return {
+      runs: [...this.history.values()]
+        .sort((a, b) => b.created_at_ms - a.created_at_ms)
+        .map(historyItem),
+    };
+  }
+
+  /**
+   * Reads one seeded DEMO run.
+   * @param runId Run id.
+   * @return The stored run.
+   */
+  async getBacktestRun(runId: string): Promise<BacktestRun> {
+    this.seedHistory();
+    const run = this.history.get(runId);
+    if (!run) {
+      throw apiError(404, 'NOT_FOUND', `unknown backtest run ${runId}`);
+    }
+    return {...run};
+  }
+
+  /**
+   * Deletes one seeded DEMO run.
+   * @param runId Run id.
+   * @return Completion after deletion.
+   */
+  async deleteBacktestRun(runId: string): Promise<void> {
+    this.seedHistory();
+    if (!this.history.delete(runId)) {
+      throw apiError(404, 'NOT_FOUND', `unknown backtest run ${runId}`);
+    }
   }
 
   /**

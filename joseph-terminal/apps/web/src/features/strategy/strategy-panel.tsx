@@ -39,6 +39,7 @@ import type {
   StrategyProperties,
 } from './strategy-store';
 import {SweepSection} from './sweep';
+import {HistoryTab} from './history-tab';
 import styles from './strategy.module.css';
 
 /** Props of the strategy panel. */
@@ -50,7 +51,8 @@ export interface StrategyPanelProps {
 }
 
 /** Panel tabs. */
-type Tab = 'inputs' | 'backtest' | 'activate' | 'signals' | 'source';
+type Tab =
+  'inputs' | 'backtest' | 'history' | 'activate' | 'signals' | 'source';
 
 /** Plain-language explanation of the AUTO_LIVE lock. */
 export const AUTO_LIVE_LOCK_REASON =
@@ -161,6 +163,7 @@ export function StrategyPanel({
           [
             ['inputs', 'Inputs'],
             ['backtest', 'Backtest'],
+            ['history', 'History'],
             ['activate', 'Activate'],
             ['signals', 'Signals'],
             ['source', 'Source'],
@@ -204,6 +207,13 @@ export function StrategyPanel({
             busy={state.busy === 'backtest'}
             instrumentId={selection.instrumentId}
             tf={tf}
+          />
+        )}
+        {tab === 'history' && (
+          <HistoryTab
+            ctx={ctx}
+            controller={controller}
+            scripts={state.scripts}
           />
         )}
         {script && tab === 'activate' && (

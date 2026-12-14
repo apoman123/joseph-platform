@@ -6,10 +6,12 @@
 
 /**
  * @fileoverview State of the Python strategy panel: the selected Strategy
- * script and its inputs, backtests, activations, signals and source.
+ * script and its inputs, backtests, activations, signals, source and the
+ * stored history run opened from it.
  */
 
 import type {
+  BacktestRun,
   ScriptResult,
   Signal,
   StrategyActivation,
@@ -25,7 +27,7 @@ import {runFieldsOf} from './strategy-properties';
 
 /** Request in flight. */
 export type StrategyBusy =
-  'load' | 'backtest' | 'activate' | 'activation' | 'source' | 'copy';
+  'load' | 'backtest' | 'activate' | 'activation' | 'source' | 'copy' | 'saved';
 
 /** Modes an activation can request (AUTO_LIVE is refused by the engine). */
 export type ActivationMode = NonNullable<StrategyActivationInput['mode']>;
@@ -100,6 +102,8 @@ export interface StrategyState {
   signals: Signal[];
   /** Source of the selected strategy once loaded, or null. */
   source: string | null;
+  /** The stored history run opened in the Strategy Report, or null. */
+  saved: BacktestRun | null;
   /** Request in flight, or null. */
   busy: StrategyBusy | null;
   /** Last status message, or null. */
@@ -183,6 +187,16 @@ export interface StrategyController {
    * @return Promise that never rejects.
    */
   copy(newId: string): Promise<void>;
+  /**
+   * Opens a stored history run in the Strategy Report.
+   * @param runId Run id.
+   * @return Promise that never rejects.
+   */
+  openSaved(runId: string): Promise<void>;
+  /**
+   * Closes the stored history run opened in the Strategy Report.
+   */
+  closeSaved(): void;
 }
 
 /** Most strategies whose panel properties are kept. */
@@ -256,6 +270,7 @@ export function createStrategyController(
     forwardingEnabled: false,
     signals: [],
     source: null,
+    saved: null,
     busy: null,
     message: null,
   });
@@ -441,6 +456,17 @@ export function createStrategyController(
       } catch (err) {
         fail(err);
       }
+    },
+    async openSaved(runId) {
+      patch({busy: 'saved', message: null});
+      try {
+        patch({saved: await client.getBacktestRun(runId), busy: null});
+      } catch (err) {
+        fail(err);
+      }
+    },
+    closeSaved() {
+      patch({saved: null});
     },
   };
 }

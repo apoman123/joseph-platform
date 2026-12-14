@@ -6,17 +6,19 @@
 
 /**
  * @fileoverview What the Strategy Report can show: each strategy study on
- * the active chart (its latest run) and the Strategy panel's backtest.
- * Also holds the runtime-local mark style of the panel's backtest, which
- * the chart's execution-mark layer reads.
+ * the active chart (its latest run), the Strategy panel's backtest and a
+ * stored history run. Also holds the runtime-local mark style of the
+ * panel's backtest, which the chart's execution-mark layer reads.
  */
 
-import type {
-  ChartState,
-  ScriptResult,
-  StrategyMarksStyle,
-  StrategyReportOutput,
-  StudyStrategySettings,
+import {
+  isStrategyReport,
+  type BacktestRun,
+  type ChartState,
+  type ScriptResult,
+  type StrategyMarksStyle,
+  type StrategyReportOutput,
+  type StudyStrategySettings,
 } from '@joseph/contracts';
 import {createStore, type WritableStore} from '@joseph/feature-registry';
 import {DEFAULT_MARKS} from './strategy-properties';
@@ -24,12 +26,12 @@ import {strategyReportOf} from './report-model';
 
 /** One strategy run the report can show. */
 export interface ReportSource {
-  /** Stable id: `study:<chart>:<study>` or `panel`. */
+  /** Stable id: `study:<chart>:<study>`, `panel` or `saved:<run_id>`. */
   id: string;
   /** Name shown in the picker. */
   label: string;
-  /** A chart study, or the Strategy panel's backtest. */
-  origin: 'study' | 'panel';
+  /** A chart study, the Strategy panel's backtest or a stored run. */
+  origin: 'study' | 'panel' | 'saved';
   /** Chart of a study source. */
   chartId: string | null;
   /** Study id of a study source. */
@@ -40,20 +42,60 @@ export interface ReportSource {
   output: StrategyReportOutput | null;
   /** A study's saved Strategy Properties and marks. */
   settings: StudyStrategySettings | undefined;
+  /** The stored run behind a `saved` source, or null. */
+  saved: BacktestRun | null;
+}
+
+/**
+ * Rebuilds a read-only run result from a stored history run: the report
+ * and its equity, the Summary as metrics and the run's shape. The result
+ * feeds the report panel's display only; nothing re-runs from it.
+ * @param run Stored run.
+ * @return The reconstructed result.
+ */
+export function savedResult(run: BacktestRun): ScriptResult {
+  const output = isStrategyReport(run.report) ? run.report : null;
+  const equity = output?.report.equity ?? [];
+  return {
+    script_id: run.script_id,
+    version: run.version,
+    kind: 'strategy',
+    source_hash: '',
+    instrument_id: run.instrument_id,
+    tf: run.timeframe,
+    bars_count: equity.length,
+    feed_state: 'HISTORY',
+    data_source: 'history',
+    complete: true,
+    overlay: false,
+    plots: [],
+    fills: [],
+    equity_curve: equity.map(point => ({
+      time_ms: point.time_ms,
+      value: point.equity,
+    })),
+    metrics: run.summary,
+    strategy: run.report,
+    run_id: run.run_id,
+  };
 }
 
 /**
  * Lists the report sources: the visible strategy studies of a chart, then
- * the Strategy panel's last backtest.
+ * the Strategy panel's last backtest and, when one is open, the stored
+ * history run.
  * @param chart Active chart.
  * @param results Latest study results by `<chart id>:<study id>`.
  * @param panel The Strategy panel's last backtest and its title, or null.
+ * @param saved The stored run opened from the history and its title, or
+ *     null.
  * @return Sources in picker order.
  */
 export function reportSources(
   chart: ChartState | undefined,
   results: Readonly<Record<string, ScriptResult>>,
-  panel: {result: ScriptResult; title: string} | null
+  panel: {result: ScriptResult; title: string} | null,
+  saved: {run: BacktestRun; title: string} | null = null
 ): ReportSource[] {
   const sources: ReportSource[] = [];
   for (const study of chart?.studies ?? []) {
@@ -75,6 +117,7 @@ export function reportSources(
       result,
       output: strategyReportOf(result),
       settings: study.strategy,
+      saved: null,
     });
   }
   if (panel) {
@@ -87,6 +130,21 @@ export function reportSources(
       result: panel.result,
       output: strategyReportOf(panel.result),
       settings: undefined,
+      saved: null,
+    });
+  }
+  if (saved) {
+    const day = new Date(saved.run.created_at_ms).toISOString().slice(0, 10);
+    sources.push({
+      id: `saved:${saved.run.run_id}`,
+      label: `${saved.title} (history ${day})`,
+      origin: 'saved',
+      chartId: null,
+      studyId: null,
+      result: savedResult(saved.run),
+      output: isStrategyReport(saved.run.report) ? saved.run.report : null,
+      settings: undefined,
+      saved: saved.run,
     });
   }
   return sources;

@@ -31,6 +31,8 @@ import type {
   AccountSummary,
   AmendRequest,
   AuditEventList,
+  BacktestRun,
+  BacktestRunList,
   CandleBatch,
   CatalogList,
   CatalogScript,
@@ -473,6 +475,23 @@ export interface StrategyClient {
    * @return Fills, orders, trades, equity and metrics.
    */
   backtestStrategy(scriptId: string, request: ScriptRun): Promise<ScriptResult>;
+  /**
+   * Lists the tenant's persisted backtest runs, newest first.
+   * @return History rows with their Summary.
+   */
+  listBacktestRuns(): Promise<BacktestRunList>;
+  /**
+   * Reads one persisted run with its settings, inputs and report.
+   * @param runId Run id.
+   * @return The stored run.
+   */
+  getBacktestRun(runId: string): Promise<BacktestRun>;
+  /**
+   * Deletes one persisted run.
+   * @param runId Run id.
+   * @return Completion after deletion.
+   */
+  deleteBacktestRun(runId: string): Promise<void>;
   /**
    * Lists the tenant's strategy activations.
    * @return Activations, newest first.
