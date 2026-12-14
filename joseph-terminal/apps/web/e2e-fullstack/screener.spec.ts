@@ -13,7 +13,8 @@
  * alert condition.
  */
 
-import {expect, test, type Page} from '@playwright/test';
+import {expect, type Page} from '@playwright/test';
+import {test} from './fixtures';
 import {API, TOKEN} from '../playwright.fullstack.config';
 import {loadTerminal, openPanel} from '../e2e/trading-helpers';
 

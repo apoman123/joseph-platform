@@ -10,7 +10,8 @@
  * without the isolated Python runtime.
  */
 
-import {expect, test} from '@playwright/test';
+import {expect} from '@playwright/test';
+import {test} from './fixtures';
 import {API, TOKEN} from '../playwright.fullstack.config';
 import {loadTerminal, openPanel} from '../e2e/trading-helpers';
 

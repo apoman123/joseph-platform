@@ -12,7 +12,8 @@
  * The Market engine needs its `rust` extension (`uv sync --extra rust`).
  */
 
-import {expect, test, type Page} from '@playwright/test';
+import {expect, type Page} from '@playwright/test';
+import {test} from './fixtures';
 
 /** Display symbol of the DEMO venue's BTC perpetual. */
 const DEMO_BTC = /^(BTCUSD|BTC-USD DEMO)$/;

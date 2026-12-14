@@ -22,7 +22,8 @@ import type {
   ScriptBatchFrame,
   ScriptBatchResult,
 } from '@joseph/contracts';
-import {expect, test, type Page, type Response} from '@playwright/test';
+import {expect, type Page, type Response} from '@playwright/test';
+import {test} from './fixtures';
 import {API, TOKEN} from '../playwright.fullstack.config';
 import {
   armTool,

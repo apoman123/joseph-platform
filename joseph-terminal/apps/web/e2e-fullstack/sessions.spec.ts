@@ -30,10 +30,10 @@ import {
 } from '@joseph/contracts';
 import {
   expect,
-  test,
   type APIRequestContext,
   type Page,
 } from '@playwright/test';
+import {test} from './fixtures';
 import {API, TOKEN} from '../playwright.fullstack.config';
 import {firstCanvas, showDataWindow} from '../e2e/support';
 import {loadTerminal} from '../e2e/trading-helpers';

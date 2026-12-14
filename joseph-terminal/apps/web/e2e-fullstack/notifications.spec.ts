@@ -6,7 +6,8 @@
 
 /** @fileoverview Production browser → API tests of private push registration. */
 
-import {expect, test} from '@playwright/test';
+import {expect} from '@playwright/test';
+import {test} from './fixtures';
 import {generateKeyPairSync, randomBytes} from 'node:crypto';
 import {API, TOKEN} from '../playwright.fullstack.config';
 import {loadTerminal, openPanel} from '../e2e/trading-helpers';

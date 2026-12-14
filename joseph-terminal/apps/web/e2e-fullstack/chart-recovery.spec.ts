@@ -9,7 +9,8 @@
  * feed-mode subscriptions against both running engines.
  */
 
-import {expect, test, type Page} from '@playwright/test';
+import {expect, type Page} from '@playwright/test';
+import {test} from './fixtures';
 import type {CandleBatch} from '@joseph/contracts';
 import {API} from '../playwright.fullstack.config';
 import {pickTimeframe} from '../e2e/support';

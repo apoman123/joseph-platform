@@ -12,7 +12,8 @@
  * so the run path needs no Docker runner; everything else is the engine's.
  */
 
-import {expect, test, type Page} from '@playwright/test';
+import {expect, type Page} from '@playwright/test';
+import {test} from './fixtures';
 import {API} from '../playwright.fullstack.config';
 
 /** Market-engine origin the web build talks to. */

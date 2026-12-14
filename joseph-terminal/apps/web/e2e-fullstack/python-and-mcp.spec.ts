@@ -9,7 +9,8 @@
 import type {ScriptBatchFrame} from '@joseph/contracts';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {expect, test} from '@playwright/test';
+import {expect} from '@playwright/test';
+import {test} from './fixtures';
 import {API, TOKEN} from '../playwright.fullstack.config';
 
 /** Ordinary test-user authentication; never an external notification recipient. */

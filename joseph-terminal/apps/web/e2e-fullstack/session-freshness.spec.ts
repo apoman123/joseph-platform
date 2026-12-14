@@ -6,7 +6,8 @@
 
 /** @fileoverview Quiet sessions versus open-market outages over real APIs. */
 
-import {expect, test, type Page} from '@playwright/test';
+import {expect, type Page} from '@playwright/test';
+import {test} from './fixtures';
 import type {CandleBatch, MarketSnapshot} from '@joseph/contracts';
 import {API} from '../playwright.fullstack.config';
 
