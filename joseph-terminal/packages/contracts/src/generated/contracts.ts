@@ -483,6 +483,7 @@ export type Category = string;
 export type Description = string;
 export type Enabled2 = boolean;
 export type Kind1 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
+export type Language2 = 'rust' | 'python' | 'pine';
 export type Metrics = string[];
 export type Origin = 'builtin' | 'plugin';
 export type Overlay = boolean;
@@ -1407,7 +1408,7 @@ export type Declared = boolean;
 export type Description1 = string;
 export type ExpectedVersion = number | null;
 export type Kind6 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
-export type Language2 = 'python' | 'pine';
+export type Language3 = 'python' | 'pine';
 /**
  * @maxItems 3
  */
@@ -1470,7 +1471,7 @@ export type Inputs12 = {
   [k: string]: InputSpec | undefined;
 } | null;
 export type Kind7 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
-export type Language3 = ('python' | 'pine') | null;
+export type Language4 = ('python' | 'pine') | null;
 export type Valid = boolean;
 export type Category2 = string;
 export type CreatedAtMs4 = number;
@@ -1478,7 +1479,7 @@ export type Declared1 = boolean;
 export type Description2 = string;
 export type ExpectedVersion1 = number | null;
 export type Kind8 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
-export type Language4 = 'python' | 'pine';
+export type Language5 = 'python' | 'pine';
 /**
  * @maxItems 3
  */
@@ -1971,7 +1972,7 @@ export type Version19 = number | null;
 export type Alertcondition1 = string | null;
 export type ColumnId1 = string;
 export type Kind9 = string;
-export type Language5 = 'python' | 'pine';
+export type Language6 = 'python' | 'pine';
 export type Plot3 = string | null;
 export type Plots3 = string[];
 export type ScriptId19 = string;
@@ -2027,7 +2028,7 @@ export type Title11 = string;
 export type Presets = ScreenPreset[];
 export type Alertconditions2 = string[];
 export type Kind11 = string;
-export type Language6 = 'python' | 'pine';
+export type Language7 = 'python' | 'pine';
 export type Plots4 = string[];
 export type ScreenerPlots = string[];
 export type ScriptId20 = string;
@@ -3769,6 +3770,8 @@ export interface Aliases {
  *     script_id: ``builtin:<id>`` or ``plugin:<entry point>:<id>``.
  *     kind: indicator, strategy, library, filter or alert.
  *     origin: builtin or plugin.
+ *     language: The script's language: ``rust`` for the generated Rust
+ *         built-ins, ``python`` for the Python built-ins and plugins.
  *     package: Providing distribution of a plugin.
  *     package_version: That distribution's version.
  *     title: Display name.
@@ -3795,6 +3798,7 @@ export interface CatalogScript {
   enabled: Enabled2;
   inputs: Inputs4;
   kind: Kind1;
+  language?: Language2;
   metrics?: Metrics;
   origin: Origin;
   overlay: Overlay;
@@ -5151,7 +5155,7 @@ export interface ScriptInput {
   expected_version?: ExpectedVersion;
   inputs?: Inputs10;
   kind: Kind6;
-  language?: Language2;
+  language?: Language3;
   libraries?: Libraries;
   metrics?: Metrics4;
   module?: Module;
@@ -5307,7 +5311,7 @@ export interface ScriptValidation {
   executed: Executed;
   inputs?: Inputs12;
   kind: Kind7;
-  language?: Language3;
+  language?: Language4;
   valid: Valid;
 }
 /**
@@ -5330,7 +5334,7 @@ export interface ScriptVersion {
   expected_version?: ExpectedVersion1;
   inputs?: Inputs13;
   kind: Kind8;
-  language?: Language4;
+  language?: Language5;
   libraries?: Libraries1;
   metrics?: Metrics5;
   module?: Module1;
@@ -5524,7 +5528,7 @@ export interface ScreenColumnPin {
   column_id: ColumnId1;
   inputs?: Inputs17;
   kind: Kind9;
-  language: Language5;
+  language: Language6;
   plot?: Plot3;
   plots?: Plots3;
   script_id: ScriptId19;
@@ -5736,7 +5740,7 @@ export interface ScreenSourceOutputs {
   defaults: Defaults3;
   inputs: Inputs18;
   kind: Kind11;
-  language: Language6;
+  language: Language7;
   plots: Plots4;
   screener_plots: ScreenerPlots;
   script_id: ScriptId20;

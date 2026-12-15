@@ -858,7 +858,7 @@
       "type": "object"
     },
     "CatalogScript": {
-      "description": "A built-in or installed plugin script that the engine runs in process.\n\nAttributes:\n    script_id: ``builtin:<id>`` or ``plugin:<entry point>:<id>``.\n    kind: indicator, strategy, library, filter or alert.\n    origin: builtin or plugin.\n    package: Providing distribution of a plugin.\n    package_version: That distribution's version.\n    title: Display name.\n    short_title: Compact legend name.\n    description: Catalog description.\n    category: Catalog section.\n    overlay: Whether plots share the price pane.\n    inputs: Declared inputs in display order.\n    requests: Declared additional series by alias.\n    source_available: Whether the public source can be read.\n    source_hash: Identity of the installed code.\n    enabled: False when disabled by configuration.\n    source: Public source text on the single-script route, else None.\n    metrics: Market data a filter loads beyond the snapshot.\n    strategy: A strategy's declared ``PROPERTIES`` (Pine\n        ``strategy()`` argument names); left out when it declares none.",
+      "description": "A built-in or installed plugin script that the engine runs in process.\n\nAttributes:\n    script_id: ``builtin:<id>`` or ``plugin:<entry point>:<id>``.\n    kind: indicator, strategy, library, filter or alert.\n    origin: builtin or plugin.\n    language: The script's language: ``rust`` for the generated Rust\n        built-ins, ``python`` for the Python built-ins and plugins.\n    package: Providing distribution of a plugin.\n    package_version: That distribution's version.\n    title: Display name.\n    short_title: Compact legend name.\n    description: Catalog description.\n    category: Catalog section.\n    overlay: Whether plots share the price pane.\n    inputs: Declared inputs in display order.\n    requests: Declared additional series by alias.\n    source_available: Whether the public source can be read.\n    source_hash: Identity of the installed code.\n    enabled: False when disabled by configuration.\n    source: Public source text on the single-script route, else None.\n    metrics: Market data a filter loads beyond the snapshot.\n    strategy: A strategy's declared ``PROPERTIES`` (Pine\n        ``strategy()`` argument names); left out when it declares none.",
       "properties": {
         "category": {
           "title": "Category",
@@ -888,6 +888,16 @@
             "alert"
           ],
           "title": "Kind",
+          "type": "string"
+        },
+        "language": {
+          "default": "python",
+          "enum": [
+            "rust",
+            "python",
+            "pine"
+          ],
+          "title": "Language",
           "type": "string"
         },
         "metrics": {

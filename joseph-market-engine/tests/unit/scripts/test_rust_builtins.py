@@ -312,6 +312,36 @@ def test_catalog_lists_rust_builtins_under_opentern_ids() -> None:
     ).rust_builtins
 
 
+def test_catalog_entries_carry_their_language() -> None:
+    """The Rust wrappers say rust; every other entry stays python."""
+    built = catalog.build(catalog.CatalogConfig(packages="none"))
+    plain = catalog.build(
+        catalog.CatalogConfig(packages="none", rust_builtins=False)
+    )
+    rust = [
+        entry
+        for entry in built.entries()
+        if issubclass(entry.cls, rust_indicators.RustIndicator)
+    ]
+    assert len(rust) == 102
+    # The module-based derivation must agree with the wrapper base class.
+    for entry in built.entries():
+        language = (
+            "rust"
+            if issubclass(entry.cls, rust_indicators.RustIndicator)
+            else "python"
+        )
+        assert entry.language == language
+        assert entry.describe()["language"] == language
+    assert built.get("builtin:ema").language == "rust"
+    assert built.get("builtin:supertrend").language == "rust"
+    assert built.get("builtin:anchored_vwap").language == "python"
+    assert built.get("builtin:regression_channel").language == "python"
+    assert built.get("builtin:volume_delta").language == "python"
+    assert plain.get("builtin:ema").language == "python"
+    assert plain.get("builtin:ema").describe()["language"] == "python"
+
+
 def _spec(built: catalog.ScriptCatalog, script_id: str) -> Mapping[str, Any]:
     """Reads the Rust spec of a catalog wrapper.
 

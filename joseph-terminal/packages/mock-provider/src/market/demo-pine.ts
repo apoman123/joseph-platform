@@ -143,6 +143,7 @@ function entry(
     script_id: scriptId,
     kind: 'indicator',
     origin: 'builtin',
+    language: 'pine',
     package: null,
     package_version: null,
     title,

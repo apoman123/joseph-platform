@@ -59,6 +59,7 @@ def test_catalog_lists_builtins_with_public_source(
     bound = scripts["builtin:ema"]["inputs"]["length"]["minimum"]
     assert (bound, type(bound)) == (1, int)
     assert scripts["builtin:ema"]["source_available"] is True
+    assert scripts["builtin:ema"]["language"] == "python"
     assert "source" not in scripts["builtin:ema"] or (
         scripts["builtin:ema"]["source"] is None
     )
@@ -171,6 +172,9 @@ def test_catalog_lists_the_rust_builtins_and_their_aliases(
     scripts = {row["script_id"]: row for row in listing["scripts"]}
     assert len(scripts) == 105
     assert scripts["builtin:supertrend"]["category"] == "Trend"
+    assert scripts["builtin:supertrend"]["language"] == "rust"
+    assert scripts["builtin:ema"]["language"] == "rust"
+    assert scripts["builtin:volume_delta"]["language"] == "python"
     assert scripts["builtin:ema"]["inputs"]["length"]["default"] == 9
     assert "builtin:bollinger_bands" not in scripts
     alias = listing["aliases"]["builtin:bollinger_bands"]

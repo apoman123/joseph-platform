@@ -17,6 +17,7 @@ from starlette import responses
 
 from joseph.domain import errors
 from joseph.domain import identity
+from joseph.scripts import catalog as catalog_lib
 from joseph.scripts import models
 from joseph.scripts import service as script_service
 
@@ -79,6 +80,8 @@ class CatalogScript(pydantic.BaseModel):
         script_id: ``builtin:<id>`` or ``plugin:<entry point>:<id>``.
         kind: indicator, strategy, library, filter or alert.
         origin: builtin or plugin.
+        language: The script's language: ``rust`` for the generated Rust
+            built-ins, ``python`` for the Python built-ins and plugins.
         package: Providing distribution of a plugin.
         package_version: That distribution's version.
         title: Display name.
@@ -100,6 +103,7 @@ class CatalogScript(pydantic.BaseModel):
     script_id: str
     kind: models.ScriptKind
     origin: Literal["builtin", "plugin"]
+    language: catalog_lib.CatalogLanguage = "python"
     package: str | None
     package_version: str | None
     title: str

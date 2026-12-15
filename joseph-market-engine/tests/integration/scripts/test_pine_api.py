@@ -236,6 +236,30 @@ def test_saved_versions_take_their_settings_from_the_declaration(
     assert client.get("/v1/scripts/bands", headers=OTHER).status_code == 404
 
 
+def test_saved_pine_scripts_list_with_their_language(
+    app: tuple[testclient.TestClient, bootstrap.Container, clock.ManualClock],
+) -> None:
+    """The indicator library reads a saved Pine script as ``pine``.
+
+    Args:
+        app: DEMO application.
+    """
+    client, _, _ = app
+    saved = client.post(
+        "/v1/scripts",
+        headers=HEADERS,
+        json=_pine("always", "indicator", ALWAYS),
+    )
+    assert saved.status_code == 201, saved.text
+    listing = client.get("/v1/scripts", headers=HEADERS).json()
+    row = next(
+        script
+        for script in listing["scripts"]
+        if script["script_id"] == "always"
+    )
+    assert row["language"] == "pine"
+
+
 def test_runs_map_every_output_onto_the_result(
     app: tuple[testclient.TestClient, bootstrap.Container, clock.ManualClock],
     contract_validate: Callable[[str, str, object], None],

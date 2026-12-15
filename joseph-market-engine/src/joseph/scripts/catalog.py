@@ -50,6 +50,8 @@ from collections.abc import Iterable
 from collections.abc import Mapping
 from collections.abc import Sequence
 from typing import Any
+from typing import Literal
+from typing import TypeAlias
 
 import pydantic
 
@@ -80,6 +82,18 @@ RUST_BUILTINS_ENV = "JOSEPH_SCRIPT_RUST_BUILTINS"
 
 RUST_ENTRY = "rust"
 """``LoadFailure.entry_point`` of the Rust built-ins."""
+
+RUST_WRAPPERS_MODULE = "joseph.scripts.builtin.rust_indicators"
+"""Module of the generated Rust built-in wrapper classes."""
+
+CatalogLanguage: TypeAlias = Literal["rust", "python", "pine"]
+"""The language a catalog script runs in.
+
+The generated Rust built-in wrappers are ``rust``, the Python built-ins
+and plugins are ``python``; Pine scripts are tenant versions (the
+``language`` of a script version) and never enter the catalog, but the
+library's language filter spans all three.
+"""
 
 CATALOG_ID = re.compile(
     r"^(?:builtin|plugin:[a-z0-9_.-]{1,64}):[a-z][a-z0-9_-]{0,63}$"
@@ -186,6 +200,9 @@ class CatalogEntry:
             built-in's module source, or every Python source file of the
             plugin's distribution, so a code change is detected even
             without a version bump.
+        language: The script's language: ``rust`` for the generated Rust
+            built-in wrappers, ``python`` for the Python built-ins and
+            plugins.
         enabled: False when disabled by configuration.
         metrics: Market data a filter needs beyond the snapshot
             (``joseph_script.FILTER_METRICS`` names); empty otherwise.
@@ -208,6 +225,7 @@ class CatalogEntry:
     requests: dict[str, dict[str, Any]]
     source: str | None
     source_hash: str
+    language: CatalogLanguage = "python"
     enabled: bool = True
     periods: tuple[str, ...] = ()
     metrics: tuple[str, ...] = ()
@@ -232,6 +250,7 @@ class CatalogEntry:
             "script_id": self.script_id,
             "kind": self.kind,
             "origin": self.origin,
+            "language": self.language,
             "package": self.package,
             "package_version": self.package_version,
             "title": self.title,
@@ -625,6 +644,11 @@ def make_entry(
         script_id = f"plugin:{entry_point}:{slug}"
         source = None
         digest = plugin_digest(cls, package, package_version)
+    # The generated Rust wrappers live in their own module; every other
+    # catalog class runs as Python.
+    language: CatalogLanguage = (
+        "rust" if cls.__module__ == RUST_WRAPPERS_MODULE else "python"
+    )
     return CatalogEntry(
         script_id=script_id,
         kind=kind,
@@ -641,6 +665,7 @@ def make_entry(
         requests=declared.requests,
         source=source,
         source_hash=digest,
+        language=language,
         periods=declared.periods,
         metrics=declared.metrics,
         strategy=declared.strategy,

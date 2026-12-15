@@ -67,6 +67,67 @@ export const CATEGORY_ORDER: readonly string[] = [
   'Volume',
 ];
 
+/** An indicator library item's implementation language. */
+export type IndicatorLanguage = 'rust' | 'python' | 'pine';
+
+/** Languages in the library filter's option order. */
+export const LANGUAGE_ORDER: readonly IndicatorLanguage[] = [
+  'rust',
+  'python',
+  'pine',
+];
+
+/**
+ * Returns a catalog script's language; a script without the field runs
+ * Python (an engine older than the field).
+ * @param script Catalog script.
+ * @return Its language.
+ */
+export function catalogLanguage(
+  script: Pick<CatalogScript, 'language'>
+): IndicatorLanguage {
+  return script.language ?? 'python';
+}
+
+/**
+ * Returns an owned script version's language; a version without the
+ * field is Python.
+ * @param script Owned script version.
+ * @return Its language.
+ */
+export function ownedLanguage(
+  script: Pick<ScriptVersion, 'language'>
+): IndicatorLanguage {
+  return script.language ?? 'python';
+}
+
+/**
+ * Labels a language for a badge or a filter option.
+ * @param language Language name.
+ * @return Its display label, capitalized.
+ */
+export function languageLabel(language: IndicatorLanguage): string {
+  return language.charAt(0).toUpperCase() + language.slice(1);
+}
+
+/**
+ * Lists the languages a set of library items offers, in the filter's
+ * option order; a language outside `LANGUAGE_ORDER` is left out.
+ * @param catalog Catalog scripts of the category.
+ * @param owned Owned script versions of the category.
+ * @return Distinct languages ordered by `LANGUAGE_ORDER`.
+ */
+export function scriptLanguages(
+  catalog: readonly CatalogScript[],
+  owned: ReadonlyArray<Pick<ScriptVersion, 'language'>>
+): IndicatorLanguage[] {
+  const found = new Set<IndicatorLanguage>([
+    ...catalog.map(catalogLanguage),
+    ...owned.map(ownedLanguage),
+  ]);
+  return LANGUAGE_ORDER.filter(language => found.has(language));
+}
+
 /**
  * Loads the indicator catalog and its aliases once per runtime; a failed
  * request is forgotten, so the next call retries.

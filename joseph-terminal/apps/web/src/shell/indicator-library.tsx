@@ -7,7 +7,8 @@
 /**
  * @fileoverview Indicator picker: the engine's built-in and plugin
  * indicator scripts and the user's own scripts, with search, catalog
- * categories and a starred collection. Adding a script appends a study to
+ * categories, a language filter (Rust, Python, Pine), a language badge
+ * per item and a starred collection. Adding a script appends a study to
  * the chart; the chart's studies are listed under Chart options. Import
  * saves the script files of a chosen folder or file selection, or of files
  * dropped on the dialog, as the user's own scripts: `.py` scripts with the
@@ -49,10 +50,14 @@ import {
   type SkippedFile,
 } from './script-import';
 import {
+  catalogLanguage,
   catalogStudy,
   groupByCategory,
+  languageLabel,
   loadStudyCatalog,
   matchesStudySearch,
+  ownedLanguage,
+  scriptLanguages,
 } from './study-catalog';
 
 /** Workspace panel key storing the user's starred indicator identifiers. */
@@ -166,6 +171,7 @@ function IndicatorLibrary({
   const favorites = indicatorCollection(workspace);
   const [category, setCategory] = useState<Category>('builtin');
   const [section, setSection] = useState('');
+  const [language, setLanguage] = useState('');
   const [query, setQuery] = useState('');
   const [plugins, setPlugins] = useState<readonly CatalogScript[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -216,6 +222,21 @@ function IndicatorLibrary({
   const sections = groupByCategory(
     (plugins ?? []).filter(info => info.origin === category && info.category)
   ).map(([name]) => name);
+  // The languages this category's items offer, for the language filter.
+  const languages = scriptLanguages(
+    (plugins ?? []).filter(info =>
+      category === 'collection'
+        ? favorites.includes(info.script_id)
+        : category === 'scripts'
+          ? false
+          : info.origin === category
+    ),
+    category === 'scripts' || category === 'collection'
+      ? (owned?.scripts ?? []).filter(script =>
+          LISTED_KINDS.includes(script.kind)
+        )
+      : []
+  );
   const matches = (plugins ?? []).filter(info => {
     if (category === 'scripts') return false;
     if (category === 'collection') {
@@ -224,6 +245,7 @@ function IndicatorLibrary({
     if (section && category !== 'collection' && info.category !== section) {
       return false;
     }
+    if (language && catalogLanguage(info) !== language) return false;
     return (
       matchesStudySearch(info, query) ||
       info.description.toLowerCase().includes(query.trim().toLowerCase())
@@ -241,6 +263,7 @@ function IndicatorLibrary({
       (category === 'scripts' || category === 'collection') &&
       (category !== 'collection' ||
         favorites.includes(`python:${script.script_id}`)) &&
+      (!language || ownedLanguage(script) === language) &&
       `${script.name} ${script.script_id} ${script.short_title ?? ''} ${script.category ?? ''} ${script.description ?? ''}`
         .toLowerCase()
         .includes(query.trim().toLowerCase())
@@ -248,6 +271,7 @@ function IndicatorLibrary({
   const selectCategory = (next: Category) => {
     setCategory(next);
     setSection('');
+    setLanguage('');
     setQuery('');
   };
   // Pine files need no runtime; Python files are left out without it.
@@ -353,7 +377,10 @@ function IndicatorLibrary({
             className="indicator-library__name"
             title={`${info.title} (${info.short_title})`}
           >
-            {info.title} <span className="j-muted">{info.short_title}</span>
+            {info.title} <span className="j-muted">{info.short_title}</span>{' '}
+            <span className="j-badge indicator-library__badge">
+              {languageLabel(catalogLanguage(info))}
+            </span>
           </strong>
           <p>
             {[
@@ -620,23 +647,45 @@ function IndicatorLibrary({
                 onDismiss={() => void setReport(null)}
               />
             )}
-            {sections.length > 1 && (
-              <label className="indicator-library__section">
-                <span className="sr-only">Category</span>
-                <select
-                  className="j-select"
-                  aria-label="Indicator category"
-                  value={section}
-                  onChange={event => void setSection(event.target.value)}
-                >
-                  <option value="">All categories</option>
-                  {sections.map(name => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            {(sections.length > 1 || languages.length > 1) && (
+              <div className="indicator-library__filters">
+                {sections.length > 1 && (
+                  <label className="indicator-library__section">
+                    <span className="sr-only">Category</span>
+                    <select
+                      className="j-select"
+                      aria-label="Indicator category"
+                      value={section}
+                      onChange={event => void setSection(event.target.value)}
+                    >
+                      <option value="">All categories</option>
+                      {sections.map(name => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {languages.length > 1 && (
+                  <label className="indicator-library__language">
+                    <span className="sr-only">Language</span>
+                    <select
+                      className="j-select"
+                      aria-label="Indicator language"
+                      value={language}
+                      onChange={event => void setLanguage(event.target.value)}
+                    >
+                      <option value="">All languages</option>
+                      {languages.map(name => (
+                        <option key={name} value={name}>
+                          {languageLabel(name)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
             )}
             {error ? (
               <div className="j-empty" role="alert">
@@ -656,7 +705,7 @@ function IndicatorLibrary({
             ) : matches.length === 0 && managed.length === 0 ? (
               <div className="j-empty">
                 <h3>
-                  {query
+                  {query || language
                     ? 'No indicators found'
                     : category === 'scripts'
                       ? 'No scripts yet'
@@ -667,11 +716,13 @@ function IndicatorLibrary({
                 <p>
                   {query
                     ? 'Try a different name or description.'
-                    : category === 'scripts'
-                      ? 'Indicators you write in the Python editor or import appear here.'
-                      : category === 'plugin'
-                        ? 'Indicator packages the operator installs appear here.'
-                        : 'Star an indicator to save it to your collection.'}
+                    : language
+                      ? 'Try a different language or category.'
+                      : category === 'scripts'
+                        ? 'Indicators you write in the Python editor or import appear here.'
+                        : category === 'plugin'
+                          ? 'Indicator packages the operator installs appear here.'
+                          : 'Star an indicator to save it to your collection.'}
                 </p>
               </div>
             ) : (
@@ -720,17 +771,15 @@ function IndicatorLibrary({
                     {script.short_title && (
                       <span className="j-muted">{script.short_title}</span>
                     )}{' '}
+                    <span className="j-badge indicator-library__badge">
+                      {languageLabel(ownedLanguage(script))}
+                    </span>{' '}
                     {script.declared && (
                       <span className="j-badge j-badge--course">Imported</span>
                     )}
                   </strong>
                   <p>
-                    {[
-                      script.kind,
-                      script.category,
-                      'Python',
-                      `v${script.version}`,
-                    ]
+                    {[script.kind, script.category, `v${script.version}`]
                       .filter(Boolean)
                       .join(' · ')}
                   </p>

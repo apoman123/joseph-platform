@@ -14,11 +14,15 @@ import {createChartState} from '@joseph/terminal-shell';
 import {describe, expect, it} from 'vitest';
 import {
   aliasedStudy,
+  catalogLanguage,
   catalogStudy,
   groupByCategory,
   isLegacyPlaceholder,
+  languageLabel,
   legacyPluginEntry,
   matchesStudySearch,
+  ownedLanguage,
+  scriptLanguages,
 } from './study-catalog';
 
 /**
@@ -157,5 +161,41 @@ describe('catalog aliases and sections', () => {
     expect(matchesStudySearch(supertrend, 'trend ST')).toBe(true);
     expect(matchesStudySearch(supertrend, 'super oscillator')).toBe(false);
     expect(matchesStudySearch(supertrend, '')).toBe(true);
+  });
+});
+
+describe('script languages', () => {
+  it('defaults a missing language to python', () => {
+    expect(catalogLanguage(entry('builtin:ema', 'builtin'))).toBe('python');
+    expect(
+      catalogLanguage({...entry('builtin:ema', 'builtin'), language: 'rust'})
+    ).toBe('rust');
+    expect(
+      catalogLanguage({...entry('builtin:ema', 'builtin'), language: 'pine'})
+    ).toBe('pine');
+    expect(ownedLanguage({})).toBe('python');
+    expect(ownedLanguage({language: 'pine'})).toBe('pine');
+  });
+
+  it('labels languages for badges and options', () => {
+    expect(languageLabel('rust')).toBe('Rust');
+    expect(languageLabel('python')).toBe('Python');
+    expect(languageLabel('pine')).toBe('Pine');
+  });
+
+  it('lists the languages a category offers in the filter order', () => {
+    expect(
+      scriptLanguages(
+        [
+          {...entry('builtin:ema', 'builtin'), language: 'rust'},
+          entry('builtin:bb', 'builtin'),
+        ],
+        [{language: 'pine'}]
+      )
+    ).toEqual(['rust', 'python', 'pine']);
+    expect(scriptLanguages([], [])).toEqual([]);
+    expect(scriptLanguages([entry('builtin:bb', 'builtin')], [])).toEqual([
+      'python',
+    ]);
   });
 });

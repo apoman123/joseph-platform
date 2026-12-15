@@ -193,6 +193,27 @@ def test_plugins_load_namespaced_and_isolate_failures() -> None:
     assert [failure.entry_point for failure in built.report.failures] == ["bad"]
 
 
+def test_entries_describe_their_language() -> None:
+    """Built-ins and plugins report python; the description carries it."""
+    built = catalog.build(
+        catalog.CatalogConfig(packages="none", rust_builtins=False),
+        points=cast(
+            "list[importlib.metadata.EntryPoint]",
+            [
+                FakePoint(
+                    "good", lambda: [Echo], FakeDistribution("pkg", "1.2")
+                ),
+            ],
+        ),
+    )
+    builtin_entry = built.get("builtin:ema")
+    assert builtin_entry.language == "python"
+    assert builtin_entry.describe()["language"] == "python"
+    plugin = built.get("plugin:good:echo")
+    assert plugin.language == "python"
+    assert plugin.describe()["language"] == "python"
+
+
 def test_disabled_and_required_ids() -> None:
     """Disabled ids stay listed but refuse to run; required ids must load."""
     built = catalog.build(

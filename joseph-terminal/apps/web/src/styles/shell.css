@@ -2350,6 +2350,25 @@ kbd {
   white-space: nowrap;
 }
 
+.indicator-library__badge {
+  background: var(--swell);
+  border-color: var(--fathom);
+  color: var(--haze);
+  flex-shrink: 0;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.indicator-library__filters {
+  display: flex;
+  gap: 8px;
+}
+
+.indicator-library__filters label {
+  flex: 1;
+  min-width: 0;
+}
+
 .indicator-library__group-title {
   color: var(--haze);
   font-size: var(--text-xs);
