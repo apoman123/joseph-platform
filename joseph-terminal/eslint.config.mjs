@@ -264,6 +264,8 @@ export default tseslint.config(
       '**/playwright-report/**',
       '**/test-results/**',
       '**/generated/**',
+      // wasm-bindgen generated Rust terminal artifacts (gitignored; not in CI checkouts)
+      'apps/web/public/rust-terminal/**',
       'apps/web/next-env.d.ts',
     ],
   },
