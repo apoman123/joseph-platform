@@ -1,5 +1,11 @@
 # 05 — OpenTern feature gaps in Joseph
 
+> **Note (2026-12-15).** Citations in this study reflect the tree as of the study date.
+> A later structural refactor moved `adapters/twse.py`, `adapters/alpaca.py` and
+> `adapters/sinopac.py` into packages and split `scripts/service.py`, `oms/service.py`,
+> `pine/src/natives/mod.rs` and `lwc-chart-port.ts` into modules. Paths that no longer
+> exist have package/module replacements; line numbers are historical.
+
 Study date: 2026-12-07. Read-only comparison; nothing in either repository was changed, built or run.
 
 | Source | Revision |

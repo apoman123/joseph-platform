@@ -423,10 +423,11 @@ changed, and only the changed fields are sent. A strategy on a chart saves
 them in the workspace with its study (`StudyState.strategy`), so they
 survive reloads and travel with exported workspaces; studies with different
 properties run in separate batches. The Strategy panel's backtest keeps
-them per strategy in the browser. Python and Rust strategies refuse the
-Pine-only fields (*After order is filled*, *On every tick*, *Use bar
-magnifier* and a base currency other than the symbol's; see [What is not
-supported yet](#what-is-not-supported-yet)).
+them per strategy in the browser. Python and Rust strategies accept the
+same fields (*After order is filled*, *On every tick*, *Use bar magnifier*
+and a base currency other than the symbol's); the host supplies the
+magnifier's intrabar feed and the currency rates when they are declared
+(see [What is not supported yet](#what-is-not-supported-yet)).
 
 **Execution marks.** Each strategy on a chart draws its fills as their own
 chart layer: buys below their price pointing up, sells above pointing down,
@@ -565,13 +566,12 @@ armed account and your step-up consent
 
 ## What is not supported yet
 
-These properties are Pine-only for now, and an SDK strategy that declares
-or is given them is refused:
-
-- `calc_on_order_fills` and `calc_on_every_tick` (recalculating after fills
-  and on live ticks, work package C-WP17);
-- `use_bar_magnifier` (the host would have to load lower-timeframe bars);
-- `currency` (an account currency other than the symbol's).
+The four formerly Pine-only strategy properties are now accepted for SDK
+runs: `calc_on_order_fills` takes effect, and the host attaches the
+lower-timeframe intrabar feed for `use_bar_magnifier` and the run's currency
+rates for `currency` when they are declared. Still missing: a per-tick driver
+for `calc_on_every_tick` (work package C-WP17) — the property is accepted but
+does nothing on its own yet.
 
 Sessions for the intraday risk rules (`max_intraday_loss`,
 `max_intraday_filled_orders`, `max_cons_loss_days`) start at each new

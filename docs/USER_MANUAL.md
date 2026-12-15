@@ -4,7 +4,7 @@ How to use Joseph Terminal, the platform's browser app, to chart, draw, screen, 
 
 ## Orientation
 
-The terminal charts crypto perpetuals (Binance, Bitget, Hyperliquid, Lighter, MEXC), Taiwan stocks and ETFs (TWSE, TPEx), US stocks and ETFs (Nasdaq, NYSE, Cboe BZX) and US Treasury yields; futures and options are not offered. Indicators, screening, signals and backtests come from the market engine; orders pass the execution engine's risk gateway.
+The terminal charts crypto perpetuals and spot (Binance, Bybit, OKX, Coinbase, Kraken, Deriv, Bitget, Hyperliquid, Lighter, MEXC), FX, commodities and tokenized assets, Taiwan stocks and ETFs (TWSE, TPEx), US stocks and ETFs (Nasdaq, NYSE, Cboe BZX), India stocks (NSE) and US Treasury yields; futures and options are not offered. Indicators, screening, signals and backtests come from the market engine; orders pass the execution engine's risk gateway.
 
 | Mode | When | What you see |
 |---|---|---|

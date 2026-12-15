@@ -93,12 +93,12 @@ Run them with a scratch PostgreSQL server (for example
 `docker run -d --rm -p 127.0.0.1:5432:5432 -e POSTGRES_USER=joseph
 -e POSTGRES_PASSWORD=joseph -e POSTGRES_DB=joseph postgres:17-alpine`) and
 the Python environments synced (`uv sync` in `joseph-market-engine` and
-`joseph-execution-engine`):
+`joseph-execution-engine`), and a Rust of 1.94 or newer (the workspace's `rust-version`; no toolchain file pins one, so `cargo +1.94.1 test …` also works where that rustup toolchain is installed):
 
 ```sh
 export JOSEPH_TEST_POSTGRES_URL=postgres://joseph:joseph@127.0.0.1:5432/joseph
 export JOSEPH_REQUIRE_PYTHON_COMPAT=1
-cargo +1.94.1 test --locked -p joseph-schema-migrations -p joseph-market-store -p joseph-execution-engine
+cargo test --locked -p joseph-schema-migrations -p joseph-market-store -p joseph-execution-engine
 (cd joseph-market-engine && uv run pytest -p no:cacheprovider tests/unit/platform/test_schema_migrations.py)
 (cd joseph-execution-engine && uv run pytest -p no:cacheprovider tests/unit/test_schema_migrations.py)
 (cd joseph-execution-engine && uv run pytest -p no:cacheprovider -c pyproject.toml --rootdir .. ../tools/tests)

@@ -208,9 +208,7 @@ See [Alerts](ALERTS.md) for how conditions become notifications.
 
 ## Rust built-ins from Python
 
-The 102 Rust built-in indicators (`crates/indicators`) are callable by
-registry ID from any Indicator, Alert, Strategy or Filter through
-`joseph_script.ta`. They need the `joseph_indicators` extension, which the
+The Rust built-in indicators (`crates/indicators`) are callable by registry ID from any Indicator, Alert, Strategy or Filter through `joseph_script.ta` — 103 registered ids: the 102 the [built-in catalogue](#the-built-in-catalogue) lists plus the Correlation Coefficient, which needs a second symbol. They need the `joseph_indicators` extension, which the
 market engine installs with its `rust` extra (`uv sync --extra rust`, or
 `make setup`; uv builds it from `crates/indicators-py` with maturin and a
 Rust toolchain). The Market images ship it. Without it, calls raise
@@ -256,6 +254,12 @@ example `builtin:supertrend` or `builtin:ichimoku`. The Correlation
 Coefficient needs a second symbol and is callable only through
 `joseph_script.ta`. `JOSEPH_SCRIPT_RUST_BUILTINS=false`
 ([settings](../OPERATIONS.md#market-engine)) turns the Rust catalogue off.
+
+Every catalogue entry carries a structured `language` field — `rust` or
+`python` (Pine scripts are tenant-owned and never enter the catalogue). The
+indicator library badges every item with its language and offers an
+**Indicator language** filter whenever a category has more than one language,
+catalogue and owned scripts alike.
 
 The Rust built-ins replace the Python built-ins they overlap. Retired ids
 keep working as aliases, which `GET /v1/scripts/catalog` lists under

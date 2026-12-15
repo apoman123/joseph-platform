@@ -22,7 +22,7 @@ Never change indicators, strategies or the risk gateway for a venue.
 
 Writing the script itself (context API, inputs, drawings, testing) is covered in the [script development guides](scripting/README.md); this section covers shipping it with the platform.
 
-An indicator is a concrete `joseph_script.Indicator` subclass ([ADR 0011](adr/0011-indicators-are-joseph-script-classes.md)); there is no other indicator format. Generic indicators can become built-ins; anything else, strategy-specific indicators included, goes into a separate plugin package that the engine loads at startup. The platform never names a plugin package or its ids.
+In Python an indicator is a concrete `joseph_script.Indicator` subclass ([ADR 0011](adr/0011-indicators-are-joseph-script-classes.md)); Pine and Rust scripts are the other two formats ([Pine scripts](scripting/PINE_SCRIPTS.md), [Rust scripts](scripting/RUST_SCRIPTS.md)). Generic indicators can become built-ins; anything else, strategy-specific indicators included, goes into a separate plugin package that the engine loads at startup. The platform never names a plugin package or its ids.
 
 1. **Implement** `on_bar(ctx)`: read the current bar (`ctx.bar`, including optional fields such as `taker_buy_volume`), declared inputs and series, and keep state incrementally on the instance (one pass per run, O(n)). Publish through the context only: `ctx.plot(name, value, color=, style=, width=, offset=, display=)` (`display="data_window"` lists a value without drawing it), drawings (`line`, `label`, `box`, `fill`, `hline`, `linefill`, `table`, ...) and `ctx.alert` conditions on confirmed bars.
 2. **Declare** `ID`, `TITLE`, `SHORT_TITLE`, `DESCRIPTION`, `CATEGORY`, `OVERLAY` (price pane or its own pane), every setting as a `joseph_script.Input` (bounds, options, step, group `Style` for colors, tooltip; the terminal's settings dialog is generated from them), additional series as `REQUESTS` (`joseph_script.Request`, including lower-timeframe `intrabars=True` requests with `tf="auto"`, `tf_input`, `unless` and `unless_input`) and calendar periods as `PERIODS` (read with `ctx.period(tf)`). See [Python scripts](PYTHON_SCRIPTS_AND_MCP.md#context-extensions-for-indicators).
@@ -40,7 +40,7 @@ An indicator is a concrete `joseph_script.Indicator` subclass ([ADR 0011](adr/00
 
 ## Add a strategy (Python)
 
-A strategy is a concrete `joseph_script.Strategy` subclass ([ADR 0010](adr/0010-python-strategy-scripts.md)); there is no other strategy format.
+In Python a strategy is a concrete `joseph_script.Strategy` subclass ([ADR 0010](adr/0010-python-strategy-scripts.md)); Rust and Pine strategies are the other two formats ([Rust scripts](scripting/RUST_SCRIPTS.md), [Pine scripts](scripting/PINE_SCRIPTS.md)).
 
 1. **Implement** `on_bar(ctx)`: read closed bars, `INPUTS` and declared `REQUESTS`, plot what the rules use and place orders on the broker emulator with `ctx.strategy.entry(...)`, `.exit(...)` (brackets), `.close(...)` and the other `strategy.*` calls ([Strategies](scripting/STRATEGIES.md#order-api)); the original `ctx.entry(side, quantity, stop=..., target=..., comment=...)` and `ctx.close(comment)` still work. Keep state incremental on the instance (one pass per run, O(n)).
 2. **Declare** every parameter as a `joseph_script.Input` (bounds, options, groups), including stop and target settings, plus `ID`, `TITLE`, `DESCRIPTION` and `CATEGORY`, and the account settings (capital, sizing, pyramiding, commission, slippage, margin) as `PROPERTIES`.

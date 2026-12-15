@@ -16,15 +16,14 @@ data behind each option and what is not available from free sources.
 
 | Type | Data sets | Default size | Grouping |
 |---|---|---|---|
-| Stocks | United States: **S&P 500**, **Nasdaq 100**, **Nasdaq Composite** (Nasdaq-listed), **NYSE**, **All US stocks**. Taiwan: **TWSE listed**, **TPEx listed** | Market cap | Sector (nested industries), or no group |
+| Stocks | United States: **S&P 500**, **Nasdaq 100**, **Nasdaq Composite** (Nasdaq-listed), **NYSE**, **All US stocks**. Taiwan: **TWSE listed**, **TPEx listed**. India: **NIFTY 500** (entitled tenants only: `JOSEPH_NIFTY_OVERVIEW_TENANTS`; Upstox files, else the public list with Yahoo's delayed prices) | Market cap | Sector (nested industries), or no group |
 | ETFs | **US ETFs**, **Taiwan ETFs** (TWSE and TPEx) | Turnover 1D (AUM is unavailable) | Asset class, or no group |
-| Crypto coins | **All coins**, **Excluding Bitcoin**, **Excluding stablecoins**, **DeFi** | Market cap | None (one level) |
+| Crypto coins | **All coins**, **Excluding Bitcoin**, **Excluding stablecoins**, **DeFi**, **Binance USDT Top 150** (entitled tenants only: `JOSEPH_BINANCE_OVERVIEW_TENANTS`) | Market cap | None (one level) |
 
 Tiles are sorted from the largest to the smallest. Large data sets are capped
 at the largest members by the default size: 1,000 tiles for Nasdaq Composite,
-NYSE, All US stocks and TWSE, 900 for TPEx, 500 for US ETFs, 400 for Taiwan
-ETFs and 250 coins; index data sets show all members. US and Taiwan data sets
-are never mixed, so USD and TWD sizes are never added together.
+NYSE, All US stocks and TWSE, 900 for TPEx, 500 for US ETFs and NIFTY 500, 400 for Taiwan
+ETFs , 250 for coins and 150 for the Binance USDT board; index data sets show all members. US, Taiwan, India and crypto data sets are never mixed, so USD, TWD, INR and USDT sizes are never added together.
 
 ## Size, colour and grouping options
 

@@ -48,7 +48,7 @@ pnpm dev   # http://localhost:3000, DEMO mode: synthetic data, clearly labelled
 
 ### Full stack
 
-Needs uv with Python 3.12+ and Node 20.19+ with corepack.
+Needs uv with Python 3.12+, a Rust toolchain (`make setup` compiles the market engine's `rust` extra — the built-in indicators — from `crates/`), and Node 20.19+ with corepack.
 
 ```bash
 make setup   # locked installs for both engines, system tests and the terminal
@@ -102,7 +102,7 @@ CCXT is no longer required or selected by the running market engine. An idle on-
 after REST data is received, or `LIVE` after WebSocket events arrive. See [market-data scope](docs/MARKET_DATA_SCOPE.md) for
 timeframe and provenance details.
 
-**Indicators.** Every indicator is a Python `joseph_script.Indicator` class ([ADR 0011](docs/adr/0011-indicators-are-joseph-script-classes.md)). The market engine ships nine built-ins (moving averages, VWAP, regression channel, Bollinger Bands, RSI, ATR, volume delta, pivot points); plugin packages add more through the `joseph.scripts` entry points, installed with `make plugins PLUGIN_REQUIREMENTS="..."` and loaded at startup ([script plugins](docs/OPERATIONS.md#script-plugins)); users write their own in the Python editor. The terminal runs and draws all of them the same way.
+**Indicators.** Indicators you write are Python `joseph_script.Indicator` classes ([ADR 0011](docs/adr/0011-indicators-are-joseph-script-classes.md)). The market engine ships nine Python built-ins (moving averages, VWAP, regression channel, Bollinger Bands, RSI, ATR, volume delta, pivot points) and, with the `rust` extra installed (the default; `JOSEPH_SCRIPT_RUST_BUILTINS=true`), loads the 102 Rust built-in indicators under their OpenTern ids in place of the Python ones they alias; plugin packages add more through the `joseph.scripts` entry points, installed with `make plugins PLUGIN_REQUIREMENTS="..."` and loaded at startup ([script plugins](docs/OPERATIONS.md#script-plugins)); users write their own in the Python editor. The terminal runs and draws all of them the same way.
 
 ### Containers, including Python script import and execution
 
@@ -309,7 +309,7 @@ These come from venues, data plans or law; code cannot remove them.
 
 ## Licence
 
-- **MIT** ([LICENSE](LICENSE)) for the whole repository. Releases from `f446765` up to the last AGPL tag were published under AGPL-3.0-only and keep that licence. The [rights review](docs/migration/RIGHTS_REVIEW.md) records the change, which waits for the maintainer's approval.
+- **MIT** ([LICENSE](LICENSE)) for the whole repository. The history up to `f446765` was published under AGPL-3.0-only and keeps that licence (the repository carries no version tags). The [rights review](docs/migration/RIGHTS_REVIEW.md) records the change, which waits for the maintainer's approval.
 - **Terminal:** `joseph-terminal/` keeps its own MIT [LICENSE](joseph-terminal/LICENSE) and [NOTICE](joseph-terminal/NOTICE) so it can become a separate repository. Charts use TradingView's Lightweight Charts (Apache-2.0); Joseph is not affiliated with TradingView.
 - **Plugin packages:** script plugin packages you install are not covered by this licence; check their terms before using or redistributing an image that contains one.
 

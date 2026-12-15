@@ -149,10 +149,12 @@ carries, as in Pine.
 - Sessions and `time()` with a session use the exchange calendars of
   `joseph-market-core` (XNYS, XTAI, XNSE, USBOND); crypto trades around the
   clock.
-- Currency conversion: Joseph has no currency-rate source yet, so a
-  currency converts only to itself. A strategy whose `currency` differs from
-  the symbol's stops with the engine's "no rate" error, and
-  `request.currency_rate` across currencies reads `na`.
+- Currency conversion: Joseph has no currency-rate source of its own, so a
+  currency converts only to itself unless a strategy run carries the pair's
+  `currency_rates` reaching its first bar — without one the run is refused
+  before the engine. `request.currency_rate` across currencies reads the
+  run's rates and otherwise stops with the engine's "no rate" error; it
+  reads `na` only with `ignore_invalid_currency`.
 
 ## Other symbols and timeframes: `request.*`
 
@@ -355,7 +357,7 @@ market orders only.
 | Wall-clock time per run | 10 s |
 | History of a series with a dynamic offset | 5,000 bars (or `max_bars_back`) |
 | `log.*` entries kept | 500 |
-| Drawings | the script's `max_*_count` (default 50 each, at most 500) |
+| Drawings | the script's `max_*_count` (default 50 each, at most 500; polylines at most 100) |
 | Library graph | 64 versions, 1 MB, 16 levels |
 | Bars of a requested series | 5,000 |
 
@@ -383,7 +385,8 @@ in the Market service process, on a blocking thread pool (Python
   it (a single `/run` returns them as the error's `console`).
 - `request.financial`, `request.economic`, `request.dividends`,
   `request.splits`, `request.earnings`, `request.quandl`, `request.seed` and
-  `request.footprint`; currency conversion between different currencies.
+  `request.footprint`; a currency-rate source of its own (cross-currency
+  conversion runs only at a strategy's `currency_rates` feed).
 - Limit, stop and bracket orders from Pine strategies in activations (they
   stay in the Report), and AUTO_LIVE for any script.
 

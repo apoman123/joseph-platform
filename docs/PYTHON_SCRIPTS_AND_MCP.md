@@ -303,15 +303,21 @@ indicators with their declared inputs and requests;
 
 ## Strategy simulations
 
-Python `Strategy` scripts are the only strategy format
-([ADR 0010](adr/0010-python-strategy-scripts.md)).
+Strategy scripts come in three formats — Python (`joseph_script.Strategy`),
+Pine (`strategy()` with `language: "pine"`) and Rust (`joseph-script-sdk`) —
+and all fill orders on the same broker emulator (ADR 0010 predates the Pine
+and Rust formats; see [scripting/STRATEGIES.md](scripting/STRATEGIES.md)).
 
 `ctx.entry("long" | "short", quantity=1, stop=None, target=None, comment="")`
 and `ctx.close(comment="")` queue an order; a later call on the same bar
 replaces it. A stop must lie below the current close for a long entry and above
 it for a short entry, a target on the other side; a wrong side raises
-`ValueError`. The order fills on the **following available source bar's opening
-price**, with the selected adverse slippage and commission. While a position is
+`ValueError`. Orders fill under the broker emulator's TradingView rules
+(see [scripting/STRATEGIES.md — How orders
+fill](scripting/STRATEGIES.md#how-orders-fill)): market orders at the next
+bar's open (or the same close with `process_orders_on_close`); limit, stop
+and bracket orders along each bar's price path — with the selected adverse
+slippage and commission. While a position is
 open, `ctx.position_stop` and `ctx.position_target` hold the levels of the
 entry that opened it; the simulator never exits on them by itself, so a
 strategy closes the position when a bar trades through them (the built-ins
@@ -320,16 +326,18 @@ their own labels. Positions exceeding the simulated equity limit are rejected.
 
 A strategy run returns, besides plots and the equity curve:
 
-- `fills`: verified next-bar-open fills;
-- `orders`: every queued order with its bar, action, quantity, `reference`
-  (the bar close), stop, target, comment and outcome (`pending` on the last
-  bar, `filled`, `rejected` or `unchanged`) and fill bar;
+- `fills`: broker fills with their `effect` (`entry`, `exit` or `reversal`);
+- `orders`: the orders still waiting after the last bar (status is always
+  `pending`), with their bar, action, quantity, `reference` (the bar close),
+  stop, target and comment;
 - `trades`: round trips the host rebuilds from the fills (direction, entry and
   exit bars and prices, fees, profit and return; the last one stays open while
   the position is);
 - `position_size` after the last bar, and metrics including `fees`,
-  `max_drawdown_pct`, `trade_count`, `win_rate_pct`, `rejected_orders` and
-  `unfilled_intents`.
+  `trade_count`, `win_rate_pct`, `unfilled_intents`, `initial_equity`,
+  `final_equity`, `return_pct` and `fill_count`. An entry the account cannot
+  pay the margin for is not opened (the `rejected_orders` metric is gone);
+  `net_profit` and the max-drawdown field come from the Strategy Report.
 
 `POST /v1/scripts/{id}/run` is the backtest: it accepts tenant slugs and the
 catalog ids `builtin:<id>` and `plugin:<entry point>:<id>`
@@ -417,8 +425,8 @@ Built-in filters (inputs in parentheses; *operator* is `above`, `below` or
 | `relative-volume` | latest bar volume / mean of the preceding bars | length, operator, value, value2 |
 | `gap` | latest bar open vs previous close, % | operator, value, value2 |
 | `price-vs-ma` | latest price vs SMA/EMA of closes | average type, length, above/below |
-| `rsi` | Wilder RSI of closes | length, operator, value, value2 |
-| `new-high-low` | latest bar sets the N-bar high or low | bars, high/low |
+| `rsi-range` | Wilder RSI of closes | length, operator, value, value2 |
+| `new-high-low` | latest bar sets the N-bar high or low | length, extreme (high or low) |
 
 **Liquidity qualification** applies strict gates per asset class (a value equal
 to a threshold fails): crypto and RWA perpetuals need 24h turnover above USD 50M,
@@ -462,12 +470,12 @@ Built-in alert conditions (event names in parentheses):
 | `price-cross` | the close crosses a level (`crossing-up`, `crossing-down`) | level, crossing / up / down |
 | `channel` | the close enters, exits, closes inside or outside a band (`entering-channel`, …) | upper, lower, condition |
 | `ma-cross` | a fast average crosses a slow one (`ma-cross-up`, `ma-cross-down`) | fast, slow, EMA/SMA, crossing / up / down |
-| `rsi-level` | RSI rises above overbought or falls below oversold (`rsi-overbought`, `rsi-oversold`) | length, overbought, oversold, which |
+| `rsi-level` | RSI rises above overbought or falls below oversold (`rsi-overbought`, `rsi-oversold`) | length, overbought, oversold, condition |
 | `volume-spike` | volume exceeds a multiple of the preceding mean (`volume-spike`) | length, multiple |
 | `percent-change` | the close moves by at least a % over N bars (`move-up`, `move-down`) | bars, threshold %, direction |
 | `breakout` | the high/low breaks the preceding N bars (`new-high`, `new-low`) | bars, high / low / either |
 
-`ctx.alert(message, name="condition", severity="INFO")` records a condition.
+`ctx.alert(message, name="alert", severity="INFO")` records a condition.
 Preview runs **do not send notifications**. An alert job pins its condition
 script (owned version, or version 0 plus the installed source hash of a
 built-in or plugin), symbol, timeframe, inputs, history and selected owned

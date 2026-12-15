@@ -102,7 +102,7 @@ Each database (Market, Execution) has a numbered list of migrations, the same SQ
 
 The current version: `docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec postgres psql -U postgres -d joseph_execution -c "SELECT version, name, kind, applied_by FROM joseph_schema_migrations ORDER BY version"` (and `joseph_market`); SQLite: `sqlite3 var/execution.db "SELECT …"`. The Rust Execution image also runs pending migrations without serving: `docker compose … run --rm --no-deps execution migrate`.
 
-Market migrations: 1 `baseline`; 2 `alert_job_frequencies` (adds the frequency, expiry, price-alert, message and state fields to every stored alert job; an older release then refuses the database); 3 `terminal_workspaces` (adds the per-user Terminal workspace sets).
+Market migrations: 1 `baseline`; 2 `alert_job_frequencies` (adds the frequency, expiry, price-alert, message and state fields to every stored alert job; an older release then refuses the database); 3 `terminal_workspaces` (adds the per-user Terminal workspace sets); 4 `script_language` (records each script version's language, Python or Pine); 5 `watchlists` (named watchlists per tenant and user); 6 `screener_setups` (saved screener setups per tenant and user); 7 `backtest_runs` (the opt-in history of persisted strategy backtests).
 
 **Before an upgrade** whose release notes list new migrations, take a [backup](#routine-tasks) of both databases with the engines stopped. Migrations only move forward; there are no down migrations. Every migration so far is listed under [migration history](DATABASE_MIGRATIONS.md#migration-history).
 
@@ -159,7 +159,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 |---|---|---|
 | `JOSEPH_SCRIPT_PROCESSES` | CPU count, at most `4` | 0–32 worker processes evaluating complete built-in and plugin study runs in parallel; `0` keeps them on threads. Each process holds its own interpreter and imported plugins |
 | `JOSEPH_SCRIPT_WORKERS` | `2` | 1–16 prewarmed disposable Docker workers; enabled by the scripts Compose overlay. Each worker permits one concurrent job with 256 MiB memory and one CPU |
-| `JOSEPH_ENABLED_VENUES` | `binance,hyperliquid,lighter,bitget,mexc,twse,tpex,nasdaq,nyse,cboe,treasury` | Disabled venues return `NOT_FOUND`; `mock` is used only in DEMO mode |
+| `JOSEPH_ENABLED_VENUES` | `binance,bybit,okx,coinbase,kraken,deriv,twse,tpex,nasdaq,nyse,cboe,treasury` | Disabled venues return `NOT_FOUND`; `mock` is used only in DEMO mode |
 | `JOSEPH_DEMO_ONLY` | `false` | Only `mock` |
 | `JOSEPH_EXECUTION_URL` | `http://localhost:8100` | Signal forwarding; compose: `http://execution:8100` |
 | `JOSEPH_REPLAY_DIR`† | unset | JSONL candles for the replay adapter |
@@ -180,7 +180,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | `JOSEPH_ALPACA_KEY_ID`, `JOSEPH_ALPACA_SECRET_KEY` | unset | [US data](#market-data-setup) |
 | `JOSEPH_ALPACA_FEED` | `iex` | Free IEX only |
 | `JOSEPH_ALPACA_SECONDS_HISTORY_MS`† | `1800000` | US seconds-bar history |
-| `JOSEPH_TW_DATA_SOURCE` | `twse` | `twse` official data or `fugle` free-tier per-symbol Taiwan data; SinoPac trading is configured separately |
+| `JOSEPH_TW_DATA_SOURCE` | `fugle` | `fugle` free-tier per-symbol data for Taiwan; `twse` is a legacy value that disables Taiwan data; SinoPac trading is configured separately |
 | `JOSEPH_FUGLE_API_KEY[_FILE]` | unset | Required for `JOSEPH_TW_DATA_SOURCE=fugle`; the free plan is limited to Taiwan stocks/ETFs, 60 REST calls/minute and 5 WebSocket subscriptions (this adapter polls REST) |
 | `JOSEPH_FRED_API_KEY[_FILE]` | unset | Enables separate daily `treasury:rate:FRED_*` series; official Treasury daily yields need no key |
 | `JOSEPH_TRADE_RECORDING`, `JOSEPH_TRADE_BAR_RETENTION_DAYS` | `true`, `30` (≥1) | Record public trades; retention |

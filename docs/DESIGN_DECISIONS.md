@@ -26,7 +26,7 @@ How the built platform differs from its original, unpublished design plan (V5): 
 | D7 | Parquet golden fixtures | JSON/JSONL fixtures with a loader ready for Pine exports | Diffable; no binary dependency; Parquet remains possible for bulk data |
 | D8 | PostgreSQL from day one | SQLAlchemy Core; SQLite for local runs, development and tests, PostgreSQL through `JOSEPH_DATABASE_URL` | Same SQL and constraints with zero-setup local runs; PostgreSQL stays the production target |
 | D9 | LINE notifications | LINE Messaging API push (LINE Notify ended on 2025-03-31) | Same channel on a supported API |
-| D10 | Venue access through CCXT | Direct `httpx`/`websockets` adapters | Exact control of timestamps, finality, sequences and capabilities; no hidden fallbacks |
+| D10 | Venue access through CCXT | Direct `httpx`/`websockets` adapters (CCXT survives only as an explicit opt-in compatibility adapter, never the default) | Exact control of timestamps, finality, sequences and capabilities; no hidden fallbacks |
 
 ## Markets, timeframes and history
 

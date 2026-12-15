@@ -1,5 +1,11 @@
 # OpenTern Pine engine: language core study
 
+> **Note (2026-12-15).** Citations in this study reflect the tree as of the study date.
+> A later structural refactor moved `adapters/twse.py`, `adapters/alpaca.py` and
+> `adapters/sinopac.py` into packages and split `scripts/service.py`, `oms/service.py`,
+> `pine/src/natives/mod.rs` and `lwc-chart-port.ts` into modules. Paths that no longer
+> exist have package/module replacements; line numbers are historical.
+
 Source: `ahaan-shah/opentern` at `3b1e4d7c026f587837fbf769f6d52d188d778bd6` (v0.3.17+4),
 read in `the OpenTern checkout`. Paths below are relative to
 `crates/pine/` unless they start with `crates/` or `docs/`. Line numbers are at

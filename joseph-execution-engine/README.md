@@ -48,7 +48,7 @@ Other venues: `JOSEPH_SANDBOX_BITGET_{API_KEY,API_SECRET,PASSPHRASE}`, `JOSEPH_S
 
 ## API
 
-All routes except `/health` need `Authorization: Bearer <token>`; errors use the contract `ErrorResponse` ([OpenAPI](../joseph-terminal/packages/contracts/openapi/execution-engine.openapi.json)).
+All routes except `/health` authenticate — `Authorization: Bearer <token>`, except `/metrics` and `POST /internal/v1/signals`, which require the `X-Joseph-Service-Token` header instead; errors use the contract `ErrorResponse` ([OpenAPI](../joseph-terminal/packages/contracts/openapi/execution-engine.openapi.json)).
 
 | Area | Endpoints |
 |---|---|

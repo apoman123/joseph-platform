@@ -13,7 +13,7 @@ plugin packages. There is no other way to define these four things.
 | [Alerts](ALERTS.md) | `joseph_script.Alert` | `on_bar(self, ctx)`: `ctx.alert` / `ctx.alertcondition` |
 | [Filters](FILTERS.md) | `joseph_script.Filter` | `matches(self, ctx) -> bool` |
 | [Plugin packages](PLUGIN_PACKAGES.md) | any of the above | ship scripts as an installable package |
-| [Rust scripts](RUST_SCRIPTS.md) | `joseph_script_sdk` traits | the same four roles in Rust, run as sandboxed Wasm (SDK and runner crates; not yet in the API) |
+| [Rust scripts](RUST_SCRIPTS.md) | `joseph_script_sdk` traits | the same four roles in Rust, run as sandboxed Wasm (SDK and runner crates; installed modules run as catalog scripts `plugin:wasm:<id>` through the normal script API — tenant script versions do not accept Rust source) |
 | [Pine scripts](PINE_SCRIPTS.md) | `indicator()`, `strategy()`, `library()` | Pine Script v5/v6 source with `language: "pine"`, run by Joseph's Rust engine |
 
 A fifth base class, `joseph_script.Library`, shares code between your own
@@ -404,8 +404,9 @@ the first time the tab opens):
 - **Pine Script tabs.** **New Pine script** opens a Pine Script v6 tab with
   highlighting of keywords, types and the built-in namespaces, functions,
   variables and constants, `//` comment toggling, indentation after block
-  lines and completion of the built-ins. Pine scripts cannot be saved or run
-  yet; that arrives with the Pine engine.
+  lines and completion of the built-ins. Pine scripts save as immutable
+  versions (`language: "pine"`), run on Joseph's Rust engine and import from
+  `.pine` files — see [PINE_SCRIPTS.md](PINE_SCRIPTS.md).
 
 ## Testing a script
 

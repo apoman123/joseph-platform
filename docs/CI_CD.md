@@ -9,9 +9,11 @@ How the GitHub Actions pipeline of the public repository tests, publishes and de
 | `ci-cd.yml` | every push, `v*` tags, pull requests, manual | All test tiers; then, on `main` and `v*` tags, images and deploys |
 | `security.yml` | push to `main`, pull requests, weekly, manual | CodeQL, gitleaks (full history), dependency review on pull requests (blocks high severity, GPL and AGPL), npm and Python audits |
 | `rust-migration.yml` | pull requests and `main` pushes touching the Rust workspace | Rust format, clippy and tests (also the storage suites on PostgreSQL 17), the Rust slice in three browsers |
-| `compose.yml` | pull requests and `main` pushes touching `deploy/`, the engines or the Rust workspace | [Compose smoke test](#compose-smoke-test) on PostgreSQL: Python stack, handover to the Rust services, and back |
+| `compose.yml` | pull requests and `main` pushes touching `deploy/`, the engines or the Rust workspace, plus manual runs | [Compose smoke test](#compose-smoke-test) on PostgreSQL: Python stack, handover to the Rust services, and back |
 | `nightly.yml` | daily, manual | Live public-venue network tests and connectivity probe |
+| `system-tests-rust.yml` | nightly (02:23 UTC), manual | Rust system-test harness: cross-service tests over every mix of the Python and Rust engines on the DEMO topology (nightly and manual while the Python suite stays the blocking baseline) |
 | `redeploy.yml` | manual | Deploy a published image tag (rollback) |
+| `desktop.yml` | manual | Desktop packages of the terminal shell (`crates/terminal-desktop`): `.deb`/AppImage, `.dmg`/`.app` and `.msi` builds, smoke tests, optional signing and notarization (`sign`), and a GitHub Release with the signed update feed (`publish`, main only) |
 
 A newer `ci-cd` run cancels an older one on the same branch or pull request, except on `main` and tags.
 
@@ -25,6 +27,7 @@ A newer `ci-cd` run cancels an older one on the same branch or pull request, exc
 | `engines-postgres` (×2) | Each engine's pytest suite on a PostgreSQL 17 service, the database of the default deployment (`JOSEPH_TEST_POSTGRES_URL`): every test engine gets a fresh schema. Then the style checks, `mypy --strict` and tests of [`tools/sqlite_to_postgres.py`](OPERATIONS.md#move-from-sqlite-to-postgresql) with that engine's environment |
 | `system` | Python style checks and `mypy --strict` of `system-tests`, then both engines as real processes over HTTP and WebSocket |
 | `fullstack` | Browser tests against the terminal and both engines |
+| `candles-client` | ruff format and check, `mypy` and pytest of `joseph-candles`, the NumPy candle client |
 | `images` (×3) | After all test jobs, for pushes to `main` and `v*` tags |
 | `deploy-staging` | `main` → `staging` |
 | `release` | `v*` tags: GitHub release with notes and the API contracts bundle |
@@ -63,7 +66,7 @@ A newer `ci-cd` run cancels an older one on the same branch or pull request, exc
 4. Variables `STAGING_SSH_HOST`, `_SSH_USER`, `_DEPLOY_DIR`, `_WEB_URL`, `_HEALTH_URLS` (space-separated) and secrets `STAGING_SSH_KEY`, `STAGING_SSH_KNOWN_HOSTS` (`ssh-keyscan -H <host>`); the same with `PRODUCTION_`. Application secrets stay on the servers.
 5. Optionally, [script plugins](#script-plugins-in-the-market-image) for the market image.
 6. After the first publish, confirm both engine packages are private.
-7. Private repositories only: code scanning, dependency review and attestations need GitHub Advanced Security and the variable `CODE_SCANNING_ENABLED=true`.
+7. Private repositories: code scanning and dependency review need GitHub Advanced Security and the variable `CODE_SCANNING_ENABLED=true` (on a public repository both run without it). Attestations work the other way round: `actions/attest-build-provenance` runs only on a public repository and is skipped on a private one; the images carry the SBOM and the BuildKit provenance regardless.
 
 ### Script plugins in the market image
 
@@ -73,7 +76,7 @@ Only the `images` job installs plugin packages; every test job uses the built-in
 |---|---|---|
 | `MARKET_PLUGIN_REQUIREMENTS` | Actions variable | Space-separated pip requirements on one line, installed without their dependencies (list them all), e.g. `git+https://github.com/<owner>/<repo>.git@<commit>#subdirectory=<dir>`. Pin to commits: Dependabot does not update them |
 | `PLUGIN_GIT_TOKEN` | Actions secret | Only for private GitHub repositories: a fine-grained token, *Only select repositories* → the plugin repositories, **Contents: Read-only** (Metadata is added automatically), with an expiry (e.g. 90 days) |
-| `MARKET_IMAGE_LICENSES` | Actions variable | Optional additional SPDX expression when plugins add licences; the label becomes `MIT AND (<expression>)`. Unset, the market image is labelled `MIT`. |
+| `MARKET_IMAGE_LICENSES` | Actions variable | Optional additional SPDX expression when plugins add licences; the market image label becomes `MIT AND MPL-2.0 AND (<expression>)`. Unset, the market image is labelled `MIT AND MPL-2.0` (the Pine engine's bundled TradingView libraries are MPL-2.0). The execution-engine and terminal images keep the bare `MIT` label. |
 
 - **Store** them from your checkout: `gh variable set MARKET_PLUGIN_REQUIREMENTS`, `gh secret set PLUGIN_GIT_TOKEN` (each prompts for the value). Not as environment settings: the `images` job has no `environment:`.
 - **Use:** the job passes the variable as the build arg `PLUGIN_REQUIREMENTS` and the token, when set, as the BuildKit secret `plugin_git_token`. Inside one `RUN` the token rewrites `https://github.com/` URLs; it never reaches a layer, the build cache or a git config file. The build fails if `python -m joseph.scripts.catalog --check` reports an entry point or class that does not load.

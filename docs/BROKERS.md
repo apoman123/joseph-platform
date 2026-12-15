@@ -58,7 +58,7 @@ Broker secrets come only from the environment or `*_FILE` files, are redacted fr
 6. **Signing:** in production the stock account must report `signed=True`; until then it stays `TRADING_UNAVAILABLE`.
 7. **Production:** `JOSEPH_SINOPAC_SIMULATION=false`, `JOSEPH_SINOPAC_ENABLED=true`; connect `{"venue": "sinopac", "credentials": {"account": "9A95-0000000"}}`, verify, arm. One account trades `twse:*` and `tpex:*`.
 
-Orders: LMT/MKT; ROD (DAY), IOC, FOK; Common (1,000-share lots) or IntradayOdd (shares); Cash. No stop orders, so no brackets or AUTO_LIVE. Limits: 250 order calls per 10 s, 25 account queries per 5 s (Joseph stays below). TWSE codes resolve in `Stocks.TSE`, TPEx in `Stocks.OTC`; a wrong venue is refused before sending. SinoPac allows 5 connections per person, shared with the market engine's optional [data login](OPERATIONS.md#market-data-setup).
+Orders: LMT/MKT; ROD (DAY), IOC, FOK; Common (1,000-share lots) or IntradayOdd (shares); Cash. No stop orders, so no brackets or AUTO_LIVE. Limits: 250 order calls per 10 s, 25 account queries per 5 s (Joseph stays below). TWSE codes resolve in `Stocks.TSE`, TPEx in `Stocks.OTC`; a wrong venue is refused before sending. SinoPac allows 5 connections per person — all of them for this execution engine's trading adapter, since the market engine no longer constructs a SinoPac data source ([market data setup](OPERATIONS.md#market-data-setup)).
 
 ## Cathay Securities
 

@@ -212,8 +212,8 @@ WebSocket opening attempts retry after 10 seconds.
 Inferred stock history windows stop at the exchange calendar's first supported
 session. Monthly candles and indicator series therefore return the available
 history when fewer than the requested number of bars exist. Indicator queries
-also cap each lower-timeframe input at 10,000 candles
-(`QueryConfig.max_intrabar_bars`). This prevents monthly studies from downloading
+also cap each lower-timeframe (intrabar) input at 5,000 candles
+(`SeriesRequest.limit`; ordinary requests cap at 500). This prevents monthly studies from downloading
 decades of hourly or minute data. Estimates outside that coverage remain null;
 the engine does not invent delta values. True buy-volume delta remains available
 where chart bars carry the necessary source data.

@@ -293,7 +293,7 @@ never counts the instrument as a match. A filter may also implement
 ## Built-in indicators
 
 The SDK re-exports `joseph-indicators` as `joseph_script_sdk::indicators`.
-A guest can run any of the 102 built-ins bar by bar, so Rust scripts, the
+A guest can run any of the 103 built-ins the registry holds (the 102 baseline plus Correlation) bar by bar, so Rust scripts, the
 chart and Python share one implementation:
 
 ```rust
@@ -411,16 +411,7 @@ new store and instance, so no state survives between jobs or tenants.
 
 ## Examples and tests
 
-`crates/script-sdk/guests/` is a separate workspace with one example per
-role: `indicator-ema`, `indicator-visuals` (one object of every visual
-category), `alert-cross`, `strategy-cross` (the original
-entry and close calls), `strategy-orders` (the order API: a limit entry, an
-exit bracket with a trailing stop, declared properties), `strategy-htf` (a
-higher-timeframe filter through a declared request), `strategy-readers` (the
-Pine-named aggregate readers, plotted), `order-alerts` (the order-level
-alert arguments, shared with its Python and Pine twins) and
-`filter-trend`.
-It also has `limits-probe`, which breaks each limit on purpose. The
+`crates/script-sdk/guests/` is a separate workspace with one example per role — 27 crates today. The role examples: `indicator-ema`, `indicator-visuals` (one object of every visual category), `indicator-inputs` (one input of every typed kind, with UI parameters), `alert-cross`, `strategy-cross` (the original entry and close calls), `strategy-orders` (the order API: a limit entry, an exit bracket with a trailing stop, declared properties), `strategy-htf` (a higher-timeframe filter through a declared request), `strategy-readers` (the Pine-named aggregate readers, plotted), `order-alerts` (the order-level alert arguments, shared with its Python and Pine twins), `filter-trend` and `limits-probe` (which breaks each limit on purpose). The remaining strategy guests cover the broker emulator's corners: fills and cancels (`strategy-calc-on-fills`, `strategy-cancel`, `strategy-close-any`, `strategy-close-fifo`), commissions (`strategy-commission-per-contract`, `strategy-commission-per-order`), netting and reversals (`strategy-netting`, `strategy-reversal`), order types and OCA groups (`strategy-order-types`), risk rules (`strategy-risk-direction`, `strategy-risk-drawdown`, `strategy-risk-halts`), sessions (`strategy-session`) and position sizing (`strategy-sizing-cash`, `strategy-sizing-fixed`, `strategy-sizing-percent`). The
 integration tests in `crates/script-runner/tests/guests.rs` build these
 guests and check:
 
@@ -429,8 +420,7 @@ guests and check:
 - the job and module checks;
 - the language matrix.
 
-For the matrix, each guest has a Python twin in
-`crates/script-runner/tests/parity/`. `generate.py` runs the twins through
+For the matrix, each guest has a Python twin in `crates/script-runner/tests/parity/`, and 20 of them also have a Pine twin (`.pine`), which `joseph-pine-host` compiles and the tests check input by input against the other two languages — the matrix spans Rust, Python and Pine ([ADR 0012](../adr/0012-strategy-backtests-from-strategy-scripts.md)). `generate.py` runs the twins through
 the Python runner's worker (`joseph.scripts.worker.evaluate`) in process and
 records the outputs in `expected.json`. The test compares the Rust outputs
 with them on the same bars. After changing a twin, regenerate the file from
