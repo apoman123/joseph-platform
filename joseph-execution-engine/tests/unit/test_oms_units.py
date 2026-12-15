@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import decimal
+from typing import cast
 
 import pytest
 
@@ -22,6 +23,7 @@ from joseph_execution.domain import orders
 from joseph_execution.oms import order_helpers
 from joseph_execution.oms import valuation
 from joseph_execution.platform import clock as clock_lib
+from joseph_execution.ports import market as market_port
 from joseph_execution.ports import trading
 
 _Decimal = decimal.Decimal
@@ -190,12 +192,13 @@ class _CountingGateway:
 
     Attributes:
         quotes: Number of quote reads served so far.
+        fixed_quote: The quote every read returns.
     """
 
     def __init__(self) -> None:
         """Initializes the counter and a fixed quote."""
         self.quotes = 0
-        self.quote = market.MarketQuote(
+        self.fixed_quote = market.MarketQuote(
             BTC, enums.FeedState.LIVE, NOW, _Decimal(95000)
         )
 
@@ -209,7 +212,7 @@ class _CountingGateway:
             The fixed quote.
         """
         self.quotes += 1
-        return self.quote
+        return self.fixed_quote
 
     async def order_book(
         self, instrument_id: str, depth: int = 50
@@ -302,7 +305,10 @@ async def test_venue_balances_maps_adapter_failure() -> None:
         False,
     )
     balances = await order_helpers.venue_balances(
-        _SnapshotAdapter(), account, enums.OrderMode.LIVE, CAPS
+        cast(trading.TradingAdapter, _SnapshotAdapter()),
+        account,
+        enums.OrderMode.LIVE,
+        CAPS,
     )
     assert balances is None
 
@@ -312,7 +318,8 @@ async def test_venue_balances_maps_adapter_failure() -> None:
 
 async def test_quote_or_none_maps_gateway_failure() -> None:
     """A failing gateway yields no quote instead of raising."""
-    assert await valuation.quote_or_none(_BrokenGateway(), BTC) is None
+    gateway = cast(market_port.MarketDataGateway, _BrokenGateway())
+    assert await valuation.quote_or_none(gateway, BTC) is None
 
 
 # --- market_static ---------------------------------------------------------
@@ -339,10 +346,11 @@ def test_set_book_stale_clears_the_flag() -> None:
 def test_walk_moves_marks_within_budget() -> None:
     """The demo walk stays inside the basis-point budget."""
     gateway = market_static.StaticMarketDataGateway(clock_lib.ManualClock())
-    before = {
-        instrument: asyncio.run(gateway.quote(instrument)).mark
-        for instrument in (BTC, "mock:perp:ETHUSD", "mock:perp:SOLUSD")
-    }
+    before: dict[str, decimal.Decimal] = {}
+    for instrument in (BTC, "mock:perp:ETHUSD", "mock:perp:SOLUSD"):
+        quote = asyncio.run(gateway.quote(instrument))
+        assert quote is not None and quote.mark is not None
+        before[instrument] = quote.mark
     gateway.walk(5)
     for instrument, mark in before.items():
         after = asyncio.run(gateway.quote(instrument))

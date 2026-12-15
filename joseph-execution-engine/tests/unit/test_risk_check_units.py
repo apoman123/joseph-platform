@@ -294,7 +294,9 @@ def test_decision_quality_without_signal_age_is_unknown() -> None:
         (enums.OrderMode.PAPER, _Outcome.WARN),
     ],
 )
-def test_connectivity_degraded(mode: enums.OrderMode, outcome) -> None:
+def test_connectivity_degraded(
+    mode: enums.OrderMode, outcome: _Outcome
+) -> None:
     """A degraded venue fails LIVE orders and warns paper ones."""
     request = _request(mode=mode)
     result = checks.connectivity(
