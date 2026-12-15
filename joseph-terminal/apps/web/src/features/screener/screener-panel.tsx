@@ -16,8 +16,6 @@
 
 'use client';
 import {
-  VENUES,
-  VENUE_NAMES,
   type ScreenColumn,
   type ScreenFilter,
   type ScreenInput,
@@ -28,10 +26,8 @@ import {
   type ScreenerSetup,
   type ScriptVersion,
   type Timeframe,
-  type Venue,
   type Watchlist,
   type JsonValue,
-  type MarketType,
 } from '@joseph/contracts';
 import {
   useCallback,
@@ -43,11 +39,12 @@ import {
 } from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {errorMessage} from '../trading/ui/hooks';
-import {EmptyState, Notice} from '../trading/ui/primitives';
+import {Notice} from '../trading/ui/primitives';
 import {ScriptInputs} from '../trading/ui/script-inputs';
-import {ResultsTable} from './results-table';
+import {ResultsPanel} from './screen-results';
 import {
   COLUMN_TIMEFRAMES,
+  DEFAULT_VIEW,
   FIXED_COLUMNS,
   MAX_COLUMNS,
   MAX_FILTERS,
@@ -56,7 +53,9 @@ import {
   columnLabel,
   defaultScreen,
   migratePresets,
+  outputsKey,
   pineColumns,
+  pruned,
   sortRows,
 } from './screen-model';
 import {
@@ -66,6 +65,7 @@ import {
   inputSpecs,
   type ColumnSource,
 } from './screen-editors';
+import {SetupBar, UniverseFilters} from './screen-controls';
 import {useScreenJob} from './use-screen-job';
 import styles from './screener.module.css';
 
@@ -79,63 +79,6 @@ export interface ScreenerPanelProps {
 export interface ScreenerSettings {
   /** Earlier filter-script presets, moved to saved setups on load. */
   presets: unknown[];
-}
-
-/** Market types offered for a venue universe. */
-const MARKET_TYPES: ReadonlyArray<{value: MarketType | ''; label: string}> = [
-  {value: '', label: 'All types'},
-  {value: 'perp', label: 'Perpetuals'},
-  {value: 'spot', label: 'Spot'},
-  {value: 'future', label: 'Futures'},
-  {value: 'stock', label: 'Stocks'},
-  {value: 'etf', label: 'ETFs'},
-];
-
-/** The view a screen starts with. */
-const DEFAULT_VIEW: ScreenView = {
-  sort_column: null,
-  sort_descending: true,
-  hidden: [],
-  mode: 'standard',
-};
-
-/**
- * Returns the cache key of a source's outputs.
- * @param scriptId Script id.
- * @param version Own version, or null.
- * @return Key.
- */
-function outputsKey(scriptId: string, version?: number | null): string {
-  return `${scriptId}@${version ?? 0}`;
-}
-
-/**
- * Drops filters, hidden columns and the sort that read removed columns.
- * @param screen Screen with its new columns.
- * @param view View.
- * @return Screen and view without references to missing columns.
- */
-function pruned(
-  screen: ScreenInput,
-  view: ScreenView
-): [ScreenInput, ScreenView] {
-  const known = new Set(columnIds(screen));
-  const filters = (screen.filters ?? []).filter(
-    rule =>
-      known.has(rule.column) &&
-      (rule.against == null || known.has(rule.against))
-  );
-  return [
-    {...screen, filters},
-    {
-      ...view,
-      hidden: (view.hidden ?? []).filter(id => known.has(id)),
-      sort_column:
-        view.sort_column && known.has(view.sort_column)
-          ? view.sort_column
-          : null,
-    },
-  ];
 }
 
 /**
@@ -464,7 +407,6 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
     }
   }
 
-  const universe = screen.universe;
   const current = job.job;
   const failed = [...(current?.unavailable ?? []), ...(current?.errors ?? [])];
   return (
@@ -477,62 +419,15 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
         )}
       </header>
       <div className={`j-panel__body ${styles.body}`}>
-        <div className={styles.setups}>
-          <select
-            className="j-select"
-            aria-label="Saved screens"
-            data-testid="screener-setup"
-            value={active?.setup_id ?? ''}
-            onChange={e => void loadSetup(e.target.value)}
-          >
-            <option value="">
-              {setups.length ? 'Load a saved screen' : 'No saved screens'}
-            </option>
-            {setups.map(setup => (
-              <option key={setup.setup_id} value={setup.setup_id}>
-                {setup.name}
-              </option>
-            ))}
-          </select>
-          <input
-            className="j-input"
-            aria-label="Screen name"
-            data-testid="screener-setup-name"
-            placeholder="Screen name…"
-            maxLength={64}
-            value={setupName}
-            onChange={e => void setSetupName(e.target.value)}
-          />
-          <button
-            type="button"
-            className="j-btn j-btn--sm"
-            data-testid="screener-setup-save"
-            disabled={!active && !setupName.trim()}
-            title={active ? 'Save over the loaded screen (renames it too)' : ''}
-            onClick={() => void saveSetup(false)}
-          >
-            Save
-          </button>
-          <button
-            type="button"
-            className="j-btn j-btn--sm j-btn--ghost"
-            data-testid="screener-setup-save-as"
-            disabled={!setupName.trim()}
-            onClick={() => void saveSetup(true)}
-          >
-            Save as new
-          </button>
-          {active && (
-            <button
-              type="button"
-              className="j-btn j-btn--sm j-btn--ghost"
-              data-testid="screener-setup-delete"
-              onClick={() => void deleteSetup()}
-            >
-              Delete
-            </button>
-          )}
-        </div>
+        <SetupBar
+          setups={setups}
+          active={active}
+          setupName={setupName}
+          setSetupName={setSetupName}
+          loadSetup={loadSetup}
+          saveSetup={saveSetup}
+          deleteSetup={deleteSetup}
+        />
         {notice && <Notice>{notice}</Notice>}
         {loadError && (
           <Notice tone="danger">
@@ -559,174 +454,13 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
             Pine Screener
           </button>
         </div>
-        <div className={styles.filters}>
-          <label className="j-field">
-            <span className="j-label">Universe</span>
-            <select
-              className="j-select"
-              aria-label="Universe"
-              value={universe.kind}
-              onChange={e => {
-                const kind = e.target.value as ScreenUniverse['kind'];
-                if (kind === 'watchlist') {
-                  changeUniverse({
-                    kind,
-                    watchlist_id: lists[0]?.watchlist_id ?? '',
-                  });
-                } else if (kind === 'preset') {
-                  changeUniverse({
-                    kind,
-                    preset_id: presets[0]?.preset_id ?? '',
-                  });
-                } else {
-                  changeUniverse({
-                    kind,
-                    venue: presets[0]?.venue ?? 'mock',
-                    market_type: null,
-                    query: '',
-                  });
-                }
-              }}
-            >
-              <option value="venue">Venue</option>
-              <option value="preset">Preset list</option>
-              <option value="watchlist">Watchlist</option>
-            </select>
-          </label>
-          {universe.kind === 'watchlist' && (
-            <label className="j-field">
-              <span className="j-label">Watchlist</span>
-              <select
-                className="j-select"
-                aria-label="Watchlist"
-                value={universe.watchlist_id ?? ''}
-                onChange={e =>
-                  void changeUniverse({
-                    ...universe,
-                    watchlist_id: e.target.value,
-                  })
-                }
-              >
-                {!lists.length && <option value="">No watchlists</option>}
-                {lists.map(list => (
-                  <option key={list.watchlist_id} value={list.watchlist_id}>
-                    {list.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {universe.kind === 'preset' && (
-            <label className="j-field">
-              <span className="j-label">Preset list</span>
-              <select
-                className="j-select"
-                aria-label="Preset list"
-                value={universe.preset_id ?? ''}
-                onChange={e =>
-                  void changeUniverse({...universe, preset_id: e.target.value})
-                }
-              >
-                {presets.map(preset => (
-                  <option key={preset.preset_id} value={preset.preset_id}>
-                    {preset.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {universe.kind === 'venue' && (
-            <>
-              <label className="j-field">
-                <span className="j-label">Venue</span>
-                <select
-                  className="j-select"
-                  aria-label="Venue"
-                  value={universe.venue ?? ''}
-                  onChange={e =>
-                    void changeUniverse({
-                      ...universe,
-                      venue: e.target.value as Venue,
-                    })
-                  }
-                >
-                  {VENUES.map(v => (
-                    <option key={v} value={v}>
-                      {VENUE_NAMES[v]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="j-field">
-                <span className="j-label">Market</span>
-                <select
-                  className="j-select"
-                  aria-label="Market"
-                  value={universe.market_type ?? ''}
-                  onChange={e =>
-                    void changeUniverse({
-                      ...universe,
-                      market_type: (e.target.value ||
-                        null) as MarketType | null,
-                    })
-                  }
-                >
-                  {MARKET_TYPES.map(t => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="j-field">
-                <span className="j-label">Search</span>
-                <input
-                  className="j-input"
-                  aria-label="Symbol search"
-                  maxLength={120}
-                  value={universe.query ?? ''}
-                  onChange={e =>
-                    void changeUniverse({...universe, query: e.target.value})
-                  }
-                />
-              </label>
-              <label className="j-field">
-                <span className="j-label">Order</span>
-                <select
-                  className="j-select"
-                  aria-label="Order"
-                  value={screen.order_by ?? 'symbol'}
-                  onChange={e =>
-                    void setScreen({
-                      ...screen,
-                      order_by: e.target.value as 'symbol' | 'turnover',
-                    })
-                  }
-                >
-                  <option value="turnover">Most active first</option>
-                  <option value="symbol">By symbol</option>
-                </select>
-              </label>
-            </>
-          )}
-          <label className="j-field" title="The most instruments evaluated">
-            <span className="j-label">Max symbols</span>
-            <input
-              className="j-input j-num"
-              type="number"
-              aria-label="Max symbols"
-              min={1}
-              max={10000}
-              value={screen.max_symbols ?? 500}
-              onChange={e => {
-                const value = Math.floor(Number(e.target.value));
-                if (value >= 1) {
-                  setScreen({...screen, max_symbols: Math.min(value, 10000)});
-                }
-              }}
-            />
-          </label>
-        </div>
+        <UniverseFilters
+          screen={screen}
+          setScreen={setScreen}
+          changeUniverse={changeUniverse}
+          lists={lists}
+          presets={presets}
+        />
         {mode === 'standard' ? (
           <div className={styles.conditions} aria-label="Columns">
             {(screen.columns ?? []).map((column, index) => (
@@ -928,96 +662,19 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
             )}
           </div>
         </div>
-        {job.error && (
-          <Notice tone="danger">The screen failed: {job.error}</Notice>
-        )}
-        {current && (
-          <div className={styles.progress} data-testid="screener-progress">
-            <progress
-              value={current.scanned ?? 0}
-              max={Math.max(current.total ?? 0, 1)}
-              aria-label="Screen progress"
-            />
-            <span>
-              {current.status} · {current.scanned ?? 0}/{current.total ?? 0}{' '}
-              scanned of {current.universe_count ?? 0} ·{' '}
-              {(current.rows ?? []).length} rows · {current.excluded ?? 0}{' '}
-              filtered out · {(current.unavailable ?? []).length} unavailable
-              {(current.errors ?? []).length
-                ? ` · ${(current.errors ?? []).length} errors`
-                : ''}
-            </span>
-            {current.error && <Notice tone="danger">{current.error}</Notice>}
-          </div>
-        )}
-        {!current ? (
-          <EmptyState title="Build a screen">
-            Pick a universe, add indicator or script columns and filters on any
-            column, then scan. Screens run on the market engine; nothing is
-            inferred in the browser.
-          </EmptyState>
-        ) : (
-          <>
-            <details className={styles.columnMenu}>
-              <summary data-testid="screener-columns-menu">
-                Columns ({shownColumns.length} shown)
-              </summary>
-              <div className={styles.columnList}>
-                {columnIds(current.request).map(id => (
-                  <label key={id} className="j-check">
-                    <input
-                      type="checkbox"
-                      data-testid={`screener-show-${id}`}
-                      checked={!(view.hidden ?? []).includes(id)}
-                      onChange={e => void toggleColumn(id, e.target.checked)}
-                    />
-                    {columnLabel(current.request, id, pins)}
-                  </label>
-                ))}
-              </div>
-            </details>
-            <ResultsTable
-              rows={rows}
-              columns={shownColumns}
-              sortColumn={view.sort_column ?? null}
-              sortDescending={view.sort_descending ?? true}
-              selected={selection.instrumentId}
-              onSort={sortBy}
-              onOpen={id => void ctx.select({instrumentId: id})}
-            />
-            {!job.running && rows.length === 0 && (
-              <p className={styles.footnote}>
-                No instrument passed every filter.
-              </p>
-            )}
-            {failed.length > 0 && (
-              <details className={styles.unavailable}>
-                <summary>
-                  {(current.unavailable ?? []).length} unavailable ·{' '}
-                  {(current.errors ?? []).length} errors
-                </summary>
-                <ul className={styles.reasons}>
-                  {(current.unavailable ?? []).map(row => (
-                    <li key={`u-${row.instrument_id}`}>
-                      <strong>{row.instrument_id}</strong>: missing data —{' '}
-                      {row.error}
-                    </li>
-                  ))}
-                  {(current.errors ?? []).map(row => (
-                    <li key={`e-${row.instrument_id}`}>
-                      <strong>{row.instrument_id}</strong>: error — {row.error}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-            <p className={styles.footnote}>
-              Fixed columns come from daily bars; value columns from each script
-              on its own timeframe. Missing data is listed as unavailable, never
-              as a match.
-            </p>
-          </>
-        )}
+        <ResultsPanel
+          job={job}
+          current={current}
+          failed={failed}
+          shownColumns={shownColumns}
+          rows={rows}
+          view={view}
+          pins={pins}
+          selectedId={selection.instrumentId}
+          sortBy={sortBy}
+          toggleColumn={toggleColumn}
+          onOpen={id => void ctx.select({instrumentId: id})}
+        />
       </div>
     </section>
   );

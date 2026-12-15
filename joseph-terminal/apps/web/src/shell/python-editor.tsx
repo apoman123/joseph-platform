@@ -18,25 +18,16 @@ import {
   ApiError,
   type AlertJob,
   type AlertSubscription,
-  type ScriptConsole,
-  type ScriptDiagnostic,
-  type ScriptImportResult,
+  type MarketType,
   type ScriptInput,
   type ScriptResult,
   type ScriptVersion,
   type ScanJob,
   type Venue,
-  type MarketType,
 } from '@joseph/contracts';
+import {activeChart} from '@joseph/terminal-shell';
 import {
-  DEFAULT_KEYMAP,
-  activeChart,
-  contextBindings,
-} from '@joseph/terminal-shell';
-import {
-  Suspense,
   createElement,
-  lazy,
   useCallback,
   useEffect,
   useRef,
@@ -46,262 +37,55 @@ import {
 import type {TerminalRuntime} from '../composition/runtime';
 import {useStore, type WebFeature} from './react-bindings';
 import {attachPython, pythonState} from './python-state';
-import {
-  pineDraft,
-  pineTemplate,
-  problemSummary,
-  usePineCheck,
-  type PineCheckResult,
-} from './pine-authoring';
+import {pineDraft, problemSummary, usePineCheck} from './pine-authoring';
 import {
   ImportSelectionError,
   confirmCollisions,
   prepareImport,
   pythonImportRefusal,
   readImportSelection,
-  type SkippedFile,
 } from './script-import';
 import {DEMO_RUN} from './demo-owned-scripts';
 import {shellManifest} from '../features/shell/manifest';
 import type {JumpRequest, ScriptLanguage} from './editor/code-editor';
+import {pineOutline, pythonOutline, type EditorCommand} from './editor/model';
 import {
-  editorKeys,
-  pineOutline,
-  pythonOutline,
-  type EditorCommand,
-} from './editor/model';
+  ScriptIdentityFields,
+  ScriptSettingsFields,
+  ScriptStrategyFields,
+} from './python-editor-fields';
+import {
+  ScriptAlertsPanel,
+  ScriptMarketFilterPanel,
+} from './python-editor-workflows';
+import {ScriptActionBar, ScriptEditorToolbar} from './python-editor-toolbar';
+import {
+  ScriptConsolePanel,
+  ScriptImportReportPanel,
+  ScriptProblemsPanel,
+  ScriptRunReportPanel,
+} from './python-editor-reports';
+import {ScriptWorkbench} from './python-editor-workbench';
+import {
+  declaredFields,
+  isDirty,
+  newTab,
+  object,
+  versionTab,
+  type ImportOutcome,
+  type Kind,
+  type ScriptTab,
+} from './python-editor-model';
 import styles from './script-ui.module.css';
 
-/** The code view, loaded on first use so CodeMirror stays out of the first bundle. */
-const CodeEditor = lazy(() =>
-  import('./editor/code-editor').then(module => ({default: module.CodeEditor}))
-);
-
-/** Editor keys from the keymap contract's editor text context. */
-const EDITOR_KEYS = editorKeys(contextBindings(DEFAULT_KEYMAP, 'editorText'));
-
-/** Supported independent source roles in editor order. */
-export const PYTHON_KINDS = [
-  'indicator',
-  'strategy',
-  'library',
-  'filter',
-  'alert',
-] as const;
-/** Independent script role. */
-type Kind = (typeof PYTHON_KINDS)[number];
-
-/**
- * Returns the default inputs stored with a new template, so the chart's
- * settings dialog can edit the inputs the template reads.
- * @param kind Indicator, strategy, library, filter or alert role.
- * @return Pretty-printed JSON object of input defaults.
- */
-export function templateDefaults(kind: Kind): string {
-  const defaults: Record<Kind, Record<string, number>> = {
-    indicator: {length: 20},
-    strategy: {},
-    library: {},
-    filter: {minimum_price: 10},
-    alert: {threshold: 200},
-  };
-  return JSON.stringify(defaults[kind], null, 2);
-}
-
-/**
- * Creates a concrete, executable example inheriting the role's own abstract base.
- * @param kind Indicator, strategy, library, filter or alert role.
- * @return Python source with one concrete class and the required override.
- */
-export function pythonTemplate(kind: Kind): string {
-  const base = kind.charAt(0).toUpperCase() + kind.slice(1);
-  const implementations = {
-    indicator:
-      '    def on_bar(self, ctx):\n        """Plots a configurable average using closed source bars."""\n        length = ctx.input("length", 20, minimum=1, maximum=500)\n        ctx.plot("Average", ctx.sma(length=int(length)))\n',
-    strategy:
-      '    def on_bar(self, ctx):\n        """Simulates next-bar-open fills; never places live orders."""\n        fast = ctx.sma(length=10)\n        slow = ctx.sma(length=30)\n        if fast is not None and slow is not None:\n            ctx.plot("Fast", fast)\n            ctx.plot("Slow", slow, color="#e66fd2")\n            if fast > slow and ctx.position_size == 0:\n                ctx.entry("long", quantity=1)\n            elif fast < slow and ctx.position_size > 0:\n                ctx.close()\n',
-    library:
-      '    def exports(self):\n        """Exports reusable objects to explicitly pinned importers."""\n        def mean(values):\n            """Returns the mean of a nonempty numeric sequence."""\n            return sum(values) / len(values)\n        return {"mean": mean}\n',
-    filter:
-      '    def matches(self, ctx):\n        """Selects actual market quotes above the configured threshold."""\n        price = ctx.snapshot.get("last")\n        minimum = ctx.input("minimum_price", 10, minimum=0)\n        return price is not None and float(price) >= minimum\n',
-    alert:
-      '    def on_bar(self, ctx):\n        """Reports a condition; live jobs deliver only future closed bars."""\n        threshold = ctx.input("threshold", 200, minimum=0)\n        if ctx.bar["close"] > threshold:\n            ctx.alert("Price closed above threshold", name="above-threshold")\n',
-  };
-  return `from joseph_script import ${base}\n\n\nclass My${base}(${base}):\n    """User-owned ${kind} implementation."""\n\n${implementations[kind]}`;
-}
-
-/**
- * Parses a JSON object while refusing arrays, null and primitive values.
- * @param value Editor JSON text.
- * @return Object suitable for strict server validation.
- * @throws Error If parsing fails or the root is not an object.
- */
-function object(value: string): Record<string, unknown> {
-  const parsed: unknown = JSON.parse(value);
-  if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') {
-    throw new Error('Expected a JSON object.');
-  }
-  return parsed as Record<string, unknown>;
-}
-
-/**
- * Returns the fields a declared (imported) version carries into its next
- * version: the declaration flag, its module and helper modules, and the
- * settings the engine read from the class declarations. The engine reads
- * the declarations again on save, so these only keep the version whole.
- * @param version Loaded declared version.
- * @return Fields to merge into the save payload; absent ones stay
- *     undefined and are not serialized.
- */
-export function declaredFields(version: ScriptVersion): Partial<ScriptInput> {
-  return {
-    declared: true,
-    module: version.module,
-    modules: version.modules,
-    inputs: version.inputs,
-    short_title: version.short_title,
-    description: version.description,
-    category: version.category,
-    periods: version.periods,
-    metrics: version.metrics,
-  };
-}
-
-/** What the last import from the editor did. */
-interface ImportOutcome {
-  /** One outcome per script file. */
-  scripts: ScriptImportResult['scripts'];
-  /** Files left out, with the reason. */
-  skipped: SkippedFile[];
-}
-
-/** One open document of the editor. */
-export interface ScriptTab {
-  /** Tab identity, stable while the tab is open. */
-  id: string;
-  /** Source language. */
-  language: ScriptLanguage;
-  /** Script role. */
-  kind: Kind;
-  /** Script slug. */
-  slug: string;
-  /** Display name. */
-  name: string;
-  /** Source text. */
-  source: string;
-  /** Default inputs as JSON text. */
-  defaults: string;
-  /** Pinned libraries as JSON text. */
-  libraries: string;
-  /** Other timeframes and symbols as JSON text. */
-  requests: string;
-  /** Whether plots share the price pane. */
-  overlay: boolean;
-  /** Saved version this tab edits, or null for a new script. */
-  saved: ScriptVersion | null;
-  /** Version number in the version picker. */
-  selectedVersion: number;
-  /** Problems the engine reported for this source. */
-  diagnostics: ScriptDiagnostic[];
-  /** Output of the last run, or null. */
-  console: ScriptConsole | null;
-  /**
-   * State of the as-you-type check of a Pine source: `idle` before the
-   * first answer, `ok`, `errors`, or `unavailable` without an answer.
-   */
-  check: PineCheckResult['state'] | 'idle';
-}
-
-/**
- * Returns whether a tab differs from its saved version.
- * @param tab Editor tab.
- * @return True for new scripts, edited sources or settings, and settings
- *     that are not valid JSON.
- */
-export function isDirty(tab: ScriptTab): boolean {
-  const saved = tab.saved;
-  if (!saved) return true;
-  try {
-    if (tab.language === 'pine') {
-      // A Pine script's name and overlay come from its declaration.
-      return (
-        tab.source !== saved.source ||
-        tab.slug !== saved.script_id ||
-        JSON.stringify(object(tab.libraries)) !==
-          JSON.stringify(saved.libraries ?? {})
-      );
-    }
-    return (
-      tab.source !== saved.source ||
-      tab.slug !== saved.script_id ||
-      tab.name !== saved.name ||
-      tab.overlay !== saved.overlay ||
-      JSON.stringify(object(tab.defaults)) !==
-        JSON.stringify(saved.defaults ?? {}) ||
-      JSON.stringify(object(tab.libraries)) !==
-        JSON.stringify(saved.libraries ?? {}) ||
-      JSON.stringify(object(tab.requests)) !==
-        JSON.stringify(saved.requests ?? {})
-    );
-  } catch {
-    // Settings that do not parse cannot match the saved version.
-    return true;
-  }
-}
-
-/**
- * Creates a tab for a new script of a role.
- * @param id Tab identity.
- * @param kind Script role.
- * @param language Python or Pine.
- * @return The tab, with the role's template.
- */
-function newTab(id: string, kind: Kind, language: ScriptLanguage): ScriptTab {
-  const pine = language === 'pine';
-  return {
-    id,
-    language,
-    kind,
-    slug: pine ? `my-pine-${kind}` : `my-${kind}`,
-    name: pine ? `My Pine ${kind}` : `My ${kind}`,
-    source: pine ? pineTemplate(kind) : pythonTemplate(kind),
-    defaults: pine ? '{}' : templateDefaults(kind),
-    libraries: '{}',
-    requests: '{}',
-    overlay: true,
-    saved: null,
-    selectedVersion: 1,
-    diagnostics: [],
-    console: null,
-    check: 'idle',
-  };
-}
-
-/**
- * Creates the tab contents of a saved version.
- * @param id Tab identity.
- * @param version Saved immutable version.
- * @return The tab, clean against that version.
- */
-function versionTab(id: string, version: ScriptVersion): ScriptTab {
-  return {
-    id,
-    language: version.language === 'pine' ? 'pine' : 'python',
-    kind: version.kind,
-    slug: version.script_id,
-    name: version.name,
-    source: version.source,
-    defaults: JSON.stringify(version.defaults ?? {}, null, 2),
-    libraries: JSON.stringify(version.libraries ?? {}, null, 2),
-    requests: JSON.stringify(version.requests ?? {}, null, 2),
-    overlay: version.overlay ?? true,
-    saved: version,
-    selectedVersion: version.version,
-    diagnostics: [],
-    console: null,
-    check: 'idle',
-  };
-}
+export {
+  PYTHON_KINDS,
+  declaredFields,
+  isDirty,
+  pythonTemplate,
+  templateDefaults,
+} from './python-editor-model';
+export type {ScriptTab} from './python-editor-model';
 
 /**
  * Renders the script editor: tabs, code view, outline, problems, console,
@@ -761,121 +545,22 @@ export function PythonEditor({
         importFiles(event.dataTransfer.files);
       }}
     >
-      <div className={styles.toolbar}>
-        <label>
-          Language{' '}
-          <select
-            className="j-select"
-            aria-label="New script language"
-            value={newLanguage}
-            onChange={event =>
-              void setNewLanguage(
-                event.target.value === 'pine' ? 'pine' : 'python'
-              )
-            }
-          >
-            <option value="python">Python</option>
-            <option value="pine">Pine Script v6</option>
-          </select>
-        </label>
-        {PYTHON_KINDS.map(role => (
-          <button
-            key={role}
-            type="button"
-            className="j-btn"
-            disabled={busy}
-            onClick={() => void fresh(role, newLanguage)}
-          >
-            New {role}
-          </button>
-        ))}
-        <button
-          type="button"
-          className="j-btn"
-          disabled={busy || importing}
-          title="Import .pine files (or drop them on the editor)"
-          onClick={() => pineFiles.current?.click()}
-        >
-          Import .pine
-        </button>
-        <input
-          ref={pineFiles}
-          type="file"
-          accept=".pine"
-          multiple
-          hidden
-          aria-label="Pine files to import"
-          data-testid="pine-import-input"
-          onChange={event => void importFiles(event.target.files)}
-        />
-        <label>
-          My scripts{' '}
-          <select
-            className="j-select"
-            value={saved?.script_id ?? ''}
-            onChange={event => {
-              const row = catalog?.scripts.find(
-                item => item.script_id === event.target.value
-              );
-              if (row) adopt(row);
-            }}
-          >
-            <option value="">Unsaved source</option>
-            {catalog?.scripts.map(row => (
-              <option key={row.script_id} value={row.script_id}>
-                {row.name} · {row.kind} · v{row.version}
-              </option>
-            ))}
-          </select>
-        </label>
-        {catalog?.next_offset != null && (
-          <button
-            className="j-btn"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                const next = await state.client.list(catalog.next_offset ?? 0);
-                state.catalog.set({
-                  ...next,
-                  scripts: [...catalog.scripts, ...next.scripts],
-                });
-              })
-            }
-          >
-            Load more scripts
-          </button>
-        )}
-        {saved && (
-          <>
-            <label>
-              Version{' '}
-              <input
-                className="j-input"
-                type="number"
-                min={1}
-                value={selectedVersion}
-                onChange={event =>
-                  void update({selectedVersion: Number(event.target.value)})
-                }
-              />
-            </label>
-            <button
-              className="j-btn"
-              disabled={busy}
-              onClick={() =>
-                void run(
-                  async () =>
-                    void adopt(
-                      await state.client.get(saved.script_id, selectedVersion)
-                    )
-                )
-              }
-            >
-              Load version
-            </button>
-          </>
-        )}
-      </div>
+      <ScriptEditorToolbar
+        adopt={adopt}
+        busy={busy}
+        catalog={catalog}
+        fresh={fresh}
+        importFiles={importFiles}
+        importing={importing}
+        newLanguage={newLanguage}
+        pineFiles={pineFiles}
+        run={run}
+        saved={saved}
+        selectedVersion={selectedVersion}
+        setNewLanguage={setNewLanguage}
+        state={state}
+        update={update}
+      />
       <p className={styles.notice}>
         {runtime.config.demo
           ? 'DEMO keeps Pine scripts for this session and checks them with the editor; connect the market engine to compile them fully, to run them and for Python. DEMO never fabricates executed script results.'
@@ -907,44 +592,16 @@ export function PythonEditor({
             : ''}
         </p>
       )}
-      <div className={styles.fields}>
-        <label className={styles.field}>
-          Script ID
-          <input
-            className="j-input"
-            value={slug}
-            disabled={saved !== null}
-            onChange={event => void update({slug: event.target.value})}
-          />
-        </label>
-        <label className={styles.field}>
-          Name
-          <input
-            className="j-input"
-            value={name}
-            readOnly={declared !== null || pine}
-            title={pine ? 'The declaration statement’s title' : undefined}
-            onChange={event => void update({name: event.target.value})}
-          />
-        </label>
-        <label className={styles.field}>
-          Kind
-          <input
-            className="j-input"
-            readOnly
-            value={pine ? `Pine ${kind}` : kind}
-          />
-        </label>
-        <label className="j-check">
-          <input
-            type="checkbox"
-            checked={overlay}
-            disabled={declared !== null || pine}
-            onChange={event => void update({overlay: event.target.checked})}
-          />
-          Overlay price chart
-        </label>
-      </div>
+      <ScriptIdentityFields
+        declared={declared}
+        kind={kind}
+        name={name}
+        overlay={overlay}
+        pine={pine}
+        saved={saved}
+        slug={slug}
+        update={update}
+      />
       <div className={styles.tabs} role="tablist" aria-label="Open scripts">
         {tabs.map(item => (
           <span
@@ -978,52 +635,17 @@ export function PythonEditor({
           </span>
         ))}
       </div>
-      <div className={styles.workbench} data-sidebar={sidebar}>
-        {sidebar && (
-          <nav className={styles.outline} aria-label="Outline">
-            {outline.length === 0 && (
-              <p className={styles.notice}>No definitions yet.</p>
-            )}
-            {outline.map(entry => (
-              <button
-                key={`${entry.line}:${entry.name}`}
-                type="button"
-                className={styles.outlineItem}
-                data-depth={entry.depth}
-                onClick={() =>
-                  void setJump({
-                    line: entry.line,
-                    column: 1,
-                    seq: (jump?.seq ?? 0) + 1,
-                  })
-                }
-              >
-                <span className={styles.outlineKind}>{entry.kind}</span>{' '}
-                {entry.name}
-              </button>
-            ))}
-          </nav>
-        )}
-        <div className={styles.code}>
-          <Suspense
-            fallback={<p className={styles.notice}>Loading the editor…</p>}
-          >
-            <CodeEditor
-              className={styles.codeHost}
-              docId={tab.id}
-              value={source}
-              language={tab.language}
-              diagnostics={tab.diagnostics}
-              keys={EDITOR_KEYS}
-              label={pine ? 'Pine source' : 'Python source'}
-              jump={jump}
-              onChange={text => void update({source: text})}
-              onCursor={(line, column) => void setCursor({line, column})}
-              onCommand={command}
-            />
-          </Suspense>
-        </div>
-      </div>
+      <ScriptWorkbench
+        command={command}
+        jump={jump}
+        outline={outline}
+        setCursor={setCursor}
+        setJump={setJump}
+        sidebar={sidebar}
+        source={source}
+        tab={tab}
+        update={update}
+      />
       <div
         className={styles.statusBar}
         role="status"
@@ -1044,536 +666,99 @@ export function PythonEditor({
         </span>
       </div>
       {tab.diagnostics.length > 0 && (
-        <section className={styles.problems} aria-label="Problems">
-          {tab.diagnostics.map((item, index) => (
-            <button
-              key={index}
-              type="button"
-              className={styles.problem}
-              data-severity={item.severity}
-              data-testid="problem"
-              onClick={() =>
-                void setJump({
-                  line: item.line,
-                  column: item.column,
-                  seq: (jump?.seq ?? 0) + 1,
-                })
-              }
-            >
-              {item.severity === 'error' ? 'Error' : 'Warning'} · Line{' '}
-              {item.line}, Col {item.column}: {item.message}
-              {item.code && !item.message.startsWith(item.code)
-                ? ` (${item.code})`
-                : ''}
-            </button>
-          ))}
-        </section>
+        <ScriptProblemsPanel
+          diagnostics={tab.diagnostics}
+          jump={jump}
+          setJump={setJump}
+        />
       )}
-      {imported && (
-        <section className={styles.problems} aria-label="Import report">
-          {imported.scripts.map(row => (
-            <p key={row.path} data-status={row.status}>
-              {row.path}: {row.status}
-              {row.script_id ? ` · ${row.script_id}` : ''}
-              {row.version ? ` v${row.version}` : ''}
-              {row.error ? ` · ${row.error}` : ''}
-            </p>
-          ))}
-          {imported.skipped.map(row => (
-            <p key={`skip:${row.path}`} data-status="skipped">
-              {row.path}: skipped · {row.reason}
-            </p>
-          ))}
-        </section>
-      )}
-      {tab.console && (
-        <section className={styles.console} aria-label="Console">
-          <pre>{tab.console.lines.join('\n')}</pre>
-          {tab.console.lines.length === 0 && (
-            <p className={styles.notice}>The script printed nothing.</p>
-          )}
-          {tab.console.truncated && (
-            <p className={styles.notice}>
-              Output truncated at the runner&apos;s line or byte limit.
-            </p>
-          )}
-        </section>
-      )}
-      <div className={styles.fields}>
-        {!pine && (
-          <label className={styles.field}>
-            Default inputs (JSON)
-            <textarea
-              className="j-input"
-              value={defaults}
-              readOnly={declared !== null}
-              onChange={event => void update({defaults: event.target.value})}
-              rows={4}
-            />
-          </label>
-        )}
-        <label className={styles.field}>
-          {pine
-            ? 'Library pins by import path (JSON)'
-            : 'Pinned libraries (JSON)'}
-          <textarea
-            className="j-input"
-            placeholder={
-              pine
-                ? '{"me/BandMath/2": {"script_id": "band-math", "version": 2}}'
-                : '{"math": {"script_id": "math-tools", "version": 1}}'
-            }
-            value={libraries}
-            onChange={event => void update({libraries: event.target.value})}
-            rows={4}
-          />
-        </label>
-        {!pine && (
-          <label className={styles.field}>
-            Other timeframes / symbols (JSON)
-            <textarea
-              className="j-input"
-              placeholder='{"daily": {"tf": "1d", "limit": 500}}'
-              value={requests}
-              readOnly={declared !== null}
-              onChange={event => void update({requests: event.target.value})}
-              rows={4}
-            />
-          </label>
-        )}
-      </div>
-      <div className={styles.toolbar}>
-        <button
-          className="j-btn"
-          disabled={busy || offline}
-          onClick={() =>
-            void run(async () => {
-              const validation = await state.client.validate(draft());
-              update({
-                diagnostics: [...(validation.diagnostics ?? [])],
-                ...(pine ? {check: 'ok' as const} : {}),
-              });
-              setMessage(
-                'Source and dependency pins are valid. No code was executed.'
-              );
-            })
-          }
-        >
-          Validate
-        </button>
-        <button
-          className="j-btn"
-          disabled={busy || offline}
-          onClick={() =>
-            void run(async () => {
-              await saveVersion();
-              update({diagnostics: []});
-            })
-          }
-        >
-          Save version
-        </button>
-        {saved && (
-          <button
-            className="j-btn"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await state.client.archive(saved.script_id);
-                closeTab(tab.id);
-                await load();
-              })
-            }
-          >
-            Archive source
-          </button>
-        )}
-        {visual && (
-          <>
-            <button
-              className="j-btn"
-              disabled={busy || !canRun}
-              onClick={() =>
-                void run(async () => {
-                  const version = ensureSaved();
-                  const output = await state.client.run(
-                    version.script_id,
-                    runBody(version)
-                  );
-                  setResult(output);
-                  update({diagnostics: [], console: output.console ?? null});
-                })
-              }
-            >
-              {kind === 'strategy' ? 'Run backtest' : 'Preview on closed bars'}
-            </button>
-            <button
-              className="j-btn"
-              disabled={
-                busy ||
-                !saved ||
-                !(canRun || (pine && runtime.config.demo)) ||
-                chart.view_type === 'heatmap'
-              }
-              onClick={() =>
-                void run(async () => {
-                  const version = ensureSaved();
-                  attachPython(runtime, chart, version);
-                  setMessage(
-                    onChart
-                      ? `Updated the chart's study to v${version.version}.`
-                      : 'Pinned source added to this chart. New closed bars refresh the study.'
-                  );
-                })
-              }
-            >
-              {onChart ? 'Update on chart' : 'Add to chart'}
-            </button>
-          </>
-        )}
-      </div>
+      {imported && <ScriptImportReportPanel imported={imported} />}
+      {tab.console && <ScriptConsolePanel scriptConsole={tab.console} />}
+      <ScriptSettingsFields
+        declared={declared}
+        defaults={defaults}
+        libraries={libraries}
+        pine={pine}
+        requests={requests}
+        update={update}
+      />
+      <ScriptActionBar
+        busy={busy}
+        canRun={canRun}
+        chart={chart}
+        closeTab={closeTab}
+        draft={draft}
+        ensureSaved={ensureSaved}
+        kind={kind}
+        load={load}
+        onChart={onChart}
+        offline={offline}
+        pine={pine}
+        run={run}
+        runBody={runBody}
+        runtime={runtime}
+        saveVersion={saveVersion}
+        saved={saved}
+        setResult={setResult}
+        setMessage={setMessage}
+        state={state}
+        tab={tab}
+        update={update}
+        visual={visual}
+      />
       {kind === 'strategy' && !pine && (
-        <div className={styles.toolbar}>
-          <label>
-            Initial equity
-            <input
-              className="j-input"
-              type="number"
-              min={1}
-              value={equity}
-              onChange={event => void setEquity(Number(event.target.value))}
-            />
-          </label>
-          <label>
-            Commission (bps)
-            <input
-              className="j-input"
-              type="number"
-              min={0}
-              value={commission}
-              onChange={event => void setCommission(Number(event.target.value))}
-            />
-          </label>
-          <label>
-            Slippage (bps)
-            <input
-              className="j-input"
-              type="number"
-              min={0}
-              value={slippage}
-              onChange={event => void setSlippage(Number(event.target.value))}
-            />
-          </label>
-        </div>
+        <ScriptStrategyFields
+          commission={commission}
+          equity={equity}
+          setCommission={setCommission}
+          setEquity={setEquity}
+          setSlippage={setSlippage}
+          slippage={slippage}
+        />
       )}
       {kind === 'filter' && (
-        <fieldset>
-          <legend>Market filter</legend>
-          <div className={styles.toolbar}>
-            <label>
-              Market
-              <select
-                className="j-select"
-                value={market}
-                onChange={event => void setMarket(event.target.value as Venue)}
-              >
-                {[
-                  'nasdaq',
-                  'nyse',
-                  'cboe',
-                  'twse',
-                  'tpex',
-                  'binance',
-                  'hyperliquid',
-                  'lighter',
-                  'bitget',
-                  'mexc',
-                  'mock',
-                ].map(value => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Category
-              <select
-                className="j-select"
-                value={marketType}
-                onChange={event =>
-                  void setMarketType(event.target.value as MarketType)
-                }
-              >
-                {['stock', 'etf', 'spot', 'perp', 'rate'].map(value => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Maximum symbols
-              <input
-                className="j-input"
-                type="number"
-                min={1}
-                max={10000}
-                value={maximum}
-                onChange={event => void setMaximum(Number(event.target.value))}
-              />
-            </label>
-            <label>
-              History bars (0 = snapshots)
-              <input
-                className="j-input"
-                type="number"
-                min={0}
-                max={500}
-                value={history}
-                onChange={event => void setHistory(Number(event.target.value))}
-              />
-            </label>
-            <button
-              className="j-btn"
-              disabled={
-                busy ||
-                !runtimeEnabled ||
-                (!!scan && ['pending', 'running'].includes(scan.status))
-              }
-              onClick={() =>
-                void run(async () => {
-                  const version = ensureSaved();
-                  setScan(
-                    await state.client.scan(version.script_id, {
-                      version: version.version,
-                      venue: market,
-                      market_type: marketType,
-                      max_symbols: maximum,
-                      history_bars: history,
-                      tf: chart.timeframe,
-                      inputs: object(defaults),
-                    })
-                  );
-                })
-              }
-            >
-              Scan market
-            </button>
-            {scan && ['pending', 'running'].includes(scan.status) && (
-              <button
-                className="j-btn"
-                onClick={() =>
-                  void run(
-                    async () =>
-                      void setScan(await state.client.cancelScan(scan.job_id))
-                  )
-                }
-              >
-                Cancel scan
-              </button>
-            )}
-          </div>
-          {scan && (
-            <>
-              <p role="status">
-                {scan.status} · {scan.scanned}/{scan.total} evaluated ·{' '}
-                {scan.universe_count} eligible · {(scan.matches ?? []).length}{' '}
-                matches · {(scan.errors ?? []).length} errors {scan.error}
-              </p>
-              <div className={styles.toolbar}>
-                {(scan.matches ?? []).map((match, index) => (
-                  <button
-                    key={index}
-                    className="j-btn"
-                    onClick={() => {
-                      if (typeof match.instrument_id === 'string') {
-                        runtime.dispatch({
-                          type: 'setInstrument',
-                          chartId: chart.chart_id,
-                          instrumentId: match.instrument_id,
-                        });
-                      }
-                    }}
-                  >
-                    {String(match.instrument_id)}
-                  </button>
-                ))}
-              </div>
-              <details>
-                <summary>Per-symbol errors</summary>
-                <pre>{JSON.stringify(scan.errors, null, 2)}</pre>
-              </details>
-            </>
-          )}
-        </fieldset>
+        <ScriptMarketFilterPanel
+          busy={busy}
+          chart={chart}
+          defaults={defaults}
+          ensureSaved={ensureSaved}
+          history={history}
+          market={market}
+          marketType={marketType}
+          maximum={maximum}
+          run={run}
+          runtime={runtime}
+          runtimeEnabled={runtimeEnabled}
+          scan={scan}
+          setHistory={setHistory}
+          setMarket={setMarket}
+          setMarketType={setMarketType}
+          setMaximum={setMaximum}
+          setScan={setScan}
+          state={state}
+        />
       )}
       {['alert', 'indicator', 'strategy'].includes(kind) && (
-        <fieldset>
-          <legend>Live alerts on this script</legend>
-          <p className={styles.notice}>
-            Enabling pins this saved version and evaluates only future closed
-            bars. Browser/UI is included; select external destinations below.
-            Built-in alert conditions are in the Alert manager.
-          </p>
-          <div className={styles.toolbar}>
-            {subscriptions
-              .filter(sub => !['UI', 'EXECUTION'].includes(sub.channel))
-              .map(sub => (
-                <label key={sub.subscription_id} className="j-check">
-                  <input
-                    type="checkbox"
-                    checked={targets.includes(sub.subscription_id)}
-                    onChange={event =>
-                      void setTargets(current =>
-                        event.target.checked
-                          ? [...current, sub.subscription_id]
-                          : current.filter(id => id !== sub.subscription_id)
-                      )
-                    }
-                  />
-                  {sub.channel} · {sub.subscription_id}
-                </label>
-              ))}
-            <button
-              className="j-btn"
-              disabled={busy || !runtimeEnabled}
-              onClick={() =>
-                void run(async () => {
-                  const version = ensureSaved();
-                  await state.client.saveAlert({
-                    script_id: version.script_id,
-                    version: version.version,
-                    instrument_id: chart.instrument_id,
-                    tf: chart.timeframe,
-                    inputs: object(defaults),
-                    subscription_ids: targets,
-                    enabled: true,
-                  });
-                  await load();
-                  setMessage('Future-bar Python alert enabled.');
-                })
-              }
-            >
-              Enable new live alert
-            </button>
-          </div>
-          {alerts
-            .filter(job => job.script_id && !job.script_id.includes(':'))
-            .map(job => (
-              <div key={job.job_id} className={styles.row}>
-                <span>
-                  {job.script_id} v{job.version} · {job.instrument_id} {job.tf}{' '}
-                  · {job.enabled ? 'Enabled' : 'Disabled'} · {job.emitted}{' '}
-                  alerts {job.last_error}
-                </span>
-                <button
-                  className="j-btn"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      const {
-                        job_id,
-                        created_at_ms,
-                        last_processed_ms,
-                        last_error,
-                        last_checked_ms,
-                        emitted,
-                        source_hash,
-                        title,
-                        state: jobState,
-                        last_fired_ms,
-                        fired_bar_ms,
-                        ...body
-                      } = job;
-                      void source_hash;
-                      void title;
-                      void jobState;
-                      void last_fired_ms;
-                      void fired_bar_ms;
-                      void created_at_ms;
-                      void last_processed_ms;
-                      void last_error;
-                      void last_checked_ms;
-                      void emitted;
-                      await state.client.saveAlert(
-                        {...body, enabled: !job.enabled},
-                        job_id
-                      );
-                      await load();
-                    })
-                  }
-                >
-                  {job.enabled ? 'Disable' : 'Enable'}
-                </button>
-                <button
-                  className="j-btn"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      await state.client.deleteAlert(job.job_id);
-                      await load();
-                    })
-                  }
-                >
-                  Delete alert
-                </button>
-              </div>
-            ))}
-        </fieldset>
+        <ScriptAlertsPanel
+          alerts={alerts}
+          busy={busy}
+          chart={chart}
+          defaults={defaults}
+          ensureSaved={ensureSaved}
+          load={load}
+          setMessage={setMessage}
+          run={run}
+          runtimeEnabled={runtimeEnabled}
+          setTargets={setTargets}
+          state={state}
+          subscriptions={subscriptions}
+          targets={targets}
+        />
       )}
       {busy && <p role="status">Working…</p>}
       {message && <p role="status">{message}</p>}
       {failure && <p role="alert">{failure}</p>}
-      {result && (
-        <section aria-label="Python execution report">
-          <p>
-            {result.data_source} ({result.feed_state}) · {result.bars_count}{' '}
-            closed bars ·{' '}
-            {result.complete
-              ? 'Complete source window'
-              : 'Partial source coverage'}{' '}
-            · {result.source_hash}
-          </p>
-          {kind === 'strategy' && (
-            <>
-              <div className={styles.toolbar}>
-                {Object.entries(result.metrics).map(([key, value]) => (
-                  <span key={key}>
-                    {key.replaceAll('_', ' ')}: {Number(value).toFixed(2)}
-                  </span>
-                ))}
-              </div>
-              <table className="j-table">
-                <thead>
-                  <tr>
-                    <th>Fill bar (UTC)</th>
-                    <th>Effect</th>
-                    <th>Side</th>
-                    <th>Price</th>
-                    <th>Quantity</th>
-                    <th>Fee</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.fills.map((fill, index) => (
-                    <tr key={index}>
-                      <td>{new Date(fill.time_ms).toISOString()}</td>
-                      <td>{fill.effect}</td>
-                      <td>{fill.side}</td>
-                      <td>{fill.price}</td>
-                      <td>{fill.quantity}</td>
-                      <td>{fill.fee}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
-          )}
-          <p>
-            {result.plots.length} plots · {result.visuals?.length ?? 0} drawings
-            · {result.alerts?.length ?? 0} preview conditions (not delivered)
-          </p>
-        </section>
-      )}
+      {result && <ScriptRunReportPanel kind={kind} result={result} />}
     </section>
   );
 }

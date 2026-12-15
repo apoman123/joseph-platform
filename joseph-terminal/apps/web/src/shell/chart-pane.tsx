@@ -16,27 +16,16 @@
  */
 
 'use client';
-import {
-  themeFromCss,
-  type ChartBar,
-  type ChartPort,
-  type OverlayLayer,
-} from '@joseph/chart-core';
+import {themeFromCss, type ChartBar, type ChartPort} from '@joseph/chart-core';
 import {
   EXCHANGE_HOURS,
-  TIMEFRAME_MS,
-  VENUE_NAMES,
   instrumentCalendarId,
   isExchangeCalendar,
   parseInstrumentId,
   stepDecimals as decimalsOf,
   type Candle,
   type ChartState,
-  type FeedMode,
-  type FeedState,
   type Instrument,
-  type PriceAdjustment,
-  type StreamStatus,
 } from '@joseph/contracts';
 import {
   barCountdown,
@@ -48,20 +37,9 @@ import {
   replayAtEnd,
   replayVisibleBars,
   stepReplay,
-  timeframeTitle,
   type ReplayState,
 } from '@joseph/terminal-shell';
-import {POSITIONS_LAYER_ID, ORDERS_LAYER_ID} from '@joseph/chart-trading';
-import {X} from 'lucide-react';
-import {
-  DrawingController,
-  DrawingRepository,
-  DrawingSeriesSync,
-  measureLines,
-  seriesAsOf,
-  type MeasureStats,
-} from '@joseph/drawing-core';
-import {ids} from './ids';
+import {measureLines} from '@joseph/drawing-core';
 import {PriceScalePlus} from './price-scale-plus';
 import {StudyLegend, useStudyRuns} from './python-studies';
 import {ScriptTooltip} from './script-tooltip';
@@ -78,32 +56,28 @@ import type {TerminalRuntime} from '../composition/runtime';
 import {toChartBar as candleToBar} from './chart-bars';
 import {
   sessionBreakTimeZone,
-  syncedCrosshair,
   useCompare,
   useSessionSeparators,
 } from './chart-pane-hooks';
+import {ChartPaneHeader} from './chart-pane-header';
+import {useCandleHistory} from './chart-pane-hooks-feed';
+import {useDrawingController} from './chart-pane-hooks-drawing';
+import {useChartInteractions} from './chart-pane-hooks-interactions';
+import {useFeatureLayers} from './chart-pane-hooks-layers';
+import {PANE_SHARES_PANEL_KEY, cssVar, type PaneMenu} from './chart-pane-model';
+import {ChartPaneOverlays} from './chart-pane-overlays';
 import {ChartDataWindow, studyDataRows} from './data-window';
-import {runDrawingScript} from './drawing-scripts';
 import {pythonState} from './python-state';
 import {studyName, useStudyCatalog} from './study-catalog';
 import {DrawingStyleBar} from './drawing-style-bar';
-import {drawingSessionOptions} from './drawing-session';
-import {
-  barChangeText,
-  displayTickSize,
-  formatAge,
-  formatInstrumentPrice,
-  formatUtcTime,
-  formatVolume,
-} from './format';
+import {displayTickSize, formatVolume} from './format';
 import {chartFeedState} from './feed-status';
-import {MarketStatusBadge, useBarCalendar} from './market-status';
+import {useBarCalendar} from './market-status';
 import {isRateInstrument, marketGroupOf, venueAccess} from './markets';
 import {useVenueCapabilities} from './venue-capabilities';
-import {ProvenanceBadge, ProvenanceRibbon} from './provenance';
+import {ProvenanceRibbon} from './provenance';
 import {useStore} from './react-bindings';
 import {ReplayBar} from './replay-bar';
-import {seriesCache, seriesKey} from './series-cache';
 import {useStrategyPreview} from './strategy-preview';
 import {useExecutionMarks} from './execution-marks-layer';
 import {
@@ -114,53 +88,8 @@ import {
 import {ScaleButtons} from './price-scale-menu';
 import {useScaleLabels} from './scale-labels';
 
-/** Workspace panel key holding the saved pane shares of each chart. */
-export const PANE_SHARES_PANEL_KEY = 'shell.pane-shares';
-
-/** Bars requested on load. */
-const HISTORY_BARS = 500;
-/** Bars shown when a chart opens without a saved viewport. */
-const INITIAL_VISIBLE_BARS = 140;
-/** Feed modes offered per chart (REPLAY is entered with bar replay). */
-const FEED_MODES: ReadonlyArray<[FeedMode, string]> = [
-  ['AUTO', 'Auto feed'],
-  ['NATIVE_WS', 'WebSocket'],
-  ['REST_POLL', 'REST polling'],
-];
-/** Link groups cycled from the pane header. */
-const LINK_GROUPS: ReadonlyArray<ChartState['link_group']> = [
-  null,
-  'A',
-  'B',
-  'C',
-  'D',
-];
-
-/** Pane load status. */
-interface PaneStatus {
-  /** Loading phase. */
-  phase: 'loading' | 'ready' | 'error' | 'empty';
-  /** Provenance of what is displayed, as the engine reported it. */
-  feedState: FeedState;
-  /** Actionable error, or null. */
-  error: string | null;
-  /** When the latest data arrived (UTC ms), or null before any. */
-  lastUpdateMs: number | null;
-}
-
-/** Context-menu request. */
-export interface PaneMenu {
-  /** X in CSS pixels, relative to the plot area of the chart canvas. */
-  x: number;
-  /** Y in CSS pixels, relative to the chart canvas. */
-  y: number;
-  /** Price under the pointer, or null when the chart cannot map it. */
-  price: number | null;
-  /** Time under the pointer (UTC ms), or null when the chart cannot map it. */
-  timeMs: number | null;
-  /** Menu of the chart area, or of its price scale (pointer over it). */
-  kind?: 'chart' | 'scale';
-}
+export {PANE_SHARES_PANEL_KEY} from './chart-pane-model';
+export type {PaneMenu} from './chart-pane-model';
 
 /**
  * Converts a contract candle to a render bar.
@@ -169,15 +98,6 @@ export interface PaneMenu {
  */
 export function toChartBar(candle: Candle): ChartBar {
   return candleToBar(candle);
-}
-
-/**
- * Reads a CSS custom property from the document root.
- * @param name Property name, e.g. `--chart-bg`.
- * @return Computed value; empty when the property is not set.
- */
-function cssVar(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name);
 }
 
 /** Pane props. */
@@ -208,18 +128,8 @@ export function ChartPane({
 }: ChartPaneProps): ReactElement {
   const hostRef = useRef<HTMLDivElement>(null);
   const [port, setPort] = useState<ChartPort | null>(null);
-  const [status, setStatus] = useState<PaneStatus>({
-    phase: 'loading',
-    feedState: 'CONNECTING',
-    error: null,
-    lastUpdateMs: null,
-  });
   const [instrument, setInstrument] = useState<Instrument | null>(null);
-  const [priceAdjustment, setPriceAdjustment] =
-    useState<PriceAdjustment | null>(null);
   const [hover, setHover] = useState<ChartBar | null>(null);
-  // The quick measure, read out under the canvas while it shows.
-  const [measure, setMeasure] = useState<MeasureStats | null>(null);
   const [lastBar, setLastBar] = useState<ChartBar | null>(null);
   const [now, setNow] = useState(() => Date.now());
   // Refs carry the latest values into chart and stream callbacks without
@@ -228,8 +138,6 @@ export function ChartPane({
   const loadEarlierRef = useRef<((fromMs: number) => void) | null>(null);
   // Bars actually displayed (truncated during replay).
   const shownRef = useRef<readonly ChartBar[]>([]);
-  const [barCount, setBarCount] = useState(0);
-  const [loadAttempt, setLoadAttempt] = useState(0);
   const chartRef = useRef(chart);
   chartRef.current = chart;
   const workspace = useStore(runtime.workspace);
@@ -405,337 +313,25 @@ export function ChartPane({
     port?.invalidate();
   }, [calendar, port, runtime, chartId]);
 
-  // The first candle request starts at once, in parallel with the chart
-  // library import; the history effect below adopts it once the port is up.
-  useEffect(() => {
-    if (replayRef.current) return;
-    const cache = seriesCache(runtime);
-    const key = seriesKey(instrumentId, timeframe, feedMode);
-    cache.prefetch(key, signal =>
-      runtime.clients.market.getCandles({
-        instrumentId,
-        timeframe,
-        limit: HISTORY_BARS,
-        signal,
-      })
-    );
-    // Changing the series cancels a request its pane did not adopt.
-    return () => void cache.drop(key);
-  }, [instrumentId, timeframe, feedMode, runtime]);
-
-  // History and stream. A backend failure never falls back to synthetic data.
-  useEffect(() => {
-    if (!port) return;
-    let alive = true;
-    const cache = seriesCache(runtime);
-    const cacheKey = seriesKey(instrumentId, timeframe, feedMode);
-    let adoptable = true;
-    let keepRange = false;
-    const historyController = new AbortController();
-    let loadingHistory = false;
-    let loadingEarlier = false;
-    let exhausted = false;
-    let retryAfterMs = 0;
-    let priceBasis: string | null = null;
-    let basisRefreshAfter: number | undefined;
-    const snapshotUpdates = new Map<number, ChartBar>();
-    setPriceAdjustment(null);
-    setStatus({
-      phase: 'loading',
-      feedState: 'CONNECTING',
-      error: null,
-      lastUpdateMs: null,
-    });
-    barsRef.current = [];
-    shownRef.current = [];
-    setBarCount(0);
-    port.setBars([]);
-    let lastAdjustment: PriceAdjustment | null = null;
-    /**
-     * Records what the pane shows, for an instant redraw on a later visit.
-     * @param feedState Feed state of the bars.
-     */
-    const remember = (feedState: FeedState): void => {
-      if (priceBasis === null) return;
-      cache.set(cacheKey, {
-        bars: barsRef.current,
-        basis: priceBasis,
-        priceAdjustment: lastAdjustment,
-        feedState,
-        refreshAfterMs: basisRefreshAfter,
-        savedAtMs: Date.now(),
-      });
-    };
-    // A recently viewed series is drawn at once; the batch below revalidates.
-    const cached = replayRef.current ? undefined : cache.get(cacheKey);
-    if (cached && cached.bars.length > 0) {
-      priceBasis = cached.basis;
-      basisRefreshAfter = cached.refreshAfterMs;
-      lastAdjustment = cached.priceAdjustment;
-      setPriceAdjustment(cached.priceAdjustment);
-      barsRef.current = [...cached.bars];
-      shownRef.current = barsRef.current;
-      setBarCount(barsRef.current.length);
-      port.setBars(barsRef.current);
-      const saved = chartRef.current.visible_range;
-      const lastStart = barsRef.current.at(-1)?.timeMs;
-      const first =
-        barsRef.current[
-          Math.max(0, barsRef.current.length - INITIAL_VISIBLE_BARS)
-        ];
-      if (saved) {
-        port.setVisibleRange({fromMs: saved.from_ms, toMs: saved.to_ms});
-      } else if (first && lastStart !== undefined) {
-        port.setVisibleRange({
-          fromMs: first.timeMs,
-          toMs: calendarRef.current.shift(timeframe, lastStart, 6),
-        });
-      }
-      keepRange = true;
-      setStatus({
-        phase: 'ready',
-        feedState: cached.feedState,
-        error: null,
-        lastUpdateMs: cached.savedAtMs,
-      });
-    }
-    /** Loads the next page when the viewport reaches the first loaded bars. */
-    const loadEarlier = (fromMs: number): void => {
-      const bars = barsRef.current;
-      const oldest = bars[0]?.timeMs;
-      if (
-        oldest === undefined ||
-        loadingHistory ||
-        loadingEarlier ||
-        exhausted ||
-        replayRef.current
-      ) {
-        return;
-      }
-      const threshold = calendarRef.current.shift(timeframe, oldest, 50);
-      if (fromMs > threshold || Date.now() < retryAfterMs) return;
-      loadingEarlier = true;
-      void runtime.clients.market
-        .getCandles({
-          instrumentId,
-          timeframe,
-          toMs: oldest,
-          limit: HISTORY_BARS,
-          signal: historyController.signal,
-        })
-        .then(batch => {
-          if (!alive) return;
-          const incomingBasis = `${batch.price_adjustment ?? 'unknown'}:${batch.price_adjustment_epoch_ms ?? ''}`;
-          if (priceBasis !== incomingBasis) {
-            // Corporate actions can rebase every previously loaded page.
-            setLoadAttempt(attempt => attempt + 1);
-            return;
-          }
-          const earlier = batch.candles
-            .map(toChartBar)
-            .filter(bar => bar.timeMs < oldest);
-          if (earlier.length === 0) {
-            exhausted = true;
-            return;
-          }
-          const visible = port.serialize().visibleRange;
-          const merged = new Map<number, ChartBar>();
-          for (const bar of [...earlier, ...barsRef.current]) {
-            merged.set(bar.timeMs, bar);
-          }
-          barsRef.current = [...merged.values()].sort(
-            (a, b) => a.timeMs - b.timeMs
-          );
-          shownRef.current = barsRef.current;
-          setBarCount(barsRef.current.length);
-          port.setBars(barsRef.current);
-          if (visible) port.setVisibleRange(visible);
-          remember(liveState ?? batchState);
-        })
-        .catch(() => {
-          if (alive) retryAfterMs = Date.now() + 5_000;
-        })
-        .finally(() => {
-          loadingEarlier = false;
-        });
-    };
-    loadEarlierRef.current = loadEarlier;
-    setLastBar(barsRef.current.at(-1) ?? null);
-    setHover(null);
-    let batchState: FeedState = 'CONNECTING';
-    let liveState: FeedState | null = null;
-    /** Fetches one snapshot at a time, preserving any newer socket bars. */
-    const load = (): void => {
-      if (loadingHistory || !alive) return;
-      loadingHistory = true;
-      snapshotUpdates.clear();
-      const adopted = adoptable ? cache.adopt(cacheKey) : undefined;
-      adoptable = false;
-      if (adopted) {
-        historyController.signal.addEventListener(
-          'abort',
-          () => void adopted.controller.abort(),
-          {once: true}
-        );
-      }
-      void (
-        adopted?.batch ??
-        runtime.clients.market.getCandles({
-          instrumentId,
-          timeframe,
-          limit: HISTORY_BARS,
-          signal: historyController.signal,
-        })
-      )
-        .then(batch => {
-          if (!alive) return;
-          const incomingBasis = `${batch.price_adjustment ?? 'unknown'}:${batch.price_adjustment_epoch_ms ?? ''}`;
-          // Older pages survive refreshes only while their price basis agrees.
-          const cached = priceBasis === incomingBasis ? barsRef.current : [];
-          const merged = new Map(cached.map(bar => [bar.timeMs, bar]));
-          for (const candle of batch.candles) {
-            const bar = toChartBar(candle);
-            merged.set(bar.timeMs, bar);
-          }
-          for (const bar of snapshotUpdates.values()) {
-            merged.set(bar.timeMs, bar);
-          }
-          priceBasis = incomingBasis;
-          basisRefreshAfter = batch.price_adjustment_refresh_after_ms;
-          lastAdjustment = batch.price_adjustment ?? null;
-          setPriceAdjustment(lastAdjustment);
-          const bars = [...merged.values()].sort((a, b) => a.timeMs - b.timeMs);
-          barsRef.current = bars;
-          const shown = replayVisibleBars(bars, replayRef.current);
-          shownRef.current = shown;
-          setBarCount(bars.length);
-          port.setBars(shown);
-          const saved = chartRef.current.visible_range;
-          const first = bars[Math.max(0, bars.length - INITIAL_VISIBLE_BARS)];
-          const lastStart = bars.at(-1)?.timeMs;
-          // Sessions covering the loaded bars (and a margin) from the engine.
-          if (bars[0] && lastStart !== undefined) {
-            runtime.calendars.prefetch(
-              calendarIdRef.current,
-              bars[0].timeMs,
-              lastStart
-            );
-          }
-          if (keepRange) {
-            // Revalidating a series drawn from the cache: the user may
-            // already have scrolled it.
-            keepRange = false;
-          } else if (saved) {
-            port.setVisibleRange({fromMs: saved.from_ms, toMs: saved.to_ms});
-          } else if (first && lastStart !== undefined) {
-            port.setVisibleRange({
-              fromMs: first.timeMs,
-              toMs: calendarRef.current.shift(timeframe, lastStart, 6),
-            });
-          } else {
-            port.fitContent();
-          }
-          setLastBar(bars.at(-1) ?? null);
-          batchState = batch.feed_state;
-          remember(liveState ?? batch.feed_state);
-          setStatus({
-            phase: bars.length ? 'ready' : 'empty',
-            feedState: liveState ?? batch.feed_state,
-            error: null,
-            lastUpdateMs: Date.now(),
-          });
-        })
-        .catch((error: unknown) => {
-          if (!alive) return;
-          setStatus(previous => ({
-            ...previous,
-            phase: barsRef.current.length ? 'ready' : 'error',
-            feedState: liveState ?? 'UNAVAILABLE',
-            error: error instanceof Error ? error.message : 'Request failed',
-          }));
-        })
-        .finally(() => {
-          loadingHistory = false;
-        });
-    };
-    void load();
-    const unsubscribe = runtime.clients.marketStream.subscribe(
-      [
-        {
-          channel: 'candles',
-          instrument_id: instrumentId,
-          timeframe,
-          feed_mode: feedMode,
-        },
-      ],
-      envelope => {
-        if (!alive) return;
-        if (envelope.type === 'snapshot_required') {
-          void load();
-          return;
-        }
-        if (envelope.type !== 'candle.updated') return;
-        // The stream contract types payloads loosely; a `candle.updated`
-        // payload is a candle, and it is checked against this chart below.
-        const candle = envelope.payload as unknown as Candle;
-        if (
-          candle.instrument_id !== instrumentId ||
-          candle.timeframe !== timeframe
-        ) {
-          return;
-        }
-        liveState = candle.feed_state;
-        const bar = toChartBar(candle);
-        if (loadingHistory) snapshotUpdates.set(bar.timeMs, bar);
-        const bars = barsRef.current;
-        const last = bars.at(-1);
-        if (last && bar.timeMs < last.timeMs) return;
-        if (last && bar.timeMs === last.timeMs) bars[bars.length - 1] = bar;
-        else bars.push(bar);
-        // A closed bar adds a point to engine-backed drawings (VWAP...).
-        if (bar.final || (last && bar.timeMs > last.timeMs)) {
-          runtime.drawing.series.get(chartId)?.refresh();
-        }
-        setBarCount(bars.length);
-        // During replay new bars are kept but stay hidden behind the cursor.
-        if (replayRef.current) return;
-        shownRef.current = bars;
-        port.updateBar(bar);
-        setLastBar(bar);
-        setStatus(s => ({
-          ...s,
-          phase: 'ready',
-          feedState: candle.feed_state,
-          lastUpdateMs: Date.now(),
-        }));
-      }
-    );
-    const offStatus = runtime.clients.marketStream.onStatus(
-      (next: StreamStatus) => {
-        // A dropped stream makes displayed live data stale until it resumes.
-        if (next === 'RECONNECTING' && batchState !== 'DEMO') {
-          setStatus(s => ({
-            ...s,
-            feedState: s.phase === 'ready' ? 'STALE' : s.feedState,
-          }));
-        }
-      }
-    );
-    // Adjusted history may change after the next corporate-action session.
-    const basisTimer = setInterval(() => {
-      if (basisRefreshAfter !== undefined && Date.now() >= basisRefreshAfter) {
-        load();
-      }
-    }, 30_000);
-    return () => {
-      alive = false;
-      clearInterval(basisTimer);
-      historyController.abort();
-      loadEarlierRef.current = null;
-      unsubscribe();
-      offStatus();
-    };
-  }, [port, instrumentId, timeframe, feedMode, runtime, chartId, loadAttempt]);
+  // History and stream. A backend failure never falls back to synthetic
+  // data; a recently viewed series redraws at once from the cache.
+  const {status, priceAdjustment, barCount, setLoadAttempt} = useCandleHistory({
+    barsRef,
+    calendarIdRef,
+    calendarRef,
+    chartId,
+    chartRef,
+    feedMode,
+    instrumentId,
+    loadEarlierRef,
+    port,
+    replayRef,
+    runtime,
+    setHover,
+    setLastBar,
+    shownRef,
+    timeframe,
+  });
 
   // Staleness clock (also drives the bar countdown and market status).
   useEffect(() => {
@@ -784,310 +380,47 @@ export function ChartPane({
   );
 
   // Drawings for this exact instrument.
-  useEffect(() => {
-    if (!port) return;
-    // Drawings belong to the instrument: every workspace shares them.
-    const repository = new DrawingRepository(
-      runtime.storage,
-      runtime.drawingNamespace,
-      runtime.tools
-    );
-    // Every chart of this instrument edits one live store.
-    const lease = runtime.drawing.shared.acquire(repository, instrumentId);
-    const store = lease.store;
-    const palette = () => {
-      const t = themeFromCss(cssVar);
-      return {
-        user: t.user,
-        text: t.text,
-        bid: t.bid,
-        ask: t.ask,
-        background: t.background,
-        fontFamily: t.fontFamily,
-        warning: t.warning,
-      };
-    };
-    // Engine-backed drawings run their built-in scripts on the engine.
-    const series = new DrawingSeriesSync(store, runtime.tools, {
-      fetch: query => runDrawingScript(runtime, query),
-      instrumentId: () => instrumentId,
-      timeframe: () => timeframe,
-      calendar: () => calendarRef.current,
-      onChange: () => {
-        port.invalidate();
-        runtime.drawing.revision.update(n => n + 1);
-      },
-    });
-    const controller = new DrawingController(port, store, runtime.tools, {
-      instrumentId: () => instrumentId,
-      timeframe: () => timeframe,
-      tickSize: () => tickSizeRef.current,
-      bars: () => shownRef.current,
-      durationMs: () => TIMEFRAME_MS[timeframe],
-      calendar: () => calendarRef.current,
-      magnet: () => runtime.drawing.magnet.get(),
-      palette,
-      now: () => Date.now(),
-      newId: ids.next,
-      series: doc => seriesAsOf(series.get(doc.drawing_id), atMsRef.current),
-      onToolChange: tool => {
-        if (runtime.selection.get().chartId === chartId) {
-          runtime.drawing.activeTool.set(tool);
-        }
-      },
-      // The zoom pointer mode shows the range dragged.
-      onZoom: range => void port.setVisibleRange(range),
-      onMeasure: setMeasure,
-      // Selection, the hide/lock-all and stay-in-drawing modes, defaults.
-      ...drawingSessionOptions(runtime, chartId),
-    });
-    const offStore = store.subscribe(
-      () => void runtime.drawing.revision.update(n => n + 1)
-    );
-    runtime.drawing.controllers.set(chartId, controller);
-    runtime.drawing.stores.set(chartId, store);
-    runtime.drawing.series.set(chartId, series);
-    const armed = runtime.drawing.activeTool.get();
-    if (armed && runtime.selection.get().chartId === chartId) {
-      controller.setTool(armed);
-    }
-    runtime.drawing.revision.update(n => n + 1);
-    return () => {
-      offStore();
-      if (runtime.drawing.selection.get()?.chartId === chartId) {
-        runtime.drawing.selection.set(null);
-      }
-      controller.dispose();
-      setMeasure(null);
-      series.dispose();
-      if (runtime.drawing.series.get(chartId) === series) {
-        runtime.drawing.series.delete(chartId);
-      }
-      if (runtime.drawing.controllers.get(chartId) === controller) {
-        runtime.drawing.controllers.delete(chartId);
-      }
-      if (runtime.drawing.stores.get(chartId) === store) {
-        runtime.drawing.stores.delete(chartId);
-      }
-      lease.release();
-    };
-  }, [port, instrumentId, timeframe, chartId, runtime]);
+  const measure = useDrawingController({
+    atMsRef,
+    calendarRef,
+    chartId,
+    instrumentId,
+    port,
+    runtime,
+    shownRef,
+    timeframe,
+    tickSizeRef,
+  });
 
   // Feature overlay layers, shown when their provider marks them visible.
   const showOrders = settings.trading.orders;
   const showPositions = settings.trading.positions;
-  const layerVisibility = useMemo(
-    () =>
-      new Map<string, boolean>([
-        [ORDERS_LAYER_ID, showOrders],
-        [POSITIONS_LAYER_ID, showPositions],
-      ]),
-    [showOrders, showPositions]
-  );
-  const visibilityRef = useRef(layerVisibility);
-  visibilityRef.current = layerVisibility;
-  const latestLayers = useRef(new Map<string, OverlayLayer>());
-  useEffect(() => {
-    if (!port) return;
-    const latest = latestLayers.current;
-    const applied = new Set<string>();
-    const apply = (layer: OverlayLayer) => {
-      latestLayers.current.set(layer.layerId, layer);
-      const visible = visibilityRef.current.get(layer.layerId) ?? true;
-      port.setOverlayLayer({...layer, visible: layer.visible && visible});
-      applied.add(layer.layerId);
-    };
-    const subscriptions: Array<() => void> = [];
-    const attach = () => {
-      for (const off of subscriptions.splice(0)) {
-        off();
-      }
-      for (const id of applied) {
-        port.removeOverlayLayer(id);
-      }
-      applied.clear();
-      for (const provider of runtime.chartLayers.providers.get()) {
-        const store = provider({chartId, instrumentId, timeframe, atMs});
-        let current: string | null = null;
-        const handle = (layer: OverlayLayer | null) => {
-          if (current && (!layer || layer.layerId !== current)) {
-            port.removeOverlayLayer(current);
-            applied.delete(current);
-          }
-          current = layer?.layerId ?? null;
-          if (layer) apply(layer);
-        };
-        subscriptions.push(store.subscribe(handle));
-        handle(store.get());
-      }
-    };
-    attach();
-    const offProviders = runtime.chartLayers.providers.subscribe(attach);
-    return () => {
-      offProviders();
-      for (const off of subscriptions.splice(0)) {
-        off();
-      }
-      for (const id of applied) {
-        port.removeOverlayLayer(id);
-      }
-      latest.clear();
-    };
-  }, [port, chartId, instrumentId, timeframe, atMs, runtime]);
-  useEffect(() => {
-    if (!port) return;
-    for (const layer of latestLayers.current.values()) {
-      const visible = layerVisibility.get(layer.layerId) ?? true;
-      port.setOverlayLayer({...layer, visible: layer.visible && visible});
-    }
-  }, [port, layerVisibility]);
+  useFeatureLayers({
+    atMs,
+    chartId,
+    instrumentId,
+    port,
+    runtime,
+    showOrders,
+    showPositions,
+    timeframe,
+  });
 
   // Crosshair sync, hover OHLC, context menu and overlay drags.
-  useEffect(() => {
-    if (!port) return;
-    const offMove = port.on('crosshairMove', point => {
-      if (point?.timeMs != null) {
-        const bars = barsRef.current;
-        const found = bars.find(bar => bar.timeMs === point.timeMs) ?? null;
-        setHover(found);
-      } else {
-        setHover(null);
-      }
-      runtime.events.emit('chart.pointer', {
-        chartId,
-        instrumentId,
-        timeframe,
-        price: point?.price ?? null,
-      });
-      runtime.crosshair.emit({
-        sourceChartId: chartId,
-        instrumentId,
-        point:
-          point && point.timeMs != null && point.price != null
-            ? {timeMs: point.timeMs, price: point.price}
-            : null,
-      });
-    });
-    const offSync = runtime.crosshair.subscribe(source => {
-      if (
-        source.sourceChartId === chartId ||
-        !runtime.workspace.get().sync.crosshair
-      ) {
-        return;
-      }
-      port.setCrosshair(syncedCrosshair(source, instrumentId));
-    });
-    const offMenu = port.on('contextMenu', event => {
-      if (replayRef.current) return;
-      const width = port.transform()?.width ?? Number.POSITIVE_INFINITY;
-      // Right of the plot (or left of it) is the price scale.
-      const onScale = event.x > width || event.x < 0;
-      onMenu(chartId, {
-        x: event.x,
-        y: event.y,
-        price: event.price,
-        timeMs: event.timeMs,
-        kind: onScale ? 'scale' : 'chart',
-      });
-      if (onScale) return;
-      runtime.events.emit('chart.contextMenu', {
-        chartId,
-        instrumentId,
-        price: event.price ?? 0,
-        timeMs: event.timeMs,
-        overlay: event.overlay ?? null,
-      });
-    });
-    const offAuto = port.on('autoScaleChange', event => {
-      runtime.dispatch({
-        type: 'patchChartSettings',
-        chartId,
-        patch: {scales: {auto: event.autoScale}},
-      });
-    });
-    const offPanes = port.on('paneResize', event => {
-      const panels = runtime.workspace.get().panels as
-        Record<string, unknown> | undefined;
-      const saved = panels?.[PANE_SHARES_PANEL_KEY] as
-        Record<string, unknown> | undefined;
-      runtime.dispatch({
-        type: 'setPanel',
-        featureId: PANE_SHARES_PANEL_KEY,
-        state: {...saved, [chartId]: event.shares},
-      });
-    });
-    const offDrag = port.on('overlayDragEnd', event => {
-      // Orders are never changed from a replayed chart.
-      if (replayRef.current) return;
-      runtime.events.emit('chart.overlayDragEnd', {chartId, ...event});
-    });
-    const offOverlayClick = port.on('overlayClick', event => {
-      if (replayRef.current) return;
-      runtime.events.emit('chart.overlayClick', {chartId, ...event});
-    });
-    const offOverlayAction = port.on('overlayAction', event => {
-      if (replayRef.current) return;
-      runtime.events.emit('chart.overlayAction', {
-        chartId,
-        instrumentId,
-        ...event,
-      });
-    });
-    const offClick = port.on('click', event => {
-      const state = replayRef.current;
-      if (state?.phase !== 'select' || event.timeMs === null) return;
-      const times = barsRef.current.map(bar => bar.timeMs);
-      runtime.replay.update(all => ({
-        ...all,
-        [chartId]: chooseReplayStart(state, times, event.timeMs),
-      }));
-    });
-    // Scrolling and zooming are saved 600 ms after they stop, unless the
-    // range is still the saved one (within 1 s at both ends).
-    let rangeTimer: ReturnType<typeof setTimeout> | null = null;
-    const offRange = port.on('visibleRangeChange', range => {
-      if (range) loadEarlierRef.current?.(range.fromMs);
-      if (rangeTimer) clearTimeout(rangeTimer);
-      rangeTimer = setTimeout(() => {
-        if (!range) return;
-        // Keep sessions loaded around what the user scrolls to.
-        runtime.calendars.prefetch(
-          calendarIdRef.current,
-          range.fromMs,
-          range.toMs
-        );
-        const saved = chartRef.current.visible_range;
-        if (
-          saved &&
-          Math.abs(saved.from_ms - range.fromMs) < 1000 &&
-          Math.abs(saved.to_ms - range.toMs) < 1000
-        ) {
-          return;
-        }
-        runtime.dispatch({
-          type: 'setVisibleRange',
-          chartId,
-          range: {
-            from_ms: Math.max(0, Math.round(range.fromMs)),
-            to_ms: Math.max(0, Math.round(range.toMs)),
-          },
-        });
-      }, 600);
-    });
-    return () => {
-      offMove();
-      offSync();
-      offMenu();
-      offAuto();
-      offPanes();
-      offDrag();
-      offOverlayClick();
-      offOverlayAction();
-      offClick();
-      offRange();
-      if (rangeTimer) clearTimeout(rangeTimer);
-    };
-  }, [port, chartId, instrumentId, timeframe, runtime, onMenu]);
+  useChartInteractions({
+    barsRef,
+    calendarIdRef,
+    chartId,
+    chartRef,
+    instrumentId,
+    loadEarlierRef,
+    onMenu,
+    port,
+    replayRef,
+    runtime,
+    setHover,
+    timeframe,
+  });
 
   // Viewport sync from other charts.
   const range = chart.visible_range;
@@ -1204,18 +537,15 @@ export function ChartPane({
   const market =
     instrument?.listing_exchange ??
     (isExchangeCalendar(calendarId) ? EXCHANGE_HOURS[calendarId].market : '');
-  const currency = rate ? null : (instrument?.key.quote ?? null);
 
   const shown = hover ?? lastBar;
-  const direction = shown && shown.close >= shown.open ? 'j-pos' : 'j-neg';
-  const {venue, venueMarketId} = parseInstrumentId(instrumentId);
+  const {venueMarketId} = parseInstrumentId(instrumentId);
   const shownBars = shownRef.current;
   const shownIndex = shown
     ? shownBars.findIndex(bar => bar.timeMs === shown.timeMs)
     : -1;
   const previousClose =
     shownIndex > 0 ? (shownBars[shownIndex - 1]?.close ?? null) : null;
-  const linkIndex = LINK_GROUPS.indexOf(chart.link_group ?? null);
   return (
     <section
       className={`pane ${active ? 'pane--active' : ''}`}
@@ -1227,216 +557,32 @@ export function ChartPane({
       }}
     >
       <ProvenanceRibbon state={effectiveState} />
-      <header className="pane__header">
-        <div className="pane__title">
-          {statusLine.title && (
-            <>
-              <strong className="pane__symbol" data-testid="pane-symbol">
-                {instrument?.display_symbol ?? venueMarketId}
-              </strong>
-              <span className="pane__chip">{VENUE_NAMES[venue]}</span>
-            </>
-          )}
-          {priceAdjustment && (
-            <span
-              className="pane__chip"
-              data-testid="price-adjustment"
-              title={
-                priceAdjustment === 'ALL'
-                  ? 'Provider-adjusted historical OHLC for splits, dividends and other corporate actions. Volume stays as reported. History can change after later actions; this is not point-in-time data.'
-                  : priceAdjustment === 'SPLIT'
-                    ? 'Historical OHLC normalized for stock splits using provider data. Current quotes and order prices remain native.'
-                    : 'Unadjusted prices. Corporate actions may create visible price gaps.'
-              }
-            >
-              {priceAdjustment === 'ALL'
-                ? 'Adjusted · splits & dividends'
-                : priceAdjustment === 'SPLIT'
-                  ? 'Split adjusted'
-                  : 'Raw prices'}
-            </span>
-          )}
-          {instrument?.listing_exchange && (
-            <span
-              className="pane__chip"
-              title={`Listed on ${instrument.listing_exchange}${currency ? `, quoted in ${currency}` : ''}`}
-              data-testid="listing-exchange"
-            >
-              {instrument.listing_exchange}
-              {currency ? ` · ${currency}` : ''}
-            </span>
-          )}
-          {access.delay && (
-            <span
-              className="pane__chip pane__chip--warning"
-              data-testid="data-delay"
-              title={`${access.delay}: this deployment receives delayed data for this venue`}
-            >
-              {access.delay}
-            </span>
-          )}
-          {access.missingCredentials && (
-            <span
-              className="pane__chip pane__chip--danger"
-              data-testid="missing-credentials"
-              title={access.missingCredentials}
-            >
-              No API key
-            </span>
-          )}
-          {rate && (
-            <span className="pane__chip" title="Published yield in percent">
-              Yield %
-            </span>
-          )}
-          <span className="pane__chip" title={timeframeTitle(timeframe)}>
-            {timeframe}
-          </span>
-          {!replay &&
-            status.phase === 'ready' &&
-            countdown.kind === 'closes' && (
-              <span
-                className="pane__chip pane__countdown j-tabular"
-                title={
-                  calendar.continuous
-                    ? 'Time until this bar closes (UTC calendar)'
-                    : `Time until this bar closes (${market} session calendar)`
-                }
-                data-testid="bar-countdown"
-              >
-                {formatCountdown(countdown.ms)}
-              </span>
-            )}
-          {!calendar.continuous && (
-            <MarketStatusBadge
-              calendar={calendar}
-              market={market}
-              nowMs={now}
-            />
-          )}
-          <button
-            type="button"
-            className="pane__chip pane__chip--button"
-            data-testid="link-group"
-            title="Link group: linked charts follow each other when sync is on"
-            aria-label={`${chart.link_group ? `Link ${chart.link_group}` : 'Unlinked'}: change link group`}
-            onClick={() =>
-              void runtime.dispatch({
-                type: 'setLinkGroup',
-                chartId,
-                group:
-                  LINK_GROUPS[(linkIndex + 1) % LINK_GROUPS.length] ?? null,
-              })
-            }
-          >
-            {chart.link_group ? `Link ${chart.link_group}` : 'Unlinked'}
-          </button>
-          <label className="sr-only" htmlFor={`feed-mode-${chartId}`}>
-            Feed mode
-          </label>
-          <select
-            id={`feed-mode-${chartId}`}
-            className="pane__feed"
-            value={chart.feed_mode === 'REPLAY' ? 'AUTO' : chart.feed_mode}
-            title="Requested market-data transport"
-            // The options are exactly `FEED_MODES`.
-            onChange={event =>
-              void runtime.dispatch({
-                type: 'setFeedMode',
-                chartId,
-                feedMode: event.target.value as FeedMode,
-              })
-            }
-          >
-            {FEED_MODES.map(([mode, label]) => (
-              <option key={mode} value={mode}>
-                {label}
-              </option>
-            ))}
-          </select>
-          {compare.map(entry => (
-            <span
-              key={entry.instrumentId}
-              className="pane__compare"
-              style={{borderColor: entry.color, color: entry.color}}
-              data-testid={`compare-chip-${entry.instrumentId}`}
-              title={entry.error ?? `Compared on the left % axis`}
-            >
-              {symbolOf(entry.instrumentId)}
-              {entry.error ? ' (unavailable)' : ''}
-              <button
-                type="button"
-                aria-label={`Stop comparing ${symbolOf(entry.instrumentId)}`}
-                onClick={() =>
-                  void runtime.dispatch({
-                    type: 'setCompare',
-                    chartId,
-                    instrumentIds: (chart.compare ?? []).filter(
-                      id => id !== entry.instrumentId
-                    ),
-                  })
-                }
-              >
-                <X size={11} aria-hidden="true" />
-              </button>
-            </span>
-          ))}
-        </div>
-        <dl
-          className="pane__ohlc j-tabular"
-          data-testid="status-line"
-          aria-label={
-            rate
-              ? 'Open, high, low, close'
-              : 'Open, high, low, close and volume'
-          }
-        >
-          {(statusLine.ohlc
-            ? (['open', 'high', 'low', 'close'] as const)
-            : []
-          ).map(key => (
-            <div key={key}>
-              <dt>{key.charAt(0).toUpperCase()}</dt>
-              <dd className={key === 'close' ? direction : undefined}>
-                {shown
-                  ? formatInstrumentPrice(String(shown[key]), instrument)
-                  : '—'}
-              </dd>
-            </div>
-          ))}
-          {statusLine.change && (
-            <div
-              data-testid="bar-change"
-              title="Change of the selected bar against the previous close"
-            >
-              <dt className="sr-only">Change</dt>
-              <dd className={direction}>
-                {barChangeText(shown, previousClose, instrument)}
-              </dd>
-            </div>
-          )}
-          {!rate && statusLine.volume && (
-            <div
-              data-testid="bar-volume"
-              title="Volume of the selected bar; follows the crosshair and replay cursor"
-            >
-              <dt>V</dt>
-              <dd aria-label="Bar volume">
-                {formatVolume(shown?.volume, instrument, numberStyle)}
-              </dd>
-            </div>
-          )}
-        </dl>
-        <div className="pane__meta">
-          {headerActions}
-          <ProvenanceBadge state={effectiveState} ageMs={ageMs} />
-          {status.lastUpdateMs !== null && (
-            <span className="pane__asof j-tabular">
-              as of {formatUtcTime(status.lastUpdateMs, true)}
-            </span>
-          )}
-        </div>
-      </header>
+      <ChartPaneHeader
+        access={access}
+        ageMs={ageMs}
+        calendar={calendar}
+        chart={chart}
+        chartId={chartId}
+        compare={compare}
+        countdown={countdown}
+        effectiveState={effectiveState}
+        headerActions={headerActions}
+        instrument={instrument}
+        instrumentId={instrumentId}
+        market={market}
+        now={now}
+        numberStyle={numberStyle}
+        priceAdjustment={priceAdjustment}
+        previousClose={previousClose}
+        rate={rate}
+        replay={replay}
+        runtime={runtime}
+        shown={shown}
+        status={status}
+        statusLine={statusLine}
+        symbolOf={symbolOf}
+        timeframe={timeframe}
+      />
       <div
         className="pane__canvas"
         ref={hostRef}
@@ -1551,52 +697,14 @@ export function ChartPane({
           }
         />
       )}
-      {status.phase === 'loading' && (
-        <div className="pane__overlay j-muted">Loading candles…</div>
-      )}
-      {status.phase === 'empty' && (
-        <div className="pane__overlay">
-          <div className="j-empty">
-            <strong>No candles for this range</strong>
-            <p>
-              The venue returned no bars for {venueMarketId} on {timeframe}. Try
-              another timeframe.
-            </p>
-          </div>
-        </div>
-      )}
-      {status.phase === 'error' && (
-        <div className="pane__overlay" role="alert">
-          <div className="j-empty">
-            <strong>Candles didn’t load</strong>
-            <p>{status.error}</p>
-            <p>Check the market engine connection, then retry.</p>
-            <button
-              className="j-btn"
-              onClick={() => void setLoadAttempt(n => n + 1)}
-            >
-              Retry candles
-            </button>
-          </div>
-        </div>
-      )}
-      {status.phase === 'ready' && status.error && (
-        <div className="pane__stale j-notice j-notice--danger" role="alert">
-          History request failed: {status.error}{' '}
-          <button
-            className="j-btn"
-            onClick={() => void setLoadAttempt(n => n + 1)}
-          >
-            Retry candles
-          </button>
-        </div>
-      )}
-      {effectiveState === 'STALE' && status.phase === 'ready' && (
-        <div className="pane__stale j-notice j-notice--danger" role="status">
-          No update for {formatAge(ageMs)}. Prices may be out of date; new
-          exposure is blocked server-side until the feed recovers.
-        </div>
-      )}
+      <ChartPaneOverlays
+        ageMs={ageMs}
+        effectiveState={effectiveState}
+        setLoadAttempt={setLoadAttempt}
+        status={status}
+        timeframe={timeframe}
+        venueMarketId={venueMarketId}
+      />
     </section>
   );
 }

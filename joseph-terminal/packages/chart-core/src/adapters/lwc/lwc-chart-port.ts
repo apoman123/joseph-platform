@@ -6,10 +6,16 @@
 
 /**
  * @fileoverview Lightweight Charts (LWC, Apache-2.0) implementation of
- * `ChartPort`.
+ * `ChartPort`: the stateful orchestrator that owns the chart lifecycle
+ * (chart creation, series and pane management, data updates and pointer
+ * interaction).
  *
- * This is the only module that imports `lightweight-charts`. It uses public
- * APIs only: series, price lines, the markers plugin and series primitives.
+ * This module and its `lwc-*` siblings are the only code that imports
+ * `lightweight-charts`, using public APIs only: series, price lines, the
+ * markers plugin and series primitives. The pure pieces live in the
+ * siblings: pane layout math (`lwc-pane-layout`), appearance mapping to
+ * library options (`lwc-chart-options`), boundary conversions
+ * (`lwc-conversions`) and series primitives (`lwc-primitives`).
  *
  * Conversions at the boundary: port times (UTC ms) become LWC
  * `UTCTimestamp`s (whole seconds) and back; times map to LWC logical bar
@@ -24,36 +30,26 @@ import {
   AreaSeries,
   BarSeries,
   CandlestickSeries,
-  ColorType,
   CrosshairMode,
   HistogramSeries,
   LineSeries,
   LineStyle,
   PriceScaleMode,
-  TickMarkType,
   createChart,
   createSeriesMarkers,
   createTextWatermark,
   type AutoscaleInfo,
-  type ChartOptions,
-  type DeepPartial,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
   type ISeriesMarkersPluginApi,
-  type ISeriesPrimitive,
-  type ISeriesPrimitiveAxisView,
   type ITextWatermarkPluginApi,
-  type IPrimitivePaneRenderer,
-  type IPrimitivePaneView,
   type Logical,
   type LogicalRange,
   type MouseEventParams,
-  type SeriesAttachedParameter,
-  type SeriesMarker,
   type SeriesType,
+  type TickMarkType,
   type Time,
-  type UTCTimestamp,
 } from 'lightweight-charts';
 import {barRises, defaultAppearance, labelTimeZone} from '../../appearance';
 import type {
@@ -76,7 +72,6 @@ import type {
 import type {
   MarkerOverlay,
   OverlayLayer,
-  OverlayLineStyle,
   PriceLineOverlay,
 } from '../../overlay-model';
 import {paintOverlays} from '../../overlay-painter';
@@ -87,51 +82,32 @@ import {
   timeScaleLabelsFor,
   zonedCrosshairLabel,
   zonedTickLabel,
-  type TickLabelKind,
 } from '../../time-scale';
 import {heikinAshiBar, toHeikinAshi} from '../../transforms/heikin-ashi';
-import {TIMEFRAME_MS, stepDecimals, type ChartType} from '@joseph/contracts';
+import {stepDecimals} from '@joseph/contracts';
+import {
+  TICK_KINDS,
+  chartOptionsFor,
+  lineStyleOf,
+  scaleModeFor,
+  seriesStyleFor,
+  TRANSPARENT,
+} from './lwc-chart-options';
+import {indexFor, logicalToX, toLwcMarker, toTime} from './lwc-conversions';
+import {normalizeShares, paneStretchFactors} from './lwc-pane-layout';
+import {AxisLabelPrimitive, HostPrimitive} from './lwc-primitives';
+
+export {
+  chartOptionsFor,
+  scaleModeFor,
+  seriesStyleFor,
+} from './lwc-chart-options';
+export {logicalToX, toLwcMarker} from './lwc-conversions';
 
 /** Pixel tolerance for grabbing a draggable price line. */
 const DRAG_TOLERANCE_PX = 6;
 /** Movement (px) after which a press is a drag rather than a click. */
 const CLICK_SLOP_PX = 4;
-/** Share of the chart height given to the volume pane. */
-const VOLUME_PANE_SHARE = 0.14;
-/** Share of the chart height given to each study pane. */
-const STUDY_PANE_SHARE = 0.16;
-/** Smallest share kept for the price pane. */
-const MIN_PRICE_PANE_SHARE = 0.45;
-
-/** Tick label kinds by the chart library's tick mark type. */
-const TICK_KINDS: Readonly<Record<TickMarkType, TickLabelKind>> = {
-  [TickMarkType.Year]: 'year',
-  [TickMarkType.Month]: 'month',
-  [TickMarkType.DayOfMonth]: 'day',
-  [TickMarkType.Time]: 'time',
-  [TickMarkType.TimeWithSeconds]: 'seconds',
-};
-
-/**
- * Builds the time index of the main series' bars.
- * @param bars Bars on the main series.
- * @param config Series configuration (null before `setSeries`).
- * @return Index (session-aware for exchange calendars).
- */
-function indexFor(
-  bars: readonly ChartBar[],
-  config: SeriesConfig | null
-): TimeIndex {
-  // Without a timeframe yet, extrapolate by one minute per bar.
-  if (!config) return new TimeIndex(bars, 60_000);
-  return new TimeIndex(
-    bars,
-    TIMEFRAME_MS[config.timeframe],
-    config.calendar
-      ? {calendar: config.calendar, timeframe: config.timeframe}
-      : null
-  );
-}
 
 /** Native objects backing one study pane. */
 interface StudyState {
@@ -143,339 +119,6 @@ interface StudyState {
   primitive: HostPrimitive | null;
   /** Shape the series was created with. */
   style: StudyPaneSpec['style'] | null;
-}
-
-/**
- * Converts milliseconds to an LWC UTC timestamp (whole seconds; the
- * shortest timeframe is one second, so no bar start loses precision).
- * @param timeMs UTC ms.
- * @return LWC time.
- */
-function toTime(timeMs: number): UTCTimestamp {
-  return Math.floor(timeMs / 1000) as UTCTimestamp;
-}
-
-/**
- * Maps an overlay line style to the LWC line style.
- * @param style Overlay line style.
- * @return LWC line style.
- */
-function lineStyleOf(style: OverlayLineStyle): LineStyle {
-  if (style === 'dashed') return LineStyle.Dashed;
-  if (style === 'dotted') return LineStyle.Dotted;
-  return LineStyle.Solid;
-}
-
-/** Fully transparent colour (hidden candle bodies). */
-const TRANSPARENT = 'rgba(0, 0, 0, 0)';
-
-/**
- * Builds the chart-wide library options of an appearance: background,
- * text, grid, crosshair, borders and the right margin.
- * @param look Appearance.
- * @return Partial chart options.
- */
-export function chartOptionsFor(
-  look: ChartAppearance
-): DeepPartial<ChartOptions> {
-  const c = look.colors;
-  return {
-    layout: {
-      background: c.backgroundBottom
-        ? {
-            type: ColorType.VerticalGradient,
-            topColor: c.background,
-            bottomColor: c.backgroundBottom,
-          }
-        : {type: ColorType.Solid, color: c.background},
-      textColor: c.text,
-      fontSize: look.textSize,
-      panes: {
-        separatorColor: c.border,
-        separatorHoverColor: withAlpha(c.crosshair, 0.35),
-      },
-    },
-    grid: {
-      vertLines: {color: c.gridVert, visible: look.gridVert},
-      horzLines: {color: c.gridHorz, visible: look.gridHorz},
-    },
-    crosshair: {
-      vertLine: {
-        color: c.crosshair,
-        style: lineStyleOf(look.crosshairStyle),
-        labelBackgroundColor: c.border,
-      },
-      horzLine: {
-        color: c.crosshair,
-        style: lineStyleOf(look.crosshairStyle),
-        labelBackgroundColor: c.border,
-      },
-    },
-    timeScale: {borderColor: c.border, rightOffset: look.rightOffset},
-  };
-}
-
-/**
- * Builds the style options of the main series for a chart type.
- * @param chartType Chart type.
- * @param look Appearance.
- * @return Series options (colours, visibility of parts, last price).
- */
-export function seriesStyleFor(
-  chartType: ChartType,
-  look: ChartAppearance
-): Record<string, unknown> {
-  const c = look.colors;
-  const common = {
-    priceLineVisible: look.lastPriceLine,
-    lastValueVisible: look.lastPriceLabel,
-  };
-  switch (chartType) {
-    case 'bars':
-      return {...common, upColor: c.up, downColor: c.down};
-    case 'line':
-      return {...common, color: c.line, lineWidth: look.lineWidth};
-    case 'area':
-      return {
-        ...common,
-        lineColor: c.line,
-        lineWidth: look.lineWidth,
-        topColor: withAlpha(c.line, 0.28),
-        bottomColor: withAlpha(c.line, 0.02),
-      };
-    default:
-      return {
-        ...common,
-        upColor: look.bodyVisible ? c.up : TRANSPARENT,
-        downColor: look.bodyVisible ? c.down : TRANSPARENT,
-        borderVisible: look.bordersVisible,
-        borderUpColor: c.borderUp,
-        borderDownColor: c.borderDown,
-        wickVisible: look.wicksVisible,
-        wickUpColor: c.wickUp,
-        wickDownColor: c.wickDown,
-      };
-  }
-}
-
-/**
- * Maps the chart's price scale mode to the library's. Compared symbols
- * merged into the main scale need a relative scale, so a linear or log
- * scale then shows percent.
- * @param mode Chart price scale mode.
- * @param merged Whether compared symbols share the main scale.
- * @return Library mode.
- */
-export function scaleModeFor(
-  mode: SeriesConfig['priceScale'],
-  merged: boolean
-): PriceScaleMode {
-  if (mode === 'indexed') return PriceScaleMode.IndexedTo100;
-  if (mode === 'percent' || merged) return PriceScaleMode.Percentage;
-  if (mode === 'log') return PriceScaleMode.Logarithmic;
-  return PriceScaleMode.Normal;
-}
-
-/**
- * Converts a fractional logical index to an x coordinate.
- *
- * LWC 5.3 places whole indices only: `logicalToCoordinate` returns 0 for a
- * fraction, which would draw times inside a bar, in a session gap or at an
- * unaligned future anchor at the left edge. The x is interpolated linearly
- * between the two neighbouring whole indices, which are one bar spacing
- * apart. LWC places any whole index, with or without a bar, so past the
- * last bar (and before the first) the same pair extrapolates by the bar
- * spacing.
- * @param logical Logical index (fractions, negative and past-the-end values
- *     allowed).
- * @param indexToX Returns the x of a whole logical index, or null when the
- *     time scale is empty.
- * @return X coordinate, or null when the time scale is empty.
- */
-export function logicalToX(
-  logical: number,
-  indexToX: (index: number) => number | null
-): number | null {
-  const lower = Math.floor(logical);
-  const lowerX = indexToX(lower);
-  if (lowerX === null || lower === logical) return lowerX;
-  const upperX = indexToX(lower + 1);
-  if (upperX === null) return null;
-  return lowerX + (logical - lower) * (upperX - lowerX);
-}
-
-/**
- * Maps a marker model to an LWC marker.
- * @param marker Marker model.
- * @param theme Theme that resolves the marker's tone.
- * @param snap Returns the start of the bar containing a time, or null when
- *     there are no bars (the marker's own time is then used).
- * @return LWC marker.
- */
-export function toLwcMarker(
-  marker: MarkerOverlay,
-  theme: ChartTheme,
-  snap: (timeMs: number) => number | null
-): SeriesMarker<Time> {
-  const position =
-    marker.position === 'above'
-      ? 'aboveBar'
-      : marker.position === 'below'
-        ? 'belowBar'
-        : 'inBar';
-  const shape =
-    marker.shape === 'arrow-up'
-      ? 'arrowUp'
-      : marker.shape === 'arrow-down'
-        ? 'arrowDown'
-        : marker.shape;
-  return {
-    time: toTime(snap(marker.timeMs) ?? marker.timeMs),
-    position,
-    shape,
-    color: marker.color ?? toneColor(theme, marker.tone),
-    text: marker.text ?? '',
-  };
-}
-
-/** Pane view that delegates painting to the port. */
-class PaintView implements IPrimitivePaneView {
-  /**
-   * Creates the view.
-   * @param paint Paint callback in CSS pixels.
-   * @param order Whether the view paints above or below the series.
-   */
-  constructor(
-    private readonly paint: (ctx: CanvasRenderingContext2D) => void,
-    private readonly order: 'top' | 'bottom' = 'top'
-  ) {}
-
-  /**
-   * Returns the z-order: above every series in the pane, or below them for
-   * background layers.
-   * @return Z order.
-   */
-  zOrder(): 'top' | 'bottom' {
-    return this.order;
-  }
-
-  /**
-   * Returns a renderer that calls the paint callback.
-   * @return Renderer.
-   */
-  renderer(): IPrimitivePaneRenderer {
-    return {
-      draw: target => {
-        // Media space is CSS pixels with the device pixel ratio already
-        // applied, which is what `CanvasLayer.draw` promises its layers.
-        target.useMediaCoordinateSpace(({context}) => {
-          this.paint(context);
-        });
-      },
-    };
-  }
-}
-
-/** Series primitive hosting overlay boxes and custom canvas layers. */
-class HostPrimitive implements ISeriesPrimitive<Time> {
-  private requestUpdate: (() => void) | null = null;
-  private readonly views: readonly IPrimitivePaneView[];
-
-  /**
-   * Creates the primitive.
-   * @param paint Paint callback.
-   * @param paintBehind Optional paint callback below the pane's series.
-   */
-  constructor(
-    paint: (ctx: CanvasRenderingContext2D) => void,
-    paintBehind?: (ctx: CanvasRenderingContext2D) => void
-  ) {
-    this.views = paintBehind
-      ? [new PaintView(paintBehind, 'bottom'), new PaintView(paint)]
-      : [new PaintView(paint)];
-  }
-
-  /**
-   * Stores the update hook.
-   * @param param Attachment parameters.
-   */
-  attached(param: SeriesAttachedParameter<Time>): void {
-    this.requestUpdate = param.requestUpdate;
-  }
-
-  /** Drops the update hook. */
-  detached(): void {
-    this.requestUpdate = null;
-  }
-
-  /**
-   * Returns pane views.
-   * @return Views.
-   */
-  paneViews(): readonly IPrimitivePaneView[] {
-    return this.views;
-  }
-
-  /** Requests a repaint. */
-  update(): void {
-    this.requestUpdate?.();
-  }
-}
-
-/**
- * Series primitive with one price-axis label below the last price label
- * (the countdown to the bar close).
- */
-class AxisLabelPrimitive implements ISeriesPrimitive<Time> {
-  private requestUpdate: (() => void) | null = null;
-
-  /**
-   * Creates the primitive.
-   * @param label Returns the label to show now, or null for none.
-   */
-  constructor(
-    private readonly label: () => {
-      y: number;
-      text: string;
-      color: string;
-      textColor: string;
-    } | null
-  ) {}
-
-  /**
-   * Stores the update hook.
-   * @param param Attachment parameters.
-   */
-  attached(param: SeriesAttachedParameter<Time>): void {
-    this.requestUpdate = param.requestUpdate;
-  }
-
-  /** Drops the update hook. */
-  detached(): void {
-    this.requestUpdate = null;
-  }
-
-  /**
-   * Returns the label views.
-   * @return One view, or none while no label is shown.
-   */
-  priceAxisViews(): readonly ISeriesPrimitiveAxisView[] {
-    const label = this.label();
-    if (!label) return [];
-    return [
-      {
-        coordinate: () => label.y,
-        text: () => label.text,
-        textColor: () => label.textColor,
-        backColor: () => label.color,
-      },
-    ];
-  }
-
-  /** Requests a repaint. */
-  update(): void {
-    this.requestUpdate?.();
-  }
 }
 
 /** State of an in-progress price-line drag. */
@@ -921,10 +564,7 @@ export class LwcChartPort implements ChartPort {
   private currentShares(): number[] | null {
     const panes = this.chart?.panes() ?? [];
     if (panes.length <= 1) return null;
-    const factors = panes.map(pane => pane.getStretchFactor());
-    const total = factors.reduce((sum, value) => sum + value, 0);
-    if (!(total > 0)) return null;
-    return factors.map(value => Math.round((value / total) * 1000) / 1000);
+    return normalizeShares(panes.map(pane => pane.getStretchFactor()));
   }
 
   /**
@@ -1295,26 +935,8 @@ export class LwcChartPort implements ChartPort {
       this.appliedShares = JSON.stringify(this.currentShares());
       return;
     }
-    const shares = panes
-      .slice(1)
-      .map((_, i) =>
-        i === 0 && this.volume ? VOLUME_PANE_SHARE : STUDY_PANE_SHARE
-      );
-    // Volume keeps its own share as studies accumulate. Only study panes
-    // shrink, so adding indicators cannot squeeze the histogram away.
-    const auxTotal = shares.reduce((sum, share) => sum + share, 0);
-    const volumeShare = this.volume ? VOLUME_PANE_SHARE : 0;
-    const studyTotal = auxTotal - volumeShare;
-    const scale =
-      1 - auxTotal < MIN_PRICE_PANE_SHARE
-        ? (1 - MIN_PRICE_PANE_SHARE - volumeShare) / studyTotal
-        : 1;
-    panes[0]?.setStretchFactor(1 - volumeShare - studyTotal * scale);
-    shares.forEach((share, i) => {
-      panes[i + 1]?.setStretchFactor(
-        i === 0 && this.volume ? share : share * scale
-      );
-    });
+    const factors = paneStretchFactors(panes.length - 1, this.volume !== null);
+    factors.forEach((factor, i) => void panes[i]?.setStretchFactor(factor));
     // Only a user's drag away from these sizes is reported.
     this.appliedShares = JSON.stringify(this.currentShares());
   }

@@ -11,12 +11,14 @@
  */
 
 import type {
+  MarketType,
   ScreenColumn,
   ScreenColumnPin,
   ScreenFilter,
   ScreenInput,
   ScreenRow,
   ScreenSourceOutputs,
+  ScreenView,
   ScreenerSetupInput,
   Timeframe,
   Venue,
@@ -389,4 +391,64 @@ export function migratePresets(value: unknown): ScreenerSetupInput[] {
     });
   }
   return setups;
+}
+
+/** Market types offered for a venue universe. */
+export const MARKET_TYPES: ReadonlyArray<{
+  value: MarketType | '';
+  label: string;
+}> = [
+  {value: '', label: 'All types'},
+  {value: 'perp', label: 'Perpetuals'},
+  {value: 'spot', label: 'Spot'},
+  {value: 'future', label: 'Futures'},
+  {value: 'stock', label: 'Stocks'},
+  {value: 'etf', label: 'ETFs'},
+];
+
+/** The view a screen starts with. */
+export const DEFAULT_VIEW: ScreenView = {
+  sort_column: null,
+  sort_descending: true,
+  hidden: [],
+  mode: 'standard',
+};
+
+/**
+ * Returns the cache key of a source's outputs.
+ * @param scriptId Script id.
+ * @param version Own version, or null.
+ * @return Key.
+ */
+export function outputsKey(scriptId: string, version?: number | null): string {
+  return `${scriptId}@${version ?? 0}`;
+}
+
+/**
+ * Drops filters, hidden columns and the sort that read removed columns.
+ * @param screen Screen with its new columns.
+ * @param view View.
+ * @return Screen and view without references to missing columns.
+ */
+export function pruned(
+  screen: ScreenInput,
+  view: ScreenView
+): [ScreenInput, ScreenView] {
+  const known = new Set(columnIds(screen));
+  const filters = (screen.filters ?? []).filter(
+    rule =>
+      known.has(rule.column) &&
+      (rule.against == null || known.has(rule.against))
+  );
+  return [
+    {...screen, filters},
+    {
+      ...view,
+      hidden: (view.hidden ?? []).filter(id => known.has(id)),
+      sort_column:
+        view.sort_column && known.has(view.sort_column)
+          ? view.sort_column
+          : null,
+    },
+  ];
 }

@@ -64,8 +64,11 @@ describe('module boundaries', () => {
         /from 'lightweight-charts'/.test(readFileSync(file, 'utf8'))
       )
       .map(file => relative(ROOT, file));
-    expect(offenders).toEqual([
+    expect(offenders.sort()).toEqual([
+      'packages/chart-core/src/adapters/lwc/lwc-chart-options.ts',
       'packages/chart-core/src/adapters/lwc/lwc-chart-port.ts',
+      'packages/chart-core/src/adapters/lwc/lwc-conversions.ts',
+      'packages/chart-core/src/adapters/lwc/lwc-primitives.ts',
     ]);
   });
 

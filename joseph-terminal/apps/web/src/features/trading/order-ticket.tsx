@@ -48,7 +48,6 @@ import {
   describeAction,
   equityTimeInForce,
   formatEquityPrice,
-  formatFixed,
   formatShares,
   formatStep,
   isBusy,
@@ -74,12 +73,9 @@ import {
   type TicketInputs,
 } from '@joseph/chart-trading';
 import {
-  ApiError,
   Decimal,
   instrumentCalendarId,
   type AccountSummary,
-  type OrderType,
-  type RiskCheckResult,
   type TimeInForce,
 } from '@joseph/contracts';
 import {
@@ -91,13 +87,16 @@ import {
   type ReactNode,
 } from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
+import {AmendPanel} from './amend-panel';
 import {CancelPanel, ClosePanel} from './chart-trade-panels';
 import {ArmLivePanel, LiveConfirmDialog} from './live-trading';
+import {groupedShares, TYPE_OPTIONS} from './order-ticket-helpers';
 import styles from './trading.module.css';
+import {TicketPreview} from './ticket-preview';
 import type {TradingRuntime} from './trading-runtime';
 import {AccountStatusLine} from './ui/account-status';
 import {errorMessage, useNow, usePolling} from './ui/hooks';
-import {FeedBadge, InstrumentLabel, ModeBadge, Notice} from './ui/primitives';
+import {InstrumentLabel, ModeBadge, Notice} from './ui/primitives';
 
 /** Props of the order ticket. */
 export interface OrderTicketProps {
@@ -105,30 +104,6 @@ export interface OrderTicketProps {
   ctx: WebFeatureContext;
   /** Trading runtime. */
   runtime: TradingRuntime;
-}
-
-/** Order type buttons; the ticket shows the types the account offers. */
-const TYPE_OPTIONS: ReadonlyArray<{type: OrderType; label: string}> = [
-  {type: 'market', label: 'Market'},
-  {type: 'limit', label: 'Limit'},
-  {type: 'stop_market', label: 'Stop'},
-  {type: 'stop_limit', label: 'Stop limit'},
-];
-
-/**
- * Returns the badge classes for a risk check outcome.
- * @param outcome Check outcome.
- * @return `j-badge` plus its modifier: live for a pass, stale for a failure,
- *     sodium for a warning or unknown, muted for a skip.
- */
-function outcomeClass(outcome: RiskCheckResult['outcome']): string {
-  return {
-    PASS: 'j-badge j-badge--live',
-    FAIL: 'j-badge j-badge--stale',
-    WARN: 'j-badge j-badge--sodium',
-    SKIP: 'j-badge j-badge--muted',
-    UNKNOWN: 'j-badge j-badge--sodium',
-  }[outcome];
 }
 
 /**
@@ -1090,111 +1065,16 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
         ))}
 
         {previewCurrent && state.preview && (
-          <div
-            className={styles.preview}
-            data-testid="ticket-preview"
-            aria-live="polite"
-          >
-            <h3>Preview</h3>
-            <dl className={styles.facts}>
-              <dt>Quantity</dt>
-              <dd className="j-tabular">
-                {equity && precision
-                  ? formatShares(
-                      precision,
-                      Decimal.parse(state.preview.normalized.quantity_base)
-                    )
-                  : precision
-                    ? `${formatStep(
-                        state.preview.normalized.quantity_base,
-                        precision.lot_size
-                      )} ${base}`
-                    : `${state.preview.normalized.quantity_base} ${base}`}
-              </dd>
-              {state.preview.normalized.limit_price && (
-                <>
-                  <dt>Limit</dt>
-                  <dd className="j-tabular">
-                    {equity && precision
-                      ? formatEquityPrice(
-                          precision,
-                          Decimal.parse(state.preview.normalized.limit_price)
-                        )
-                      : precision
-                        ? formatStep(
-                            state.preview.normalized.limit_price,
-                            precision.tick_size
-                          )
-                        : state.preview.normalized.limit_price}
-                  </dd>
-                </>
-              )}
-              {equity && (
-                <>
-                  <dt>Time in force</dt>
-                  <dd>{state.preview.normalized.time_in_force}</dd>
-                </>
-              )}
-              <dt>Notional</dt>
-              <dd className="j-tabular">
-                {formatFixed(state.preview.notional, 2)}
-                {equity && currency ? ` ${currency}` : ''}
-              </dd>
-              <dt>Estimated fee</dt>
-              <dd className="j-tabular">
-                {formatFixed(state.preview.estimated_fee, 4)}
-              </dd>
-              <dt>{equity ? 'Cash required' : 'Margin required'}</dt>
-              <dd className="j-tabular">
-                {formatFixed(state.preview.margin_required, 2)}
-              </dd>
-              <dt>Estimated slippage</dt>
-              <dd className="j-tabular">
-                {state.preview.estimated_slippage_pct
-                  ? `${state.preview.estimated_slippage_pct}%`
-                  : 'None for resting orders'}
-              </dd>
-              <dt>{equity ? 'Last' : 'Mark'}</dt>
-              <dd className="j-tabular">
-                {state.preview.mark_price ?? '—'}{' '}
-                {meta.feedState && <FeedBadge state={meta.feedState} />}
-              </dd>
-            </dl>
-            <p className={styles.meta}>
-              {state.preview.protection.note ||
-                (state.preview.protection.native_stop_loss
-                  ? 'Stop-loss is held natively by the venue.'
-                  : 'The venue has no native stop-loss; any stop is software-managed and not guaranteed.')}
-            </p>
-            <ul className={styles.checks} aria-label="Risk checks">
-              {state.preview.risk.checks.map(check => (
-                <li key={check.check}>
-                  <span className={outcomeClass(check.outcome)}>
-                    {check.outcome.toLowerCase()}
-                  </span>
-                  <span>{check.message}</span>
-                </li>
-              ))}
-            </ul>
-            {state.preview.warnings.map(w => (
-              <p key={w} className={styles.meta}>
-                {w}
-              </p>
-            ))}
-            {!state.preview.allowed && (
-              <Notice tone="danger">
-                This order is {state.preview.risk.decision.toLowerCase()}ed by
-                risk checks. Fix the failing checks and preview again.
-              </Notice>
-            )}
-            {state.preview.allowed &&
-              remainingMs > 0 &&
-              state.phase === 'PREVIEWED' && (
-                <p className={styles.meta}>
-                  Preview valid for {Math.ceil(remainingMs / 1000)}s
-                </p>
-              )}
-          </div>
+          <TicketPreview
+            preview={state.preview}
+            phase={state.phase}
+            equity={equity}
+            precision={precision}
+            base={base}
+            currency={currency}
+            feedState={meta.feedState}
+            remainingMs={remainingMs}
+          />
         )}
 
         {state.error && (
@@ -1314,89 +1194,5 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
         />
       )}
     </section>
-  );
-}
-
-/**
- * Formats a whole share count with thousands separators.
- * @param shares Share count.
- * @return Text such as `1,000`.
- */
-function groupedShares(shares: Decimal): string {
-  return formatFixed(shares.toString(), 0);
-}
-
-/**
- * Renders the confirmation for an order line dragged on the chart. Nothing
- * is amended until the user confirms here.
- * @param props Feature context and trading runtime.
- * @return Panel element, or null when no amendment is pending.
- */
-function AmendPanel({ctx, runtime}: OrderTicketProps): ReactNode {
-  const draft = useStore(runtime.amend);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (!draft) return null;
-  const precision = runtime.precisionFor(draft.order.instrument_id);
-  const fmt = (value: string) =>
-    precision ? formatStep(value, precision.tick_size) : value;
-  const confirm = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      // `expected_version` makes the engine refuse the amendment if the
-      // order changed since it was drawn.
-      await ctx.clients.execution.amendOrder(draft.order.order_id, {
-        [draft.field]: draft.price,
-        expected_version: draft.order.version,
-      });
-      ctx.notifier.notify(
-        `Amendment sent. The order moves to ${fmt(draft.price)} once the venue confirms.`,
-        'success'
-      );
-      runtime.amend.set(null);
-      void runtime.refreshOrders();
-    } catch (err) {
-      setError(
-        err instanceof ApiError && err.body.code === 'LIVE_NOT_ARMED'
-          ? 'Live trading is not armed for this account. Arm it in the order ticket (Live) before amending LIVE orders.'
-          : errorMessage(err)
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div
-      className={styles.amend}
-      role="group"
-      aria-label="Amend order"
-      data-testid="amend-panel"
-    >
-      <p>
-        Move {draft.order.side} {draft.order.order_type.replace('_', '-')}{' '}
-        {draft.order.quantity_base} from {fmt(draft.from)} to{' '}
-        <strong className="j-course">{fmt(draft.price)}</strong>?
-      </p>
-      {error && <Notice tone="danger">{error}</Notice>}
-      <div className={styles.inline}>
-        <button
-          type="button"
-          className="j-btn j-btn--ghost"
-          onClick={() => void runtime.amend.set(null)}
-          disabled={busy}
-        >
-          Keep current price
-        </button>
-        <button
-          type="button"
-          className="j-btn j-btn--primary"
-          onClick={() => void confirm()}
-          disabled={busy}
-        >
-          {busy ? 'Sending…' : `Move order to ${fmt(draft.price)}`}
-        </button>
-      </div>
-    </div>
   );
 }
