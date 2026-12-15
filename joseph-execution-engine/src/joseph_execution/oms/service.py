@@ -43,10 +43,12 @@ from joseph_execution.domain import intents
 from joseph_execution.domain import market
 from joseph_execution.domain import orders
 from joseph_execution.domain import positions
-from joseph_execution.domain import risk
 from joseph_execution.domain import simulation
 from joseph_execution.oms import equity_inputs
+from joseph_execution.oms import order_helpers
 from joseph_execution.oms import preview as preview_lib
+from joseph_execution.oms import results
+from joseph_execution.oms import settings as oms_settings
 from joseph_execution.oms import valuation
 from joseph_execution.ports import market as market_port
 from joseph_execution.ports import repositories
@@ -55,6 +57,12 @@ from joseph_execution.ports import trading
 from joseph_execution.risk import context as risk_context
 from joseph_execution.risk import gateway as risk_gateway
 from joseph_execution.risk import limits as risk_limits
+
+# Re-exported so consumers keep importing these names from
+# ``service``.
+OmsSettings = oms_settings.OmsSettings
+PreviewResult = results.PreviewResult
+SubmitResult = results.SubmitResult
 
 _LOG = logging.getLogger(__name__)
 _State = enums.OrderState
@@ -69,138 +77,6 @@ _OPEN_STATES = (
     _State.CANCEL_PENDING,
     _State.UNKNOWN_RECONCILING,
 )
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class OmsSettings:
-    """OMS configuration.
-
-    Attributes:
-        live_trading_enabled: Global LIVE gate (default False); passed to
-            the risk checks.
-        emergency_halt: Platform halt (blocks all new exposure).
-        fees: Fee assumptions of the cost estimates.
-        submit_timeout_s: Timeout of each venue submit, cancel and order
-            query, in seconds.
-        max_resubmits: Resubmissions allowed after the venue confirms an
-            order absent.
-        retry_backoff_ms: Base delay of reconciliation retries, in
-            milliseconds; it doubles per attempt up to 64 times the base.
-        max_reconcile_attempts: Failed venue queries before an order is
-            flagged for manual intervention.
-        inline_dispatch: Send right after commit (else only the outbox
-            worker sends).
-        queue_closed_market_orders: Let DAY market orders for securities
-            queue for the next open while the exchange is closed (where
-            the broker allows it); otherwise they are rejected.
-        twd_limit_factor: Multiplier of USD-sized money risk limits for
-            TWD accounts (``JOSEPH_TWD_LIMIT_FACTOR``).
-    """
-
-    live_trading_enabled: bool = False
-    emergency_halt: bool = False
-    fees: preview_lib.FeeSchedule = dataclasses.field(
-        default_factory=preview_lib.FeeSchedule
-    )
-    submit_timeout_s: float = 5.0
-    max_resubmits: int = 2
-    retry_backoff_ms: int = 1_000
-    max_reconcile_attempts: int = 8
-    inline_dispatch: bool = True
-    queue_closed_market_orders: bool = False
-    twd_limit_factor: decimal.Decimal = risk.DEFAULT_TWD_LIMIT_FACTOR
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class SubmitResult:
-    """Outcome of an intent submission.
-
-    Attributes:
-        intent: Stored intent.
-        decision: Risk decision recorded with the intent.
-        orders: Orders of the intent (primary and protective) in their
-            current state, oldest first; empty when risk denied it.
-        replayed: True when an idempotency key was replayed.
-    """
-
-    intent: intents.OrderIntent
-    decision: risk.RiskDecision
-    orders: tuple[orders.Order, ...]
-    replayed: bool
-
-    def to_contract(self) -> dict[str, object]:
-        """Serializes to the contract ``SubmitIntentResponse``.
-
-        Returns:
-            JSON-compatible dict.
-        """
-        return {
-            "intent": self.intent.to_contract(),
-            "risk": self.decision.to_contract(),
-            "orders": [o.to_contract() for o in self.orders],
-            "replayed": self.replayed,
-        }
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class PreviewResult:
-    """Order preview.
-
-    Attributes:
-        allowed: Whether the risk decision is ALLOW.
-        normalized: Normalized request the token binds.
-        estimates: Cost estimates.
-        quote: Quote used, if any.
-        decision: Risk decision.
-        warnings: Normalization warnings, then the messages of WARN checks.
-        token: Preview token.
-        expires_at_ms: Token expiry, epoch milliseconds.
-        protection: Contract ``ProtectionInfo``: how protective orders
-            would be held.
-    """
-
-    allowed: bool
-    normalized: intents.OrderIntentRequest
-    estimates: preview_lib.Estimates
-    quote: market.MarketQuote | None
-    decision: risk.RiskDecision
-    warnings: tuple[str, ...]
-    token: str
-    expires_at_ms: int
-    protection: dict[str, object]
-
-    def to_contract(self) -> dict[str, object]:
-        """Serializes to the contract ``OrderPreview``.
-
-        Unknown notional, fee and margin are serialized as ``"0"``.
-
-        Returns:
-            JSON-compatible dict.
-        """
-        est = self.estimates
-        zero = decimals.ZERO
-        return {
-            "allowed": self.allowed,
-            "normalized": self.normalized.to_contract(),
-            "notional": decimals.fmt(est.notional or zero),
-            "estimated_fee": decimals.fmt(est.fee or zero),
-            "estimated_slippage_pct": decimals.fmt_optional(est.slippage_pct),
-            "margin_required": decimals.fmt(est.margin_required or zero),
-            "mark_price": decimals.fmt_optional(
-                None if self.quote is None else self.quote.mark
-            ),
-            "best_bid": decimals.fmt_optional(
-                None if self.quote is None else self.quote.best_bid
-            ),
-            "best_ask": decimals.fmt_optional(
-                None if self.quote is None else self.quote.best_ask
-            ),
-            "risk": self.decision.to_contract(),
-            "warnings": list(self.warnings),
-            "preview_token": self.token,
-            "expires_at_ms": self.expires_at_ms,
-            "protection": self.protection,
-        }
 
 
 class OmsService:
@@ -402,7 +278,9 @@ class OmsService:
             warnings=tuple(warnings),
             token=token,
             expires_at_ms=expires,
-            protection=_protection(ctx.capabilities, normalized),
+            protection=order_helpers.protection_info(
+                ctx.capabilities, normalized
+            ),
         )
 
     async def submit_intent(  # noqa: PLR0912, PLR0915 - the order path stays in one function so its gates and writes read in order.
@@ -844,7 +722,9 @@ class OmsService:
             request.mode,
             now,
             lim.max_quote_age_ms,
-            await _venue_balances(adapter, account, request.mode, caps),
+            await order_helpers.venue_balances(
+                adapter, account, request.mode, caps
+            ),
         )
         est = preview_lib.estimate(
             request, instrument, quote, book, self.settings.fees, now_ms=now
@@ -1882,7 +1762,7 @@ class OmsService:
         remaining = order.filled_base
         # Without cached metadata, the precision of the order quantity
         # stands in for the lot.
-        lot_step = self._lots.get(order.instrument_id) or _quantum(
+        lot_step = self._lots.get(order.instrument_id) or order_helpers.quantum(
             order.quantity_base
         )
         for index, leg in enumerate(bracket.take_profit, start=1):
@@ -2228,7 +2108,8 @@ class OmsService:
         """Builds a reduce-only close that can never flip the position.
 
         Securities on board-lot markets close whole board lots first (see
-        ``_security_close_qty``). A partial fraction is floored to the lot.
+        ``order_helpers.security_close_qty``). A partial fraction is
+        floored to the lot.
         Market closes are IOC (immediate-or-cancel); limit closes are DAY
         for securities and GTC otherwise. Nothing is submitted.
 
@@ -2268,7 +2149,9 @@ class OmsService:
         qty = pos.quantity
         security = equities.is_security(pos.instrument_id)
         if security:
-            qty = _security_close_qty(pos.quantity, instrument, order_type)
+            qty = order_helpers.security_close_qty(
+                pos.quantity, instrument, order_type
+            )
         if fraction < decimals.ONE:
             if instrument is None:
                 raise errors.ExecutionError(
@@ -2370,125 +2253,3 @@ class OmsService:
                 pos.to_contract(None, self._clock.now_ms(), True),
                 order.account_id,
             )
-
-
-def _security_close_qty(
-    held: decimal.Decimal,
-    instrument: market.InstrumentMeta | None,
-    order_type: enums.OrderType,
-) -> decimal.Decimal:
-    """Sizes a securities close to what one order may carry.
-
-    Board-lot markets (TWSE, TPEx) cannot mix board and odd lots in one
-    order: above one board lot the close covers the whole lots (close the
-    odd remainder separately); below one lot it is an odd-lot limit order.
-
-    Args:
-        held: Shares held.
-        instrument: Instrument metadata, if known.
-        order_type: Close order type.
-
-    Returns:
-        Shares to close.
-
-    Raises:
-        ExecutionError: ``VALIDATION_FAILED`` for an odd-lot market close.
-    """
-    lot = None if instrument is None else instrument.board_lot
-    kind = equities.lot_kind(held, lot)
-    if kind is equities.LotKind.MIXED:
-        if lot is None:
-            raise AssertionError("a MIXED holding has a board lot")
-        return decimals.floor_to_step(held, lot)
-    if kind is equities.LotKind.ODD and order_type is enums.OrderType.MARKET:
-        raise errors.ExecutionError(
-            "VALIDATION_FAILED",
-            "odd-lot positions close with a limit order (DAY)",
-        )
-    return held
-
-
-def _quantum(value: decimal.Decimal) -> decimal.Decimal:
-    """Returns the smallest increment implied by a decimal's exponent.
-
-    Trailing zeros do not count, and integers give 1.
-
-    Args:
-        value: Finite quantity such as ``0.010``.
-
-    Returns:
-        Increment such as ``0.01``.
-    """
-    exponent = value.normalize().as_tuple().exponent
-    if not isinstance(exponent, int):
-        raise AssertionError("order quantities are finite")
-    return decimal.Decimal(1).scaleb(min(exponent, 0))
-
-
-def _protection(
-    caps: accounts.TradingCapabilities | None,
-    request: intents.OrderIntentRequest,
-) -> dict[str, object]:
-    """Describes how protective orders would be held.
-
-    Args:
-        caps: Negotiated capabilities; ``None`` (unknown) counts as no
-            native protective orders.
-        request: Request.
-
-    Returns:
-        Contract ``ProtectionInfo``.
-    """
-    native_sl = bool(caps and caps.native_stop_loss)
-    native_tp = bool(caps and caps.native_take_profit)
-    if request.bracket.empty:
-        note = "No protective orders requested."
-    elif native_sl and native_tp:
-        note = (
-            "Stop-loss and take-profit are placed at the venue as "
-            "reduce-only trigger orders after the entry fills."
-        )
-    else:
-        note = (
-            "Protective orders are software-managed by Joseph and are "
-            "not guaranteed; Auto-Live refuses this path."
-        )
-    return {
-        "native_stop_loss": native_sl,
-        "native_take_profit": native_tp,
-        "note": note,
-    }
-
-
-async def _venue_balances(
-    adapter: trading.TradingAdapter,
-    account: accounts.Account,
-    mode: enums.OrderMode,
-    caps: accounts.TradingCapabilities | None,
-) -> trading.VenueAccountSnapshot | None:
-    """Fetches venue balances for LIVE risk checks on a venue account.
-
-    Only an ``AVAILABLE`` adapter is asked (so a closed gate or missing
-    credentials never cause network calls); failures yield ``None``, which
-    keeps the margin check UNKNOWN and the order blocked.
-
-    Args:
-        adapter: Venue adapter.
-        account: Account.
-        mode: Order mode.
-        caps: Negotiated capabilities.
-
-    Returns:
-        Snapshot or ``None``.
-    """
-    if (
-        mode is not enums.OrderMode.LIVE
-        or account.starting_equity is not None
-        or caps is None
-        or caps.status is not enums.TradingStatus.AVAILABLE
-    ):
-        return None
-    try:
-        return await adapter.account_snapshot(account.account_id)
-    except errors.ExecutionError:
-        return None
