@@ -57,7 +57,7 @@ jobs:
       JOSEPH_SYSTEM_POSTGRES_URL: ${{ matrix.database == 'postgres' && 'postgres://joseph:joseph@127.0.0.1:5432/joseph' || '' }}
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install 1.94.1 --profile minimal
+      - run: rustup toolchain install 1.94.1 --profile minimal --target wasm32-unknown-unknown
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
