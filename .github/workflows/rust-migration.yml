@@ -92,15 +92,14 @@ jobs:
       - run: rustup toolchain install 1.94.1 --profile minimal
       - run: cargo +1.94.1 test --locked -p joseph-schema-migrations -p joseph-market-store -p joseph-execution-engine
 
-  slice:
+  # The Rust checks are identical across the browser cells and produce
+  # no artifacts the cells consume, so they run once in `checks` instead
+  # of three times inside the matrix. The duplicated cargo suite plus the
+  # fixture image build pushed the webkit cell past the old 25-minute job
+  # budget as the workspace tests grew (three consecutive cancelled runs).
+  checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chromium, firefox, webkit]
-    env:
-      E2E_BROWSER: ${{ matrix.browser }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       # The script-runner tests build Wasm guests with this toolchain.
@@ -127,6 +126,19 @@ jobs:
                   if invalid:
                       sys.exit(f"{name} has forbidden dependencies {invalid}")
           '
+
+  slice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      E2E_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
