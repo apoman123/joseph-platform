@@ -120,19 +120,25 @@ class _FakeResult:
     Attributes:
         metrics: The run's headline metrics.
         bars_count: Bars the run analysed.
+        analytics: The metrics contract bundle; None by default.
     """
 
     def __init__(
-        self, metrics: dict[str, float], bars_count: int = 300
+        self,
+        metrics: dict[str, float],
+        bars_count: int = 300,
+        analytics: Any = None,
     ) -> None:
-        """Stores the metrics and bar count.
+        """Stores the metrics, bar count and analytics bundle.
 
         Args:
             metrics: The run's headline metrics.
             bars_count: Bars the run analysed.
+            analytics: The metrics contract bundle, or None.
         """
         self.metrics = metrics
         self.bars_count = bars_count
+        self.analytics = analytics
 
 
 class _FakeEntry:

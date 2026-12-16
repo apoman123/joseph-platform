@@ -24,6 +24,7 @@ from joseph.domain import errors
 from joseph.domain import instruments
 from joseph.domain import timeframes
 from joseph.scripts import alert_triggers
+from joseph.scripts import analytics as analytics_lib
 
 InstrumentIdStr: TypeAlias = Annotated[
     str,
@@ -605,6 +606,10 @@ class ScriptRun(pydantic.BaseModel):
             against; the service fetches its closes aligned with the run's
             bars, and the report computes the alpha, beta and information
             ratio. Strategies only.
+        include_analytics: Attach the metrics contract bundle
+            (``analytics``) to a strategy's result when a metrics provider
+            is wired; strategies only. Off by default so the chart hot
+            path stays lean.
         persist: Keep the run in the backtest history
             (``GET /v1/backtests``); strategies only, and the service
             must have a database configured.
@@ -643,6 +648,7 @@ class ScriptRun(pydantic.BaseModel):
         | None
     ) = None
     benchmark_instrument: InstrumentIdStr | None = None
+    include_analytics: bool = False
     persist: bool = False
 
 
@@ -1375,6 +1381,9 @@ class ScriptResult(pydantic.BaseModel):
             (``report`` with every tab, ``fills`` and ``pending`` orders),
             for Pine, Python and Rust strategies alike; left out for other
             roles.
+        analytics: The metrics contract bundle when the request asked
+            for one (``include_analytics``) and a metrics provider is
+            wired; left out otherwise.
         run_id: The id the run was kept under in the backtest history
             (``GET /v1/backtests``); left out unless the run asked to
             persist.
@@ -1418,6 +1427,7 @@ class ScriptResult(pydantic.BaseModel):
     console: ScriptConsole | None = None
     pine: PineResult | None = _sparse()
     strategy: dict[str, pydantic.JsonValue] | None = _sparse()
+    analytics: analytics_lib.MetricsBundle | None = _sparse()
     run_id: str | None = _sparse()
 
 

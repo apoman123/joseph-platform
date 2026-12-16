@@ -28,6 +28,7 @@ from joseph.domain import errors
 from joseph.domain import identity
 from joseph.domain import timeframes
 from joseph.scripts import _race
+from joseph.scripts import analytics as analytics_lib
 from joseph.scripts import classic
 from joseph.scripts import models
 from joseph.scripts import service as script_service
@@ -158,6 +159,9 @@ class CompareRequest(pydantic.BaseModel):
         script_ids: Strategies to race; the nine classic ids by default.
         inputs: Input overrides shared by every strategy.
         settings: Capital and cost knobs.
+        benchmark_instrument: Optional benchmark symbol; when set, each
+            row's analytics bundle carries the benchmark-relative
+            metrics, otherwise those metrics are null. Strategies only.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid")
@@ -169,6 +173,7 @@ class CompareRequest(pydantic.BaseModel):
     script_ids: list[models.ScriptRef] | None = None
     inputs: dict[str, pydantic.JsonValue] = pydantic.Field(default_factory=dict)
     settings: CompareSettings = pydantic.Field(default_factory=CompareSettings)
+    benchmark_instrument: models.InstrumentIdStr | None = None
 
 
 class LeaderboardRow(pydantic.BaseModel):
@@ -185,6 +190,8 @@ class LeaderboardRow(pydantic.BaseModel):
         calmar_ratio: Net profit over the max drawdown; None if absent.
         max_drawdown_pct: The report's max equity drawdown, percent.
         rank: 1-based leaderboard position.
+        analytics: The metrics contract bundle of the run; None when no
+            metrics provider is wired or the run failed.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid")
@@ -198,6 +205,7 @@ class LeaderboardRow(pydantic.BaseModel):
     calmar_ratio: float | None = None
     max_drawdown_pct: float | None = None
     rank: int
+    analytics: analytics_lib.MetricsBundle | None = None
 
 
 class CompareResponse(pydantic.BaseModel):
@@ -289,6 +297,8 @@ class CompareService:
             ),
             slippage_bps=_race.slippage_bps(request.settings.slippage_pct),
             inputs=request.inputs,
+            benchmark_instrument=request.benchmark_instrument,
+            include_analytics=True,
             runs=[models.ScriptBatchItem(script_id=sid) for sid in script_ids],
         )
         outcome = await self._scripts.run_batch(principal, batch)
@@ -342,6 +352,7 @@ def _leaderboard_row(
         "sharpe_ratio": metrics.get("sharpe"),
         "calmar_ratio": metrics.get("return_of_max_drawdown"),
         "max_drawdown_pct": metrics.get("max_drawdown_pct"),
+        "analytics": result.analytics,
     }
 
 

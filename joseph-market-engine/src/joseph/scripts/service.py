@@ -12,6 +12,7 @@ import asyncio
 import collections
 
 from joseph.market_data.app import service as market_service
+from joseph.scripts import analytics as analytics_lib
 from joseph.scripts import authoring
 from joseph.scripts import batches
 from joseph.scripts import catalog as catalog_lib
@@ -69,6 +70,7 @@ class ScriptService(batches.BatchOperations):
         *,
         processes: int = 0,
         runs: runs.BacktestRuns | None = None,
+        analytics: analytics_lib.MetricsProvider | None = None,
     ) -> None:
         """Connects authoring, data and execution.
 
@@ -85,11 +87,16 @@ class ScriptService(batches.BatchOperations):
                 through thirty-two; zero (the default) runs them on threads.
             runs: Backtest run history; required for ``persist`` runs,
                 left out when the service has no database.
+            analytics: The metrics contract provider; strategy runs
+                attach its bundle when the request sets
+                ``include_analytics``. Left out (the default) until the
+                Rust metrics crate lands (Q6).
         """
         self.repository = store
         self.runner = runtime
         self.market_data = market_data
         self._runs = runs
+        self._analytics = analytics
         self.catalog = catalog or catalog_lib.build(
             catalog_lib.CatalogConfig(packages=catalog_lib.NO_PACKAGES)
         )

@@ -27,6 +27,7 @@ from joseph.domain import instruments
 from joseph.domain import timeframes
 from joseph.market_data.adapters import http
 from joseph.market_data.app import service as market_service
+from joseph.scripts import analytics as analytics_lib
 from joseph.scripts import authoring
 from joseph.scripts import catalog as catalog_lib
 from joseph.scripts import execution_cache
@@ -43,6 +44,49 @@ from joseph.scripts import strategy
 from joseph.scripts import worker
 
 
+def _attach_analytics(
+    *,
+    ops: ExecutionOperations,
+    result: models.ScriptResult,
+    script: resolution.ResolvedScript,
+    request: models.ScriptRun,
+    benchmark: dict[str, Any] | None,
+    bars_count: int,
+) -> None:
+    """Attaches the metrics contract bundle to a strategy result.
+
+    Nothing happens unless the request asked for analytics, the run is
+    a strategy and the service was wired with a metrics provider. A
+    provider that raises is a wiring bug, not this function's to
+    swallow: the run fails loudly instead of shipping a wrong bundle.
+
+    Args:
+        ops: The operations host carrying the provider.
+        result: The finished run result; mutated in place.
+        script: The resolved script that ran.
+        request: The run request; reads ``include_analytics``.
+        benchmark: The aligned benchmark context, or None.
+        bars_count: Bars the run evaluated.
+    """
+    provider = ops._analytics
+    if (
+        not request.include_analytics
+        or script.kind != "strategy"
+        or provider is None
+    ):
+        return
+    result.analytics = provider.bundle(
+        analytics_lib.input_from_result(
+            result,
+            script_id=script.script_id,
+            instrument_id=request.instrument_id,
+            tf_seconds=request.tf.duration_ms // 1000,
+            bars_count=bars_count,
+            benchmark=benchmark,
+        )
+    )
+
+
 class ExecutionOperations(
     fetching.FetchingOperations,
     resolution.ResolutionOperations,
@@ -52,6 +96,7 @@ class ExecutionOperations(
 
     if TYPE_CHECKING:
         _runs: runs.BacktestRuns | None
+        _analytics: analytics_lib.MetricsProvider | None
         _slots: asyncio.Semaphore
         catalog: catalog_lib.ScriptCatalog
         catalog_cache: execution_cache.ExecutionCache
@@ -716,6 +761,14 @@ class ExecutionOperations(
             raise errors.ValidationFailedError(
                 "script output does not match the plot/simulation contract"
             ) from None
+        _attach_analytics(
+            ops=self,
+            result=accounted,
+            script=script,
+            request=request,
+            benchmark=benchmark,
+            bars_count=len(bars),
+        )
         if request.persist and self._runs is not None:
             accounted.run_id = run_checks._keep_run(
                 self._runs, script, principal, request, accounted

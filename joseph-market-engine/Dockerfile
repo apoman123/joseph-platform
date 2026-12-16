@@ -36,7 +36,8 @@ COPY joseph-market-engine/src/joseph/market_data/domain/coin_names.json joseph-m
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv build --wheel --out-dir /wheels crates/indicators-py \
  && uv build --wheel --out-dir /wheels crates/pine-py \
- && uv build --wheel --out-dir /wheels crates/backtest-py
+ && uv build --wheel --out-dir /wheels crates/backtest-py \
+ && uv build --wheel --out-dir /wheels crates/backtest-analytics-py
 
 FROM python:${PYTHON_VERSION}-slim-bookworm AS build
 COPY --from=ghcr.io/astral-sh/uv:0.12.15 /uv /bin/uv
@@ -71,7 +72,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable ${UV_EXTRAS} \
  && uv pip install --python /app/.venv/bin/python --no-deps /wheels/*.whl \
  && /app/.venv/bin/python -m joseph.scripts.catalog --check > /dev/null \
- && /app/.venv/bin/python -c "import joseph_pine, joseph_backtest"
+ && /app/.venv/bin/python -c "import joseph_pine, joseph_backtest, joseph_backtest_analytics"
 # Optional script plugin packages (joseph.scripts entry points): pip requirements
 # (pinned git URLs, wheels or index names) installed without their
 # dependencies, so list every package a plugin needs; the catalog check

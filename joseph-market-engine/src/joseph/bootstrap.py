@@ -103,6 +103,8 @@ from joseph.platform import streaming
 from joseph.screening import service as screening_service
 from joseph.screening import setups as screener_setups
 from joseph.scripts import activations as strategy_activations
+from joseph.scripts import analytics
+from joseph.scripts import analytics_rust
 from joseph.scripts import catalog as script_catalog
 from joseph.scripts import compare as compare_module
 from joseph.scripts import jobs as script_jobs
@@ -879,6 +881,7 @@ def signal_routers(stack: SignalStack) -> list[fastapi.APIRouter]:
 def create_application(  # noqa: PLR0915 - composition root wires linearly
     container: Container | None = None,
     extra_routers: Sequence[fastapi.APIRouter] = (),
+    analytics_provider: analytics.MetricsProvider | None = None,
 ) -> fastapi.FastAPI:
     """Builds the ASGI app (uvicorn ``--factory`` entry point).
 
@@ -889,11 +892,17 @@ def create_application(  # noqa: PLR0915 - composition root wires linearly
         container: Optional pre-built container (built from the environment
             when omitted).
         extra_routers: Additional routers to mount.
+        analytics_provider: The metrics contract provider strategy runs
+            attach on ``include_analytics``; None (the default) resolves
+            to the Rust provider when the ``joseph_backtest_analytics``
+            wheel is installed, and to no analytics otherwise.
 
     Returns:
         FastAPI application.
     """
     redaction.configure_logging()
+    if analytics_provider is None:
+        analytics_provider = analytics_rust.default_provider()
     built = container or build_container()
     routers = list(extra_routers)
     backtest_history = run_history.BacktestRuns(
@@ -918,6 +927,7 @@ def create_application(  # noqa: PLR0915 - composition root wires linearly
         ),
         processes=built.settings.script_processes,
         runs=backtest_history,
+        analytics=analytics_provider,
     )
     built.starters.append(scripts.runner.start)
     built.starters.append(scripts.start)

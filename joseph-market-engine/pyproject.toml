@@ -178,3 +178,9 @@ ignore_missing_imports = true
 # pyarrow ships no type information (no py.typed marker).
 module = ["pyarrow", "pyarrow.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The native analytics wheel ships its stub at runtime; source
+# checkouts type-check without the compiled extension.
+module = ["joseph_backtest_analytics"]
+ignore_missing_imports = true
