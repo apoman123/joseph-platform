@@ -36,7 +36,7 @@ export function backtestAnalyticsFeature(): WebFeature {
       id: 'backtest-analytics',
       version: '1.0.0',
       owner: 'terminal-strategy',
-      displayName: 'Backtest analytics',
+      displayName: 'Analytics',
       description:
         'Metric table and equity, drawdown, monthly and rolling-Sharpe charts of a backtest run.',
       uiSlots: ['bottom-panel'],
@@ -77,7 +77,7 @@ export function backtestAnalyticsFeature(): WebFeature {
       }
       ctx.slots.contribute('bottom-panel', {
         id: 'backtest-analytics',
-        title: 'Backtest analytics',
+        title: 'Analytics',
         order: 55,
         icon: 'chart',
         view: AnalyticsSlot,

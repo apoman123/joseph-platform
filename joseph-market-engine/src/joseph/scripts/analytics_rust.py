@@ -1,5 +1,6 @@
 # Copyright 2026 apoman123
 # SPDX-License-Identifier: MIT
+
 """Rust-backed metrics provider (Phase Q6 wiring).
 
 Computes the analytics contract with the native ``joseph_backtest_analytics``
@@ -18,25 +19,24 @@ from __future__ import annotations
 
 import calendar
 import datetime
+import importlib
 import json
 import logging
 from collections.abc import Callable
 from typing import Any
 
-from joseph.scripts.analytics import SECONDS_PER_YEAR
-from joseph.scripts.analytics import AnalyticsInput
-from joseph.scripts.analytics import AnalyticsMeta
-from joseph.scripts.analytics import MetricsBundle
-from joseph.scripts.analytics import MetricsProvider
-from joseph.scripts.analytics import Point
+from joseph.scripts import analytics
 
 LOGGER = logging.getLogger(__name__)
 
+_ANALYTICS_MODULE = "joseph_backtest_analytics"
+"""The native extension module (built from crates/backtest-analytics-py)."""
+
 _TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
-"""The crate's timestamp grammar accepts ``YYYY-MM-DD[ |T]HH:MM:SS``."""
+"""The crate grammar accepts ``YYYY-MM-DD[ |T]HH:MM:SS``."""
 
 _DEFAULT_BAR_SECONDS = 24 * 60 * 60
-"""Fallback bar length when a request carries none and none is derivable."""
+"""Fallback bar length when none is carried or derivable."""
 
 
 class RustMetricsProvider:
@@ -65,17 +65,18 @@ class RustMetricsProvider:
         """
         if metrics_bundle is None:
             try:
-                # Deferred: the wheel is optional at runtime.
-                from joseph_backtest_analytics import metrics_bundle as binding  # noqa: PLC0415
-            except ImportError as exc:
+                module = importlib.import_module(_ANALYTICS_MODULE)
+            except ImportError:
                 raise ImportError(
                     "the joseph_backtest_analytics wheel is not installed; "
                     "build it from crates/backtest-analytics-py"
-                ) from exc
-            metrics_bundle = binding
+                ) from None
+            metrics_bundle = module.metrics_bundle
         self._metrics_bundle = metrics_bundle
 
-    def bundle(self, request: AnalyticsInput) -> MetricsBundle:
+    def bundle(
+        self, request: analytics.AnalyticsInput
+    ) -> analytics.MetricsBundle:
         """Computes the contract bundle for one finished run.
 
         The crate computes everything from the returns it is given; the
@@ -116,10 +117,10 @@ class RustMetricsProvider:
         # ignore it are unaffected); re-adding it is a contract change.
         parsed.pop("drawdown_details", None)
         parsed["meta"] = _meta_from_request(request).model_dump()
-        return MetricsBundle.model_validate(parsed)
+        return analytics.MetricsBundle.model_validate(parsed)
 
 
-def default_provider() -> MetricsProvider | None:
+def default_provider() -> analytics.MetricsProvider | None:
     """Builds the runtime provider, degrading gracefully when absent.
 
     Returns:
@@ -133,7 +134,9 @@ def default_provider() -> MetricsProvider | None:
         return None
 
 
-def _request_payload(request: AnalyticsInput) -> dict[str, Any]:
+def _request_payload(
+    request: analytics.AnalyticsInput,
+) -> dict[str, Any]:
     """Converts an analytics request into the binding's JSON payload.
 
     Args:
@@ -168,7 +171,7 @@ def _request_payload(request: AnalyticsInput) -> dict[str, Any]:
 
 
 def _returns_and_timestamps(
-    points: list[Point],
+    points: list[analytics.Point],
 ) -> tuple[list[float], list[str]]:
     """Converts ``(time_ms, value)`` points to simple returns + times.
 
@@ -273,7 +276,9 @@ def _epoch_ms(stamp: str) -> int:
     raise ValueError(f"unparseable analytics timestamp: {stamp!r}")
 
 
-def _meta_from_request(request: AnalyticsInput) -> AnalyticsMeta:
+def _meta_from_request(
+    request: analytics.AnalyticsInput,
+) -> analytics.AnalyticsMeta:
     """Builds the bundle meta block from the provider request.
 
     Args:
@@ -288,7 +293,7 @@ def _meta_from_request(request: AnalyticsInput) -> AnalyticsMeta:
     periods_per_year = request.periods_per_year or _derive_periods_per_year(
         bar_seconds
     )
-    return AnalyticsMeta(
+    return analytics.AnalyticsMeta(
         symbol=request.symbol,
         strategy_id=request.strategy_id,
         bars=bars,
@@ -301,14 +306,14 @@ def _meta_from_request(request: AnalyticsInput) -> AnalyticsMeta:
     )
 
 
-def _derive_bar_seconds(points: list[Point]) -> int:
+def _derive_bar_seconds(points: list[analytics.Point]) -> int:
     """Derives the bar length from the curve's first timestamp gap.
 
     Args:
         points: The equity curve (at least two points when gaps exist).
 
     Returns:
-        The bar length in seconds, or the daily fallback when undeterminable.
+        The bar length in seconds, or the daily fallback.
     """
     if len(points) >= 2:
         gap_ms = points[1][0] - points[0][0]
@@ -326,4 +331,4 @@ def _derive_periods_per_year(bar_seconds: int) -> int:
     Returns:
         Bars per year, at least one.
     """
-    return max(1, round(SECONDS_PER_YEAR / bar_seconds))
+    return max(1, round(analytics.SECONDS_PER_YEAR / bar_seconds))
