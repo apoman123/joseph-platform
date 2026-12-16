@@ -13,7 +13,7 @@ use common::{DAY, HOUR, T0, compile_with, from_closes, h1};
 use joseph_pine::study::{Display, Scale};
 use joseph_pine::{
     Bar, CalculationMode, ChartInfo, ChartType, Env, Inputs, MemoryHost, SessionCalendar,
-    SessionKind, SymbolDetails, SymbolInfo, TickerId,
+    SessionKind, SymbolDetails, SymbolInfo, TickerId, Timeframe, Unit,
 };
 use std::sync::Arc;
 
@@ -543,23 +543,133 @@ plot(str.match("abc", "\\d") == "" ? 1 : 0)
     assert!(p.iter().all(|s| s[0] == 1.0), "{p:?}");
 }
 
-/// Checks the pivot tie rule: a value equal to the candidate on its right
-/// still makes a pivot, one equal on its left does not, so the first of
-/// two equal highs (or lows) is the pivot.
-#[test]
-fn pivots_break_ties_toward_the_first_bar() {
+/// Returns daily bars from [`T0`] for the `(open, high, low, close)` rows.
+fn daily(rows: &[(f64, f64, f64, f64)]) -> Vec<Bar> {
+    rows.iter()
+        .enumerate()
+        .map(|(i, &(o, h, l, c))| Bar::new(T0 + i as i64 * DAY, o, h, l, c, 1.0))
+        .collect()
+}
+
+/// Returns the `(index, value)` pairs of the non-`na` marks in `series`.
+fn marks(series: &[f64]) -> Vec<(usize, f64)> {
+    series
+        .iter()
+        .enumerate()
+        .filter(|(_, v)| !v.is_nan())
+        .map(|(i, v)| (i, *v))
+        .collect()
+}
+
+/// Runs `ta.pivothigh(high, 3, 3)` and `ta.pivotlow(low, 3, 3)` over the
+/// daily `rows` and returns their two plot series.
+fn pivots_33(rows: &[(f64, f64, f64, f64)]) -> (Vec<f64>, Vec<f64>) {
     let src = r#"//@version=6
 indicator("Pivot ties")
-plot(ta.pivothigh(close, 2, 2))
-plot(ta.pivotlow(close, 2, 2))
+plot(ta.pivothigh(high, 3, 3))
+plot(ta.pivotlow(low, 3, 3))
 "#;
-    let p = plots(
-        src,
-        Env::default(),
-        &from_closes(&[1.0, 2.0, 5.0, 5.0, 3.0, 2.0, 1.0, 1.0, 3.0, 4.0]),
+    let script = compile_with(src, Env::default());
+    let mut study = script.study(&Inputs::default());
+    let out = study.run(&daily(rows), Timeframe::new(1, Unit::Day));
+    if let Some(e) = study.error() {
+        panic!("runtime error: {e}\n--- script ---\n{src}");
+    }
+    (out.plots[0].clone(), out.plots[1].clone())
+}
+
+/// Checks the pivot tie rule against TradingView, verified first-party on
+/// Desktop on 2026-12-16 (TWSE:0050 1D, leftbars = rightbars = 3, 494 bars,
+/// zero mismatches for highs and lows): ties confirm and the LAST bar of a
+/// tied group is the pivot — an older equal neighbour does not disqualify,
+/// but any newer bar that is equal or better does. The rows are the real
+/// 0050 daily bars around the recorded cases; a pivot prints on the bar
+/// that confirms it, `rightbars` after the pivot itself.
+#[test]
+fn pivots_break_ties_toward_the_last_bar() {
+    // HIGH 104.8 tied 2026-07-22 ≡ 2026-07-23 (rows 4 and 5): TV marks
+    // only the last bar — the first is vetoed by the newer equal high, so
+    // 2026-07-23 prints alone, three bars later.
+    let (highs, _) = pivots_33(&[
+        (105.35, 106.75, 104.55, 106.4), // 2026-07-16
+        (102.9, 103.05, 100.0, 100.15),  // 2026-07-17
+        (100.2, 100.6, 98.3, 99.2),      // 2026-07-20
+        (100.0, 102.5, 99.85, 102.5),    // 2026-07-21
+        (104.5, 104.8, 103.3, 103.85),   // 2026-07-22
+        (104.25, 104.8, 102.9, 103.9),   // 2026-07-23
+        (102.55, 103.05, 101.3, 101.7),  // 2026-07-24
+        (101.3, 101.6, 100.05, 101.45),  // 2026-07-27
+        (98.35, 98.35, 96.9, 97.15),     // 2026-07-28
+        (96.95, 97.0, 91.8, 93.7),       // 2026-07-29
+        (93.4, 96.0, 92.0, 93.5),        // 2026-07-30
+    ]);
+    assert_eq!(
+        marks(&highs),
+        [(8, 104.8)],
+        "2026-07-23, the last of the tied group, prints alone"
     );
-    assert_eq!(p[0][4], 5.0, "the first of two equal highs");
-    assert!(p[0][5].is_nan(), "the second has an equal high on its left");
-    assert_eq!(p[1][8], 1.0, "the first of two equal lows");
-    assert!(p[1][9].is_nan());
+
+    // LOW 51.75 tied 2025-09-01 ≡ 2025-09-03 (rows 4 and 6): TV marks only
+    // the last bar — 2025-09-01 is vetoed by the newer equal low.
+    let (_, lows) = pivots_33(&[
+        (52.55, 52.85, 52.3, 52.75), // 2025-08-26
+        (53.0, 53.15, 52.9, 53.0),   // 2025-08-27
+        (52.8, 52.9, 52.5, 52.5),    // 2025-08-28
+        (52.8, 52.95, 52.5, 52.5),   // 2025-08-29
+        (52.15, 52.45, 51.75, 52.0), // 2025-09-01
+        (52.3, 52.5, 51.95, 52.0),   // 2025-09-02
+        (51.9, 52.2, 51.75, 51.95),  // 2025-09-03
+        (52.55, 52.7, 52.25, 52.3),  // 2025-09-04
+        (52.7, 52.9, 52.65, 52.85),  // 2025-09-05
+        (53.4, 53.55, 53.25, 53.35), // 2025-09-08
+        (53.55, 53.95, 53.5, 53.9),  // 2025-09-09
+        (54.4, 55.0, 54.4, 54.95),   // 2025-09-10
+    ]);
+    assert_eq!(
+        marks(&lows),
+        [(9, 51.75)],
+        "2025-09-03, the last of the tied lows, prints alone"
+    );
+
+    // HIGH 104.75 tied 2026-08-05 ≡ 2026-08-10: TV marks NEITHER — 08-05 is
+    // vetoed by the newer tie, 08-10 by the strictly higher 08-11..08-13 —
+    // so the window holds no pivot high at all (and no 104.75 BSL pool).
+    let (highs, _) = pivots_33(&[
+        (93.4, 96.0, 92.0, 93.5),        // 2026-07-30
+        (100.0, 102.85, 99.8, 102.85),   // 2026-07-31
+        (102.0, 102.7, 101.0, 102.0),    // 2026-08-03
+        (100.65, 102.25, 99.75, 100.65), // 2026-08-04
+        (103.75, 104.75, 102.9, 103.8),  // 2026-08-05
+        (103.25, 103.7, 102.55, 103.3),  // 2026-08-06
+        (103.8, 104.0, 102.05, 102.85),  // 2026-08-07
+        (103.9, 104.75, 103.5, 104.25),  // 2026-08-10
+        (104.05, 104.85, 103.4, 104.6),  // 2026-08-11
+        (105.0, 105.25, 104.45, 105.2),  // 2026-08-12
+        (106.55, 107.0, 106.15, 106.7),  // 2026-08-13
+        (107.1, 107.5, 106.05, 106.4),   // 2026-08-14
+    ]);
+    assert!(
+        highs.iter().all(|v| v.is_nan()),
+        "no member of the 104.75 tie survives: {highs:?}"
+    );
+
+    // Three-bar tie HIGH 85.1 on 2026-04-15 ≡ 04-16 ≡ 04-20: TV marks none
+    // — each member is vetoed by a newer equal or higher high.
+    let (highs, _) = pivots_33(&[
+        (80.0, 80.8, 79.95, 80.75),  // 2026-04-10
+        (80.6, 81.0, 80.4, 80.6),    // 2026-04-13
+        (81.75, 83.2, 81.75, 83.1),  // 2026-04-14
+        (84.1, 85.1, 83.8, 84.15),   // 2026-04-15
+        (84.75, 85.1, 84.15, 85.0),  // 2026-04-16
+        (84.2, 84.5, 84.0, 84.15),   // 2026-04-17
+        (84.55, 85.1, 84.45, 84.55), // 2026-04-20
+        (85.5, 86.1, 85.0, 86.0),    // 2026-04-21
+        (85.75, 86.6, 85.55, 86.35), // 2026-04-22
+        (87.65, 88.8, 85.15, 86.35), // 2026-04-23
+        (87.6, 89.95, 87.55, 89.95), // 2026-04-24
+    ]);
+    assert!(
+        highs.iter().all(|v| v.is_nan()),
+        "no member of the three-bar 85.1 tie survives: {highs:?}"
+    );
 }

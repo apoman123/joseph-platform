@@ -1103,10 +1103,17 @@ fn pivot(a: &[V], st: &mut Option<Ta>, high: bool) -> Result<V, String> {
             (false, false) => c <= x,
         }
     };
-    // Left of the pivot must be strictly beaten; on the right, ties are
-    // allowed, as in OpenTern (whose notes cite TradingView's behaviour).
-    let left = (r + 1..n).all(|i| beats(w.get(i), true));
-    let right = (0..r).all(|i| beats(w.get(i), false));
+    // TradingView confirms ties and marks the LAST bar of the tied group:
+    // an older equal neighbour does not disqualify (the left side tolerates
+    // ties), but any newer bar that is equal or better does (the right side
+    // vetoes ties), so a tie with a newer bar rejects the older one.
+    // Verified first-party on TradingView Desktop, 2026-12-16, TWSE:0050
+    // 1D with leftbars = rightbars = 3 (494 bars, zero mismatches for both
+    // highs and lows); this contradicts the OpenTern-cited first-bar rule
+    // the engine used to implement, and matches the newest-tie convention
+    // of ta.highestbars and ta.lowestbars.
+    let left = (r + 1..n).all(|i| beats(w.get(i), false));
+    let right = (0..r).all(|i| beats(w.get(i), true));
     Ok(if left && right { V::Float(c) } else { V::Na })
 }
 
