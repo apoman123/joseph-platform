@@ -18,7 +18,7 @@ from typing import Any
 from mcp import types
 
 _METHODS = frozenset({"get", "post", "put", "patch", "delete"})
-_READ_POST = ("/validate", "/preview", "/close-preview", "/run")
+_READ_POST = ("/validate", "/preview", "/close-preview", "/run", "/tearsheet")
 
 
 def _references(value: object) -> Iterator[str]:

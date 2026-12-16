@@ -109,7 +109,7 @@ Magenta marks are yours (drawings, draft orders); green and red show direction.
 ## Charts
 
 - **Instrument:** click the symbol. Tabs: *All*, *Crypto*, *FX, commodities & RWA*, *Taiwan stocks*, *US stocks*, *India stocks* (NSE, served by the Rust Market with Yahoo's delayed data), *Bonds & rates*. Search by symbol (`BTC`, `2330`) or name (`台積電`). Each result is one venue's contract: `binance:perp:BTCUSDT` and `hyperliquid:perp:BTC` differ. *Delayed 15 min*: the deployment gets delayed data. *No API key*: the data source (Alpaca for US stocks) is not configured, so charts stay empty.
-- **Style and scale:** candles, bars, line, area, Heikin Ashi (display only, never used for signals); linear, logarithmic, percent, indexed to 100. Hover over the price scale and scroll to zoom prices vertically. See [Price scale](#price-scale).
+- **Style and scale:** candles, bars, line, area, Heikin Ashi, Renko bricks (all display only, never used for signals); linear, logarithmic, percent, indexed to 100. Hover over the price scale and scroll to zoom prices vertically. Renko draws bricks of the box size set in the field beside the style menu (empty derives one from recent movement); bricks are a rendering only — studies, scripts and orders always see the raw bars, and bar replay shows raw bars until it ends. See [Price scale](#price-scale).
 - **Compare** up to 3 instruments on their own percentage axis, or merge them into the main scale.
 - **Bar replay:** click *Bar replay*, then a bar (or *Start 100 bars back*); step or play at 1–10 bars/s. Later bars are hidden, studies show values up to the cursor bar and trading from that chart is off. *Back to live* ends it.
 - **Screenshot:** PNG with instrument, venue, timeframe, data badge and UTC time.
