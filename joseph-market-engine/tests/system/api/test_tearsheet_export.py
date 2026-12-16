@@ -173,7 +173,10 @@ def _bundle(name: str) -> dict[str, Any]:
     Returns:
         The fixture bundle as a JSON-compatible dict.
     """
-    return json.loads((FIXTURE_DIR / f"{name}.json").read_text())
+    loaded: dict[str, Any] = json.loads(
+        (FIXTURE_DIR / f"{name}.json").read_text()
+    )
+    return loaded
 
 
 def test_run_and_export_over_tcp(server: str, tmp_path: pathlib.Path) -> None:

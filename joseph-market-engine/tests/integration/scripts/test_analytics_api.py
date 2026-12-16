@@ -173,7 +173,9 @@ def _run(client: testclient.TestClient, **overrides: Any) -> dict[str, Any]:
     return result
 
 
-def test_compare_rows_carry_valid_bundles(app) -> None:
+def test_compare_rows_carry_valid_bundles(
+    app: tuple[testclient.TestClient, fastapi.FastAPI],
+) -> None:
     """The compare rows carry a schema-valid bundle, benchmark null."""
     client, _ = app
     _save_strategy(client)
@@ -191,7 +193,9 @@ def test_compare_rows_carry_valid_bundles(app) -> None:
     assert bundle.series.equity
 
 
-def test_compare_with_benchmark_populates(app) -> None:
+def test_compare_with_benchmark_populates(
+    app: tuple[testclient.TestClient, fastapi.FastAPI],
+) -> None:
     """A benchmarked compare fills the benchmark-relative metrics."""
     client, _ = app
     _save_strategy(client)
@@ -205,7 +209,9 @@ def test_compare_with_benchmark_populates(app) -> None:
     assert bundle.series.benchmark_equity
 
 
-def test_compare_bogus_benchmark_is_not_500(app) -> None:
+def test_compare_bogus_benchmark_is_not_500(
+    app: tuple[testclient.TestClient, fastapi.FastAPI],
+) -> None:
     """An unavailable benchmark isolates into ``failed``, never a 500."""
     client, _ = app
     _save_strategy(client)
@@ -226,7 +232,9 @@ def test_compare_bogus_benchmark_is_not_500(app) -> None:
     ]
 
 
-def test_run_with_analytics(app) -> None:
+def test_run_with_analytics(
+    app: tuple[testclient.TestClient, fastapi.FastAPI],
+) -> None:
     """An opted-in run returns a validated bundle from the provider."""
     client, _ = app
     _save_strategy(client)
@@ -241,7 +249,9 @@ def test_run_with_analytics(app) -> None:
     assert bundle.meta.start and bundle.meta.end
 
 
-def test_run_without_flag_omits_analytics(app) -> None:
+def test_run_without_flag_omits_analytics(
+    app: tuple[testclient.TestClient, fastapi.FastAPI],
+) -> None:
     """Without the flag the result carries no analytics key at all."""
     client, _ = app
     _save_strategy(client)
@@ -249,7 +259,9 @@ def test_run_without_flag_omits_analytics(app) -> None:
     assert "analytics" not in result
 
 
-def test_run_without_benchmark_nulls(app) -> None:
+def test_run_without_benchmark_nulls(
+    app: tuple[testclient.TestClient, fastapi.FastAPI],
+) -> None:
     """An opted-in run without a benchmark nulls the gated metrics."""
     client, _ = app
     _save_strategy(client)
@@ -260,7 +272,9 @@ def test_run_without_benchmark_nulls(app) -> None:
     assert bundle.series.benchmark_equity is None
 
 
-def test_tearsheet_html_export(app) -> None:
+def test_tearsheet_html_export(
+    app: tuple[testclient.TestClient, fastapi.FastAPI],
+) -> None:
     """The export returns an attachment document with real chart data."""
     client, _ = app
     _save_strategy(client)
@@ -284,7 +298,9 @@ def test_tearsheet_html_export(app) -> None:
     assert "SYNTH:DEMO" in document
 
 
-def test_tearsheet_json_default(app) -> None:
+def test_tearsheet_json_default(
+    app: tuple[testclient.TestClient, fastapi.FastAPI],
+) -> None:
     """The default mode wraps the document in the JSON envelope."""
     client, _ = app
     bundle = _load_bundles()["daily_2y"]
@@ -306,7 +322,9 @@ def test_tearsheet_json_default(app) -> None:
     assert "http://" not in envelope["html"]
 
 
-def test_tearsheet_invalid_bundle_422(app) -> None:
+def test_tearsheet_invalid_bundle_422(
+    app: tuple[testclient.TestClient, fastapi.FastAPI],
+) -> None:
     """A body that is not a valid contract bundle is a 422."""
     client, _ = app
     response = client.post(
@@ -317,7 +335,9 @@ def test_tearsheet_invalid_bundle_422(app) -> None:
     assert response.status_code == 422
 
 
-def test_tearsheet_requires_auth(app) -> None:
+def test_tearsheet_requires_auth(
+    app: tuple[testclient.TestClient, fastapi.FastAPI],
+) -> None:
     """The export needs a bearer token like every other route."""
     client, _ = app
     bundle = _load_bundles()["daily_2y"]
@@ -328,7 +348,9 @@ def test_tearsheet_requires_auth(app) -> None:
     assert response.status_code == 401
 
 
-def test_mcp_tool_parity(app) -> None:
+def test_mcp_tool_parity(
+    app: tuple[testclient.TestClient, fastapi.FastAPI],
+) -> None:
     """The MCP catalog derives the new surface with matching schemas."""
     _, application = app
     operations = catalog.operations("market", application.openapi())
@@ -348,7 +370,9 @@ def test_mcp_tool_parity(app) -> None:
     )
 
 
-def test_bare_app_omits_analytics(bare_app) -> None:
+def test_bare_app_omits_analytics(
+    bare_app: testclient.TestClient,
+) -> None:
     """Without a provider the surfaces stay exactly as before."""
     _save_strategy(bare_app)
     payload = _compare(bare_app)

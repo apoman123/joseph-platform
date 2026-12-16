@@ -9,6 +9,7 @@ import json
 import math
 import pathlib
 import types
+from typing import cast
 
 import pytest
 
@@ -196,7 +197,7 @@ def test_input_from_result() -> None:
         ]
     )
     request = analytics.input_from_result(
-        result,
+        cast(models.ScriptResult, result),
         script_id="cross",
         instrument_id="mock:perp:BTCUSD",
         tf_seconds=86400,
@@ -230,7 +231,7 @@ def test_input_from_result_without_benchmark() -> None:
         equity_curve=[models.PlotPoint(time_ms=0, value=1.0)]
     )
     request = analytics.input_from_result(
-        result,
+        cast(models.ScriptResult, result),
         script_id="s",
         instrument_id="X:Y",
         tf_seconds=300,
@@ -251,7 +252,7 @@ def test_input_skips_none_equity() -> None:
         ]
     )
     request = analytics.input_from_result(
-        result,
+        cast(models.ScriptResult, result),
         script_id="s",
         instrument_id="X:Y",
         tf_seconds=86400,
