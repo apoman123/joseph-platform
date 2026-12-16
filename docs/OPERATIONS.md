@@ -17,7 +17,7 @@ Engines store state in PostgreSQL 17 (`postgresql+psycopg://…`; both services 
 
 ### Script plugins
 
-The market engine always loads its built-in scripts, among them nine indicators: SMA, EMA, VWAP, regression channel, Bollinger Bands, RSI, ATR, volume delta and pivot points (`builtin:<id>`). Other indicators, strategies, filters and alerts come from **plugin packages**: Python distributions with entry points in the group `joseph.scripts` whose classes subclass a `joseph_script` role, installed next to the engine before it starts ([writing one](EXTENDING.md#add-or-change-an-indicator-python)). Nothing is fetched at run time, and without plugins nothing needs private access.
+The market engine always loads its built-in scripts, among them ten indicators: SMA, EMA, VWAP, regression channel, Bollinger Bands, RSI, ATR, volume delta, pivot points and smart money (`builtin:<id>`). Other indicators, strategies, filters and alerts come from **plugin packages**: Python distributions with entry points in the group `joseph.scripts` whose classes subclass a `joseph_script` role, installed next to the engine before it starts ([writing one](EXTENDING.md#add-or-change-an-indicator-python)). Nothing is fetched at run time, and without plugins nothing needs private access.
 
 | Where | How |
 |---|---|
@@ -170,7 +170,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | `JOSEPH_SCRIPT_PLUGIN_PACKAGES` | `*` | [Plugin](#script-plugins) entry points (`joseph.scripts`) to load: `*` (all), `none`, or comma-separated entry-point names; built-ins always load |
 | `JOSEPH_SCRIPT_PLUGINS_DISABLED` | empty | Comma-separated catalog ids (e.g. `builtin:rsi`, `plugin:<entry>:<id>`), listed but not runnable |
 | `JOSEPH_SCRIPT_PLUGINS_REQUIRED` | empty | Comma-separated catalog ids that must load enabled, else startup fails |
-| `JOSEPH_SCRIPT_RUST_BUILTINS` | `true` | List the 102 Rust built-in indicators as `builtin:<id>` with OpenTern's ids, in place of the Python built-ins they alias; needs the engine's `rust` extra, which the images ship. `false` keeps the nine Python built-ins ([built-in catalogue](scripting/INDICATORS.md#the-built-in-catalogue)) |
+| `JOSEPH_SCRIPT_RUST_BUILTINS` | `true` | List the 102 Rust built-in indicators as `builtin:<id>` with OpenTern's ids, in place of the Python built-ins they alias; needs the engine's `rust` extra, which the images ship. `false` keeps the ten Python built-ins ([built-in catalogue](scripting/INDICATORS.md#the-built-in-catalogue)) |
 | `JOSEPH_STRATEGY_ACTIVATIONS_ENABLED`, `JOSEPH_STRATEGY_INTERVAL_S` | `true`, `10` (≥1) | Strategy activation loop (closed bars → signals) |
 | `JOSEPH_FORWARD_SIGNALS`, `JOSEPH_ALERT_INTERVAL_S` | `true`, `2` (≥0.5) | Forward PAPER/SHADOW/AUTO_LIVE entries; alert outbox pass |
 | `JOSEPH_ALERT_LIVE_INTERVAL_S`, `JOSEPH_ALERT_LIVE_CONCURRENCY` | `1` (≥0.1), `2` (1–32) | Live alert jobs (only once, once per bar, every time): shortest time between two script rounds of one symbol and timeframe, and script runs at once across all of them ([cost](scripting/ALERTS.md#live-evaluation-and-its-cost)); read alike by the Rust Market service |
@@ -183,6 +183,8 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | `JOSEPH_TW_DATA_SOURCE` | `fugle` | `fugle` free-tier per-symbol data for Taiwan; `twse` is a legacy value that disables Taiwan data; SinoPac trading is configured separately |
 | `JOSEPH_FUGLE_API_KEY[_FILE]` | unset | Required for `JOSEPH_TW_DATA_SOURCE=fugle`; the free plan is limited to Taiwan stocks/ETFs, 60 REST calls/minute and 5 WebSocket subscriptions (this adapter polls REST) |
 | `JOSEPH_FRED_API_KEY[_FILE]` | unset | Enables separate daily `treasury:rate:FRED_*` series; official Treasury daily yields need no key |
+| `JOSEPH_MARKETAUX_API_KEY` | unset | Licensed news and entity sentiment; without it both news routes answer 503 "not configured" (free tier about 100 requests/day at marketaux.com; [news routes](MCP_CAPABILITIES.md#news-and-sentiment)) |
+| `JOSEPH_MARKETAUX_DAILY_BUDGET`† | `90` | Live Marketaux requests reserved per UTC day |
 | `JOSEPH_TRADE_RECORDING`, `JOSEPH_TRADE_BAR_RETENTION_DAYS` | `true`, `30` (≥1) | Record public trades; retention |
 | `JOSEPH_TRADE_RECORD_INSTRUMENTS`†, `_MAX_INSTRUMENTS`† | none, `16` | Always recorded; concurrent cap |
 | `JOSEPH_TRADE_BACKFILL_MAX_CALLS`† | `20` | REST calls per backfill |

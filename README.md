@@ -102,7 +102,7 @@ CCXT is no longer required or selected by the running market engine. An idle on-
 after REST data is received, or `LIVE` after WebSocket events arrive. See [market-data scope](docs/MARKET_DATA_SCOPE.md) for
 timeframe and provenance details.
 
-**Indicators.** Indicators you write are Python `joseph_script.Indicator` classes ([ADR 0011](docs/adr/0011-indicators-are-joseph-script-classes.md)). The market engine ships nine Python built-ins (moving averages, VWAP, regression channel, Bollinger Bands, RSI, ATR, volume delta, pivot points) and, with the `rust` extra installed (the default; `JOSEPH_SCRIPT_RUST_BUILTINS=true`), loads the 102 Rust built-in indicators under their OpenTern ids in place of the Python ones they alias; plugin packages add more through the `joseph.scripts` entry points, installed with `make plugins PLUGIN_REQUIREMENTS="..."` and loaded at startup ([script plugins](docs/OPERATIONS.md#script-plugins)); users write their own in the Python editor. The terminal runs and draws all of them the same way.
+**Indicators.** Indicators you write are Python `joseph_script.Indicator` classes ([ADR 0011](docs/adr/0011-indicators-are-joseph-script-classes.md)). The market engine ships ten Python built-ins (moving averages, VWAP, regression channel, Bollinger Bands, RSI, ATR, volume delta, pivot points, smart money) and, with the `rust` extra installed (the default; `JOSEPH_SCRIPT_RUST_BUILTINS=true`), loads the 102 Rust built-in indicators under their OpenTern ids in place of the Python ones they alias; plugin packages add more through the `joseph.scripts` entry points, installed with `make plugins PLUGIN_REQUIREMENTS="..."` and loaded at startup ([script plugins](docs/OPERATIONS.md#script-plugins)); users write their own in the Python editor. The terminal runs and draws all of them the same way.
 
 ### Containers, including Python script import and execution
 
@@ -393,7 +393,11 @@ The market server automatically starts MCP at `/mcp`. Open the **MCP** terminal
 panel to create a scoped bearer grant and optionally enable browser control.
 Set `JOSEPH_MCP_PUBLIC_URL` for deployments. See
 [Python scripts and MCP](docs/PYTHON_SCRIPTS_AND_MCP.md) for setup, all context
-methods, notification routing, permissions, and test commands.
+methods, notification routing, permissions, and test commands; the
+[MCP capabilities catalogue](docs/MCP_CAPABILITIES.md) maps every tool by
+domain and use case (including the TradingView-MCP parity audit), and the
+[MCP agent guide](docs/agent/MCP_AGENT_GUIDE.md) is the recipes edition for
+AI agents.
 
 Market data sources, their transports and key setup are described in
 [Market data scope](docs/MARKET_DATA_SCOPE.md) and

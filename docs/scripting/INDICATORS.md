@@ -298,12 +298,26 @@ packages](PLUGIN_PACKAGES.md)).
 
 Built-in indicators: the [Rust catalogue](#the-built-in-catalogue), plus the
 Python `builtin:anchored_vwap` (Anchored VWAP), `builtin:regression_channel`
-(Anchored Regression Channel) and `builtin:volume_delta`. The Python
-`builtin:sma`, `builtin:ema`, `builtin:bollinger_bands`, `builtin:rsi`,
-`builtin:atr` and `builtin:pivot_points` serve DEMO mode and engines without
-the extension. New charts start with EMA, Volume Delta and Pivot Points. The
-anchored VWAP and regression channel drawing tools run their built-ins with
-the anchor as an input.
+(Anchored Regression Channel), `builtin:volume_delta` and
+`builtin:smart_money` (Smart Money Composite). The Python `builtin:sma`,
+`builtin:ema`, `builtin:bollinger_bands`, `builtin:rsi`, `builtin:atr` and
+`builtin:pivot_points` serve DEMO mode and engines without the extension. New
+charts start with EMA, Volume Delta and Pivot Points. The anchored VWAP and
+regression channel drawing tools run their built-ins with the anchor as an
+input.
+
+`builtin:smart_money` ports the TradingMCP smart-money service. It splits the
+tape into three MCDX-style RSI families (banker 50, hot money 40, retail 14),
+smooths a 34-bar stochastic of the typical price into a fund-flow oscillator,
+and scores a 0–100 volume-flow composite from CMF, MFI, the normalised OBV
+trend and the up/down balance; verdict bands sit at 70/58 for accumulation and
+42/30 for distribution, and the three families vote into a consensus. It plots
+Composite, Oscillator, Banker, Hot money and Retail, keeps CMF, MFI, OBV trend
+and Up/down in the data window, and publishes banker entry/exit and
+smart-money in/out alert conditions. The scores read institutional behaviour
+from price and volume statistics only — they are proxies, not fund-flow data,
+and not investment advice. The screener recipe that ranks constituents by the
+composite lives in the [MCP agent guide](../agent/MCP_AGENT_GUIDE.md).
 
 ## Checklist
 

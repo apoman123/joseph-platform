@@ -551,11 +551,17 @@ The official Python SDK is locked to **2.3.0**, targeting MCP **2026-07-28** wit
 SDK-supported legacy negotiation. Tools have stable names, strict argument
 schemas, output schemas, permission checks, and side-effect annotations. The
 catalog derives every user `/v1/` HTTP operation from both engines' OpenAPI:
-market/history/feed health, the script catalog and study runs, the backtest
-run history, Python sources/versions, filters/alerts, strategy
-activations/signals, notification subscriptions,
+market/history/feed health, the curated global overview and Bitcoin pulse, the
+script catalog and study runs, the backtest run history, classic-strategy
+compare and walk-forward validation, licensed news and sentiment, US options
+chains and extended-hours quotes, Python sources/versions, filters/alerts,
+strategy activations/signals, notification subscriptions,
 accounts/orders/positions/fills/risk/deployments/consents. Internal service-token
-routes and MCP credential bootstrap are deliberately excluded.
+routes and MCP credential bootstrap are deliberately excluded. The catalog
+currently derives 104 tools (78 market, 26 execution); the full capability map,
+the use-case tables and the TradingView-MCP parity audit live in [MCP
+capabilities](MCP_CAPABILITIES.md), and agents get the intent-to-tool recipes
+in the [MCP agent guide](agent/MCP_AGENT_GUIDE.md).
 
 Use an official SDK client for the current HTTP transport: it supplies the
 2026 revision's per-request protocol/capability envelope and matching
@@ -571,12 +577,18 @@ retried automatically after a timeout or disconnect.
 
 To control charts, enable **MCP browser control for this window**. The agent can
 list owned sessions and inspect their registered commands, workspace, drawing
-tools/documents, themes, replay state, templates, and feed provenance. Explicit
-operations cover commands, validated workspace replacement/import, drawing
-create/update/delete/select/undo/redo, replay, theme, template save/apply/delete,
-workspace export, and PNG screenshots. Chart tabs, layout, instruments,
-timeframes, indicators/settings and feature panels are represented by workspace
-data and registered commands. Arbitrary JavaScript is refused. Clipboard,
+tools/documents, themes, replay state, templates, and feed provenance, plus each
+chart's visible range and bar count (`viewports`), the open workspace tabs
+(`open_workspaces`), and the current values of the visible studies
+(`study_values`). Explicit operations cover commands, validated workspace
+replacement/import, drawing create/update/delete/select/undo/redo, replay,
+viewport range set and scroll-to-date, paper trades at the replay cursor,
+theme, template save/apply/delete, workspace export, and PNG screenshots. The
+full state schema and operation reference are in [MCP
+capabilities](MCP_CAPABILITIES.md#terminal-browser-control). Chart tabs, layout,
+instruments, timeframes, indicators/settings and feature panels are
+represented by workspace data and registered commands. Arbitrary JavaScript is
+refused. Clipboard,
 pop-outs, native permission dialogs, and similar browser gestures require direct
 user interaction. Turning control off disconnects that window; backend tools
 remain governed by their grants. Browser sessions are scoped to both user and

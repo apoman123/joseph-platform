@@ -5,6 +5,11 @@
 > `adapters/sinopac.py` into packages and split `scripts/service.py`, `oms/service.py`,
 > `pine/src/natives/mod.rs` and `lwc-chart-port.ts` into modules. Paths that no longer
 > exist have package/module replacements; line numbers are historical.
+>
+> **Re-check (2026-12-16).** The Rust built-in catalogue is on by default now:
+> `JOSEPH_SCRIPT_RUST_BUILTINS` defaults to `true` and the images ship the
+> `rust` extra. C-31 and C-33 move to HAVE; the remaining `Behind flag` cells
+> in the built-in-indicator block (C-28 to C-35) are historical.
 
 Study date: 2026-12-07. Read-only comparison; nothing in either repository was changed, built or run.
 
@@ -48,13 +53,13 @@ Next.js Terminal plus the Python and Rust services. Something that exists only i
 | --- | ---: | ---: | ---: | ---: | ---: |
 | A. Charts, scales, workspaces and layouts | 120 | 34 | 33 | 53 | 0 |
 | B. Drawing tools and drawing features | 100 | 56 | 21 | 23 | 0 |
-| C. Indicators UI, scripting tools, Strategy Report, Lab, screener, engine and runtimes | 144 | 21 | 48 | 73 | 2 |
+| C. Indicators UI, scripting tools, Strategy Report, Lab, screener, engine and runtimes | 144 | 23 | 46 | 73 | 2 |
 | D. Market data, providers, symbols, calendars and logos | 124 | 30 | 26 | 68 | 0 |
 | E. Market overview, market charts, custom indices, seasonality, watchlists, widgets | 111 | 21 | 21 | 69 | 0 |
 | F. Paper trading, order flow (DOM) and alerts | 103 | 27 | 23 | 49 | 4 |
 | G. Agent panel, appearance, settings, i18n, keyboard, onboarding | 136 | 14 | 53 | 69 | 0 |
 | H. Core platform, transfer, desktop, packaging, release, CI, licensing, tests, docs | 127 | 30 | 35 | 61 | 1 |
-| **Total** | **965** | **233** | **260** | **465** | **7** |
+| **Total** | **965** | **235** | **258** | **465** | **7** |
 
 The 7 N/A rows: Luau and JS/TS scripts (C-74, C-75); OpenTern's local SQLite workspace database (H-01); the
 "when Opentern is closed" setting and the local helper's sound wait (F-98, F-99), which Joseph's server-side alert
@@ -71,10 +76,11 @@ plans to remove that package (proposal line 131). If it goes before WP-B14 lands
    export. The backtest fills only market orders at the next open: no limit, stop or trailing orders, no brackets,
    pyramiding or margin, and no Properties dialog. The Script Editor is a plain textarea with no explorer,
    highlighting, completions or debugger. (C)
-2. **Built-in indicators are hidden.** `crates/indicators` holds exactly OpenTern's 102 IDs, but the Terminal
-   shows 9 Python built-ins. The Rust set appears only with `JOSEPH_SCRIPT_RUST_BUILTINS=true` and the `rust`
-   extra installed, both off by default (`joseph-market-engine/src/joseph/platform/config.py:805`). The settings
-   dialog edits inputs and one colour per plot, with no templates or saved defaults. (C, P1-d)
+2. **Built-in indicator settings.** `crates/indicators` holds exactly OpenTern's 102 IDs, and the Rust set is
+   on by default now (`JOSEPH_SCRIPT_RUST_BUILTINS` defaults to `true`; the images ship the `rust` extra), so
+   the default catalogue lists all 102 Rust built-ins plus the four Python-only
+   built-ins (the six that alias Rust ids serve DEMO mode and extension-less engines). The settings dialog edits inputs and
+   one colour per plot, with no templates or saved defaults. (C, P1-d)
 3. **Agent panel.** OpenTern has an in-app chat with Claude Code, Codex and Antigravity, permissions, approvals,
    attachments, usage meters and about 40 in-app tools. Joseph has a one-shot desktop bridge and external MCP. (G)
 4. **Market analysis screens.** Charts for markets and indices (0.3.16), custom NSE-style indices, the
@@ -404,9 +410,9 @@ Key finding for the indicator rows: `ind/tests/registry.rs:15-129` holds exactly
 | C-28 | 102 TradingView built-ins (group), Pine-exact `ta.*` | README l.61-65; `ser/builtins/mod.rs:21-36`; `OT docs/indicators.md` | PARTIAL | `ind/tests/registry.rs:15-129` (all 102 + `correlation`); `me/scripts/builtin/rust_indicators.py:11-12`; `docs/OPERATIONS.md:151` | Registry complete, but not reachable in the default Terminal: needs `JOSEPH_SCRIPT_RUST_BUILTINS=true` + `rust` extra in the image. Ship them on by default, with OT's IDs (not `rust-<id>`), defaults, styles and levels in the settings dialog (C-14..C-17). Rust/Leptos shell lists them (`crates/terminal-app/src/studies.rs:86`) but is not the user UI |
 | C-29 | TradingView default inputs, colours, levels, fills kept per built-in | README l.62-63 | PARTIAL | `me/scripts/builtin/rust_indicators.py:440-450,90-135` (inputs, plots, levels, fills published) | Level/fill/plot-style editing in UI (C-14..C-17); behind flag |
 | C-30 | Moving averages not in default Terminal: ALMA `alma`, DEMA `dema`, EMA Cross `ema_cross`, HMA `hma`, LSMA `lsma`, MA Cross `ma_cross`, McGinley `mcginley`, KAMA `kama`, Hamming `hamming`, WMA `wma`, SMMA `smma`, TEMA `tema`, VWMA `vwma`, MA Ribbon `ma_ribbon` (14) | `OT docs/indicators.md` table | PARTIAL | `ind/src/families/ma.rs`; flag as C-28 | Reachable only behind flag |
-| C-31 | Bands/channels not in default Terminal: BB %B `bbpb`, BandWidth `bbw`, Donchian `dc`, Envelope `env`, Keltner `kc`, MA Channel `ma_channel`, Median `median` (7) | same | PARTIAL | `ind/src/families/bands.rs`, `wave2/` | Behind flag |
+| C-31 | Bands/channels not in default Terminal: BB %B `bbpb`, BandWidth `bbw`, Donchian `dc`, Envelope `env`, Keltner `kc`, MA Channel `ma_channel`, Median `median` (7) | same | HAVE | `ind/src/families/bands.rs`, `wave2/`; on by default since the Rust merge (`JOSEPH_SCRIPT_RUST_BUILTINS` defaults to `true`, images ship the `rust` extra; `docs/scripting/INDICATORS.md`) | — |
 | C-32 | Trend not in default Terminal: Aroon, ADX, Choppiness `chop`, DPO, DMI, Ichimoku, Mass Index, Parabolic SAR, Supertrend, TRIX, Vortex, Alligator, Chande Kroll Stop `ckstop`, Chop Zone, Moon Phases, Pivot Points High Low `pivots_hl`, TWAP, Trading Sessions `sessions`, Trend Strength `trend_strength`, Williams Fractals (20) | same | PARTIAL | `ind/src/families/trend.rs`, `wave2/` | Behind flag |
-| C-33 | Oscillators not in default Terminal: AO, BOP, Bull Bear Power `bbp`, CMO, CCI, Coppock, EFI, Fisher, KST, MACD, Momentum, PPO, ROC, Stochastic, Stoch RSI, TSI, UO, Williams %R, Connors RSI `crsi`, RCI, RCI Ribbon, RVGI, SMI Ergodic + Oscillator, SMI, Woodies CCI, Majority Rule (27) | same | PARTIAL | `ind/src/families/osc.rs`, `wave2/` | Behind flag |
+| C-33 | Oscillators not in default Terminal: AO, BOP, Bull Bear Power `bbp`, CMO, CCI, Coppock, EFI, Fisher, KST, MACD, Momentum, PPO, ROC, Stochastic, Stoch RSI, TSI, UO, Williams %R, Connors RSI `crsi`, RCI, RCI Ribbon, RVGI, SMI Ergodic + Oscillator, SMI, Woodies CCI, Majority Rule (27) | same | HAVE | `ind/src/families/osc.rs`, `wave2/`; on by default since the Rust merge (`JOSEPH_SCRIPT_RUST_BUILTINS` defaults to `true`, images ship the `rust` extra; `docs/scripting/INDICATORS.md`) | — |
 | C-34 | Volatility not in default Terminal: HV, StdDev, ADR, RVI, Std Error, Std Error Bands, Volatility Stop (7) | same | PARTIAL | `ind/src/families/osc.rs`, `wave2/` | Behind flag |
 | C-35 | Volume not in default Terminal: A/D, CMF, EOM, MFI, OBV, PVT, Volume Osc, 24h Volume, Chaikin Osc, Klinger `kvo`, Net Volume (11) | same | PARTIAL | `ind/src/families/volume.rs`, `wave2/` | Behind flag |
 | C-36 | SMA, EMA, Bollinger Bands, RSI, ATR | same | HAVE | `me/scripts/builtin/indicators/{sma,ema,bollinger_bands,rsi,atr}.py` | `builtin:ema` seeds with first close, unlike TV/`ind` (`docs/scripting/INDICATORS.md:244-247`) |
