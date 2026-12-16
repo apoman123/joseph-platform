@@ -1,0 +1,21 @@
+[project]
+name = "joseph-backtest-analytics"
+version = "0.1.0"
+description = "Python bindings of Joseph's native backtest analytics: quantstats-parity metrics, pure Rust, golden-fixture validated."
+requires-python = ">=3.12"
+license = { text = "MIT" }
+classifiers = [
+  "Programming Language :: Rust",
+  "Programming Language :: Python :: Implementation :: CPython",
+]
+
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+# Builds `joseph_backtest_analytics`, a stable-ABI (abi3, Python 3.12+)
+# extension; joseph_backtest_analytics.pyi next to this file ships as its
+# type stub.
+module-name = "joseph_backtest_analytics"
+features = ["extension-module"]

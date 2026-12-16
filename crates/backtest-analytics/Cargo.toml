@@ -1,0 +1,12 @@
+[package]
+name = "joseph-backtest-analytics"
+version = "0.1.0"
+description = "Native backtest analytics: quantstats-parity return metrics as pure closed-form f64 functions, validated by committed golden fixtures. No stats libraries, no quantstats code."
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+
+[dependencies]
+# JSON in (fixture/metrics-bundle requests) and JSON out (the frozen metrics
+# contract). serde_json only — every statistic is a documented closed form.
+serde_json.workspace = true

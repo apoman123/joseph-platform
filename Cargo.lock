@@ -3264,6 +3264,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "joseph-backtest-analytics"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "joseph-backtest-analytics-py"
+version = "0.1.0"
+dependencies = [
+ "joseph-backtest-analytics",
+ "pyo3",
+ "serde_json",
+]
+
+[[package]]
 name = "joseph-backtest-py"
 version = "0.1.0"
 dependencies = [
