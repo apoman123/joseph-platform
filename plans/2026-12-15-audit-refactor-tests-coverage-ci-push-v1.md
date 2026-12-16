@@ -126,6 +126,36 @@
 - [x] H5. 确认 images job 正常发布 ghcr（用户自有 registry）；确认 deploy-staging/production 未触发（变量未设置，A5 已验证）；确认 release job 行为符合预期（无 v* tag 则跳过）。 **✅（12-16）：Image×3（market/execution/terminal）全 success 並发布 ghcr.io/apoman123/*（name 由 GITHUB_REPOSITORY_OWNER 推導——用戶自有 registry，非 placeholder）；Deploy—staging/production 均 skipped（SSH host 變數未設置，符合預期）；GitHub release skipped（無 v* tag）。Run：https://github.com/apoman123/joseph-platform/actions/runs/49616576814**
 - [x] H6. 最终报告：改动清单（按 commit）、文档修复摘要、refactor 前后行数对照、coverage baseline→final 数字、CI 结果链接、残留风险（含 dead-code 列表中未处理项、ADR 重复副本、`joseph-terminal/docs/adr/` 维护建议）。 **✅（12-16）：最終報告喺 chat 交付（交付總覽 / 11 commits / 審計修复 46 條 / refactor 行數對照 / D-Feat / E0–E10 / coverage 對照表+排除清單 / CI 兩輪 / parity P1 P2 P4 / 殘留風險 / 待用戶決定 4 項 / 驗收對照）。最終打勾已按用戶指示 push（761d780，docs-only）。****附加調查（12-16，用戶 push 指令時發現）：两个 scheduled workflow 失败均屬既有、非本 engangement 造成——①nightly（Live venue contract tests and probe）：12/10 起连续 6 晚失败，全部早過第一次 push（12/15 18:05 UTC），live 網絡/venue 側范疇；②system-tests-rust（Rust harness matrix）：12/12 起连续 4 次失败（早過开工 3 日），矩阵模式 = 所有 market-rust 组合失败、所有 market-python 组合成功 → 坏嘅係 crates/market-engine Rust 替換（WIP migration 軌道）；本 engangement 嘅 D4 只拆 crates/pine 内部且本地全綠，rust-migration workflow 喺 push 后無重新 Trigger（path filter）。両者均喺 plan 验收范圍（ci-cd.yml）之外；ci-cd 兩輪全綠仍係有效證據。跟進與否交用戶決定（新 scope）。**
 
+### Phase Q — Quantstats 級回測分析（Rust 原生；用戶新增 2026-12-16：「不要直接依賴 quantstats 作為引擎的分析後端」「我要你用 rust 實現」「GUI 可開關顯示、可匯出 reports、可视化自行判斷」「明天早上全部 done」）
+
+範圍：把回測分析深度提升到 quantstats 等級（其 stats 78 函數／plots 19 函數／reports 5 函數，已源碼級清點），**全部以 Rust 原生實作**；quantstats 僅作為一次性 golden 量測仪器存在 repo 外（repo 內零依賴、零代碼，只收數據 fixture）。契約先行：metrics JSON schema 冻结後三條實作線平行（A 引擎／B API＋匯出／C GUI）。完整契約與 57 指標清單見 scratch 草稿 quantstats-plan-draft-v2-rust.md（Q1 會凍結成 repo 檔）。
+
+- [ ] Q1. 契約凍結＋golden fixture 入庫（parent）：契約＝meta（symbol/strategy/bars/bar_seconds/periods_per_year/benchmark/start/end/currency）＋categories（10 類）＋metrics（每指標 value/fmt/category/higher_better/label/description）＋series（equity/benchmark_equity/drawdown/monthly_returns/rolling_sharpe，圖表用降採樣≤2000點）。golden 已生成（4 組 fixture、48–53 指標、0 錯誤：daily_2y／daily_2y_with_bench／intraday_5m／zero_heavy，含 conventions 註記：implied_volatility 取序列末值、monthly_returns 為 resample 復利口徑、drawdown_details 逐段含 days/max drawdown）；Q1 把 fixture＋契約冻結檔放入 repo（crate fixtures／docs contracts），供 Q2–Q5 測試引用。
+- [ ] Q2. Rust metrics crate（Agent A）：新 crate（命名跟 workspace 慣例，例 crates/backtest-analytics）；純 Rust 封閉式 f64 實作全部 ~57 核心指標（comp/cagr/expected_return/geometric_mean/best/worst/win_rate/avg_return/avg_win/avg_loss/consecutive_wins/consecutive_losses/payoff_ratio/win_loss_ratio/profit_ratio/profit_factor/cpc_index/common_sense_ratio/outlier_win_ratio/outlier_loss_ratio/volatility/implied_volatility/sharpe/smart_sharpe/sortino/smart_sortino/adjusted_sortino/treynor_ratio/omega/gain_to_pain_ratio/rar/calmar/ulcer_index/ulcer_performance_index/serenity_index/probabilistic_sharpe_ratio/probabilistic_sortino_ratio/value_at_risk/conditional_value_at_risk/expected_shortfall/tail_ratio/risk_of_ruin/kelly_criterion/skew/kurtosis/r_squared/information_ratio/alpha/beta/max_drawdown/exposure/recovery_factor/autocorr_penalty）＋rolling 窗口＋月度 pivot＋drawdown details；每指標附公式文檔；邊界慣例（ddof/min_periods/窗口對齊）以 golden conventions 為準並寫進 crate 文檔；unit tests（公式抽驗＋邊界）＋golden parity tests（1e-8 相對容差、counts 精確）；優先順序＝用戶價值前 25 指標先落地、其餘跟進；integration point 侦察（compare/run 流程屬 Python 或 Rust twin）決定 PyO3 binding（複製 joseph-pine maturin 模式）或徑向調用；注意 target/ 已清、首次冷构建 30–60 分（边建边写代码）；.wslconfig memory=20GB（平行构建勿超載）。
+- [ ] Q3. API＋MCP＋HTML tearsheet（Agent B）：compare/run endpoints＋MCP tools 回傳完整契約 bundle（optional benchmark 參數；benchmark 依赖指標無 benchmark 時回 null 不爆）；server-side HTML tearsheet 產生器＝單一自包含檔案（分類分組指標表＋4 圖 inline SVG：equity curve、drawdown、monthly heatmap、rolling Sharpe；無外部引用、離線可開）；export endpoint＋download headers；API tests（契約 schema 驗證、benchmark-null 行為、tearsheet 自包含性）；B 線以契約 mock provider 平行開發（不阻塞於 Q2），Q6 接真值。
+- [ ] Q4. GUI metrics 面板＋開關（Agent C）：joseph-terminal 回測結果視圖＝分類分組指標表；per-metric 與 per-category 顯示／隱藏開關；default profile；持久化（localStorage 或 backend workspace settings，跟 terminal 慣例）；依 fmt/higher_better 著色（好=綠、差=紅、null=灰「—」）；contracts/typecheck/lint/vitest 全綠；C 線以契約 mock JSON 平行開發。
+- [ ] Q5. GUI 視覺化（Agent C）：equity curve（log toggle、策略 vs benchmark 雙線）、drawdown underwater、monthly heatmap、rolling Sharpe——用 terminal 通用圖表棧；**lwc-chart-port.ts 渲染语义神聖不可碰**；無 benchmark／無 series 的 empty states；互動（hover 數值）。
+- [ ] Q6. 整合＋live smoke（parent）：stack 上跑真實回測 → GUI 開關即时生效且 reload 後持久 → export HTML 下載 → 離線打開＝指標表＋4 圖全在 → 數值與 Q2 parity fixtures 一致；MCP tool 回傳契約 bundle 抽驗。
+- [ ] Q7. Gates＋commit＋CI（parent）：Rust gates（cargo test/fmt/clippy 依 workspace CI 標準）、terminal gates（vitest/typecheck/lint/contracts）、engine gates（pytest/mypy/ruff 如動 Python）；邏輯分組 commit＋gitleaks＋push；CI watch 到全綠；本節 Q1–Q7 打勾。
+- [ ] Q8. Phase 2（早晨有餘力才做，不擠壓 Q1–Q7）：Monte Carlo 路徑＋終值分佈進 tearsheet；yearly returns bars；PDF export；benchmark selector UI polish；rolling beta/volatility 圖。
+
+#### Phase Q 驗收標準（全部满足才算 done）
+
+- [ ] QA. Parity：≥95% 契約指標在 committed fixtures（daily＋intraday 兩頻率）上與 golden 值一致（比率 1e-8 相對容差、counts 精確）——自動化 Rust 測試套件。
+- [ ] QB. Repo 內零 quantstats：grep 無依賴／無 import／無 vendored 代碼——只有 golden JSON 數據 fixture。
+- [ ] QC. GUI：開關一個指標即時隱藏；選擇 reload 後存活；category 開關整組收放。
+- [ ] QD. 匯出：tearsheet 為單一自包含 HTML，離線打開，指標表＋4 圖渲染。
+- [ ] QE. Benchmark：依赖 benchmark 的指標無 benchmark 時回 null（不爆）；有 benchmark 時數值正確。
+- [ ] QF. 所有既有 gates 無回歸；CI 全綠；Q1–Q7 全打勾。
+
+#### Phase Q 風險
+
+1. **Rust 一夜工時風險（~57 指標）**：公式皆封閉式可平行；前 25 高價值指標先落地；golden 讓測試先行；Agent A 專注 crate 不打雜。
+2. **冷 cargo 构建（target/ 已刪）**：新 crate 最小依賴比全 workspace 快；首次全量构建 30–60 分已排進時間表；边建边写。
+3. **golden 容差誤差（pandas vs Rust 邊界慣例：ddof/min_periods/窗口對齊）**：每條慣例寫進 crate 文檔；语义 legitimately 不同處在測試註解记录，fixture 釘住 quantstats 匹配行為。
+4. **integration point 歧義（compare 流程 Python-owned vs Rust twin）**：Q2 侦察定案；PyO3 wheel（joseph-pine 前例）與徑向調用兩種 pattern 仓库都有；metrics core 兩種都獨立可測。
+5. **HTML 匯出檔案過大（長 series）**：equity/drawdown 降採樣≤2000 點進內嵌圖；月度表本來就小。
+
 ## Verification Criteria
 
 - [x] V1. Phase A–H 所有任务标记 `[x]`（或 `[!]` 且附已批准的豁免理由）。 **✅（12-16）：72 任務 [x] + 1 [!]（C3b 豁免：可選增補、準確性修复 100% 落地）。例外三項附理由：B9（App 更新+新 session 會中斷本 session——plan 設計為用戶時機，建議而家或 Phase H 後自行執行）、P3（需用戶提供 TradingView 實值——plan 原文『需用戶配合』『用用戶 Timing』）、C3b（[!] 已註）。Phase A–H 主體全部完成。**
