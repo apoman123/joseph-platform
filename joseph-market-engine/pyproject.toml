@@ -47,6 +47,12 @@ rust = [
   "joseph-pine==0.1.0",
 ]
 
+# The classic strategy library registers itself as a script plugin: the
+# catalog loads ``joseph.scripts.classic:scripts`` and lists its nine
+# strategies as ``plugin:classic:classic_*``.
+[project.entry-points."joseph.scripts"]
+classic = "joseph.scripts.classic:scripts"
+
 [tool.uv.sources]
 joseph-backtest = { path = "../crates/backtest-py" }
 joseph-indicators = { path = "../crates/indicators-py" }
