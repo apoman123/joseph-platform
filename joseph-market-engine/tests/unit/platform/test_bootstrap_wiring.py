@@ -91,3 +91,60 @@ def test_script_catalog_follows_plugin_settings() -> None:
     enabled = {row["script_id"]: row["enabled"] for row in listing}
     assert enabled["builtin:rsi"] is False
     assert enabled["builtin:ema"] is True
+
+
+def test_wiring_mounts_the_feature_packages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The wired packages serve their routes on a DEMO app.
+
+    The overview and the pulse answer with per-row and partial results
+    (no venue is enabled in DEMO mode), the news routes stay behind the
+    bearer authentication and answer 503 without a Marketaux token, and
+    the compare, walk-forward, options and extended-hours routes are
+    mounted (they spend the Alpaca budget, so DEMO mode binds no source).
+    """
+    monkeypatch.setenv("JOSEPH_MARKETAUX_API_KEY", "")
+    settings = dataclasses.replace(
+        config.Settings(),
+        demo_only=True,
+        database_url="sqlite://",
+        strategy_activations_enabled=False,
+        script_runtime="disabled",
+        dev_tokens=config.parse_dev_tokens("wiring:tenant:user"),
+    )
+    container = bootstrap.build_container(
+        settings, clock=clock_lib.ManualClock(1_795_132_800_000)
+    )
+    app = bootstrap.create_application(container)
+    paths = set(app.openapi()["paths"])
+    assert {
+        "/v1/overview",
+        "/v1/overview/bitcoin-pulse",
+        "/v1/backtests/compare",
+        "/v1/backtests/walk-forward",
+        "/v1/news",
+        "/v1/news/sentiment",
+        "/v1/options/chain",
+        "/v1/options/unusual-activity",
+        "/v1/quotes/extended-hours",
+    } <= paths
+    headers = {"Authorization": "Bearer wiring"}
+    with testclient.TestClient(app) as client:
+        overview = client.get("/v1/overview", headers=headers)
+        assert overview.status_code == 200, overview.text
+        assert overview.json()["groups"]
+        pulse = client.get("/v1/overview/bitcoin-pulse", headers=headers)
+        assert pulse.status_code == 200, pulse.text
+        body = pulse.json()
+        assert body["assessment"]["label"] == "UNKNOWN"
+        assert body["errors"]
+        news = client.get("/v1/news", headers=headers)
+        assert news.status_code == 503
+        assert news.json()["code"] == "VENUE_UNAVAILABLE"
+        assert client.get("/v1/news").status_code == 401
+        options = client.get(
+            "/v1/options/chain", params={"symbol": "SPY"}, headers=headers
+        )
+        assert options.status_code == 503
+        assert "US exchange venue" in options.json()["message"]

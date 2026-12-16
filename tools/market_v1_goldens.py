@@ -1681,7 +1681,9 @@ def build_scripts() -> dict[str, object]:
             "JOSEPH_TRADE_RECORDING": "false",
             "JOSEPH_STRATEGY_ACTIVATIONS_ENABLED": "false",
             "JOSEPH_SCRIPT_RUNTIME": "disabled",
-            "JOSEPH_SCRIPT_PLUGIN_PACKAGES": "none",
+            # The classic plugin entry point belongs to the recorded
+            # catalog; the Rust replay loads the plugins the same way.
+            "JOSEPH_SCRIPT_PLUGIN_PACKAGES": "*",
             "JOSEPH_DEV_TOKENS": tokens,
         }
     )

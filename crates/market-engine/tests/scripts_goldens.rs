@@ -43,8 +43,8 @@ use support::{TestClock, serve};
 /// The recorded goldens.
 const GOLDENS: &str = include_str!("../fixtures/v1/scripts-cases.json");
 
-/// Returns the command that starts the Market service's Python without
-/// plugin packages and with the Rust built-ins (the `rust` extra), as
+/// Returns the command that starts the Market service's Python with the
+/// plugin packages and the Rust built-ins (the `rust` extra), as
 /// recorded, or None (failing under `JOSEPH_REQUIRE_PYTHON_COMPAT=1`)
 /// without one.
 fn python() -> Option<Vec<String>> {
@@ -52,7 +52,6 @@ fn python() -> Option<Vec<String>> {
     let venv = project.join(".venv/bin/python");
     let mut command = vec![
         "env".to_owned(),
-        "JOSEPH_SCRIPT_PLUGIN_PACKAGES=none".to_owned(),
         format!("PYTHONPATH={}", project.join("src").display()),
     ];
     if venv.is_file() {

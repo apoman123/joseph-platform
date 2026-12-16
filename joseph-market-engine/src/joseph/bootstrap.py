@@ -65,6 +65,7 @@ from joseph.market_data.adapters import factory
 from joseph.market_data.adapters import http as venue_http
 from joseph.market_data.adapters import licensed_sp500
 from joseph.market_data.adapters import lighter_archive
+from joseph.market_data.adapters import marketaux
 from joseph.market_data.adapters import mexc
 from joseph.market_data.adapters import replay as replay_lib
 from joseph.market_data.adapters import rust_nifty_overview
@@ -74,17 +75,20 @@ from joseph.market_data.adapters import taiwan_open_data
 from joseph.market_data.adapters import trade_archive_sql
 from joseph.market_data.adapters import us_equities
 from joseph.market_data.adapters import ws
+from joseph.market_data.adapters.alpaca import options as alpaca_options
 from joseph.market_data.adapters.depth import registry as depth_registry
 from joseph.market_data.app import candle_store
 from joseph.market_data.app import derived_bars
 from joseph.market_data.app import feed_router
 from joseph.market_data.app import heatmap as heatmap_service
 from joseph.market_data.app import order_books
+from joseph.market_data.app import overview as overview_app
 from joseph.market_data.app import ports
 from joseph.market_data.app import registry
 from joseph.market_data.app import service as market_service
 from joseph.market_data.app import trade_recorder
 from joseph.market_data.app import universe as market_universe
+from joseph.market_data.app import us_markets as us_markets_app
 from joseph.market_data.domain import candles as candle_rules
 from joseph.market_data.domain import health
 from joseph.mcp import application as mcp_application
@@ -100,12 +104,14 @@ from joseph.screening import service as screening_service
 from joseph.screening import setups as screener_setups
 from joseph.scripts import activations as strategy_activations
 from joseph.scripts import catalog as script_catalog
+from joseph.scripts import compare as compare_module
 from joseph.scripts import jobs as script_jobs
 from joseph.scripts import live_alerts
 from joseph.scripts import repository as script_repository
 from joseph.scripts import runner as script_runner
 from joseph.scripts import runs as run_history
 from joseph.scripts import service as script_service
+from joseph.scripts import walk_forward as walk_forward_module
 from joseph.signals.adapters import sql as signals_sql
 from joseph.signals.app import service as signal_service
 from joseph.watchlists import service as watchlist_service
@@ -624,6 +630,28 @@ def heatmap_sources(
     )
 
 
+def _alpaca_source(built: Container) -> alpaca.AlpacaSource | None:
+    """Returns the shared Alpaca source of the US exchange venues.
+
+    Args:
+        built: Container.
+
+    Returns:
+        The ``AlpacaSource`` the nasdaq, nyse and cboe adapters share,
+        or ``None`` when no US exchange venue is enabled (DEMO mode or
+        absent ``JOSEPH_ALPACA_KEY_ID``/``JOSEPH_ALPACA_SECRET_KEY``).
+    """
+    for venue in (
+        instruments.Venue.NASDAQ,
+        instruments.Venue.NYSE,
+        instruments.Venue.CBOE,
+    ):
+        adapter = built.adapters.get(venue)
+        if isinstance(adapter, alpaca.AlpacaAdapter):
+            return adapter.source
+    return None
+
+
 def _trade_recorder(
     settings: config.Settings,
     adapters: Mapping[instruments.Venue, ports.MarketDataPort],
@@ -848,7 +876,7 @@ def signal_routers(stack: SignalStack) -> list[fastapi.APIRouter]:
     ]
 
 
-def create_application(
+def create_application(  # noqa: PLR0915 - composition root wires linearly
     container: Container | None = None,
     extra_routers: Sequence[fastapi.APIRouter] = (),
 ) -> fastapi.FastAPI:
@@ -907,6 +935,16 @@ def create_application(
     )
     built.closers.append(heatmaps.close)
     routers.append(heatmap_router.build_router(heatmaps, deps.get_principal))
+    # The Bitcoin pulse reuses the CoinGecko source of the crypto
+    # heatmap; DEMO mode builds no heatmap sources, so the pulse
+    # degrades to an UNKNOWN assessment there.
+    overview = overview_app.OverviewService(
+        built.market_data,
+        built.heatmap_sources.coins
+        if built.heatmap_sources is not None
+        else None,
+    )
+    routers.append(overview_app.build_router(overview, deps.get_principal))
     if built.signal_stack is not None:
         jobs = script_jobs.ScriptJobs(
             scripts,
@@ -951,6 +989,17 @@ def create_application(
     routers.append(
         backtests_router.build_router(backtest_history, deps.get_principal)
     )
+    routers.append(
+        compare_module.build_router(
+            compare_module.CompareService(scripts), deps.get_principal
+        )
+    )
+    routers.append(
+        walk_forward_module.build_router(
+            walk_forward_module.WalkForwardService(scripts),
+            deps.get_principal,
+        )
+    )
     screens = screening_service.Screens(
         scripts, universe, watchlists, built.engine
     )
@@ -973,6 +1022,42 @@ def create_application(
                 built.clock,
             ),
             get_principal=deps.get_principal,
+        )
+    )
+    # The licensed news routes spend the Marketaux free-tier daily
+    # budget, so they mount behind the bearer authentication.
+    news_http = venue_http.VenueHttp(
+        # The venue only tags the client; messages say marketaux.
+        instruments.Venue.NASDAQ,
+        marketaux.API_URL,
+        name="marketaux",
+    )
+    built.closers.append(news_http.close)
+    news = marketaux.MarketauxClient(
+        marketaux.MarketauxConfig.from_env(), news_http, built.clock
+    )
+    news_routes = fastapi.APIRouter()
+    news_routes.include_router(
+        marketaux.build_router(news),
+        dependencies=[fastapi.Depends(deps.get_principal)],
+    )
+    routers.append(news_routes)
+    # The Alpaca options and extended-hours endpoints read through the
+    # shared US exchange source; the contract master list comes from
+    # the Trading API host (``options.TRADING_URL``).
+    us_contracts: venue_http.VenueHttp | None = None
+    us_source = _alpaca_source(built)
+    if us_source is not None:
+        us_contracts = venue_http.VenueHttp(
+            instruments.Venue.NASDAQ,
+            alpaca_options.TRADING_URL,
+            name="alpaca",
+        )
+        built.closers.append(us_contracts.close)
+    routers.append(
+        us_markets_app.build_router(
+            us_markets_app.UsMarketsService(us_source, us_contracts),
+            deps.get_principal,
         )
     )
     app = api_app.create_app(built, routers)

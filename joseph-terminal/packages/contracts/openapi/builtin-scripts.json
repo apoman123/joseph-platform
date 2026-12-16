@@ -788,6 +788,147 @@
       "metrics": []
     },
     {
+      "script_id": "builtin:smart_money",
+      "kind": "indicator",
+      "origin": "builtin",
+      "language": "python",
+      "package": null,
+      "package_version": null,
+      "title": "Smart Money Composite",
+      "short_title": "Smart Money",
+      "description": "Banker, hot-money and retail RSI horizons, an EMA-smoothed 34-bar oscillator and a CMF/MFI/OBV volume-flow accumulation score with a three-family consensus. Price-and-volume proxies for institutional activity, not actual fund-flow data.",
+      "category": "Volume",
+      "overlay": false,
+      "inputs": {
+        "banker_length": {
+          "default": 50,
+          "title": "Banker RSI length",
+          "minimum": 2,
+          "maximum": 500,
+          "options": null,
+          "step": 1,
+          "group": "",
+          "tooltip": ""
+        },
+        "hot_length": {
+          "default": 40,
+          "title": "Hot-money RSI length",
+          "minimum": 2,
+          "maximum": 500,
+          "options": null,
+          "step": 1,
+          "group": "",
+          "tooltip": ""
+        },
+        "retail_length": {
+          "default": 14,
+          "title": "Retail RSI length",
+          "minimum": 2,
+          "maximum": 500,
+          "options": null,
+          "step": 1,
+          "group": "",
+          "tooltip": ""
+        },
+        "stoch_length": {
+          "default": 34,
+          "title": "Stochastic length",
+          "minimum": 2,
+          "maximum": 500,
+          "options": null,
+          "step": 1,
+          "group": "",
+          "tooltip": ""
+        },
+        "smooth_length": {
+          "default": 13,
+          "title": "Smooth length",
+          "minimum": 2,
+          "maximum": 500,
+          "options": null,
+          "step": 1,
+          "group": "",
+          "tooltip": ""
+        },
+        "flow_window": {
+          "default": 20,
+          "title": "Flow window",
+          "minimum": 2,
+          "maximum": 500,
+          "options": null,
+          "step": 1,
+          "group": "",
+          "tooltip": ""
+        },
+        "mfi_length": {
+          "default": 14,
+          "title": "MFI length",
+          "minimum": 2,
+          "maximum": 100,
+          "options": null,
+          "step": 1,
+          "group": "",
+          "tooltip": ""
+        },
+        "composite_color": {
+          "default": "#2962ff",
+          "title": "Composite",
+          "minimum": null,
+          "maximum": null,
+          "options": null,
+          "step": null,
+          "group": "Style",
+          "tooltip": ""
+        },
+        "oscillator_color": {
+          "default": "#26a69a",
+          "title": "Oscillator",
+          "minimum": null,
+          "maximum": null,
+          "options": null,
+          "step": null,
+          "group": "Style",
+          "tooltip": ""
+        },
+        "banker_color": {
+          "default": "#7e57c2",
+          "title": "Banker",
+          "minimum": null,
+          "maximum": null,
+          "options": null,
+          "step": null,
+          "group": "Style",
+          "tooltip": ""
+        },
+        "hot_color": {
+          "default": "#ffb74d",
+          "title": "Hot money",
+          "minimum": null,
+          "maximum": null,
+          "options": null,
+          "step": null,
+          "group": "Style",
+          "tooltip": ""
+        },
+        "retail_color": {
+          "default": "#ef5350",
+          "title": "Retail",
+          "minimum": null,
+          "maximum": null,
+          "options": null,
+          "step": null,
+          "group": "Style",
+          "tooltip": ""
+        }
+      },
+      "requests": {},
+      "source_available": true,
+      "source_hash": "767a4215f1ca19d814633971b3c4bca72b5b9d46427a1ee08f18f29dffa2f932",
+      "enabled": true,
+      "source": null,
+      "metrics": []
+    },
+    {
       "script_id": "builtin:ema-trend-long",
       "kind": "strategy",
       "origin": "builtin",
