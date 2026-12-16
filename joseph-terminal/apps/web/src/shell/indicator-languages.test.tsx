@@ -8,8 +8,10 @@
  * @fileoverview The indicator library's language badges and language
  * filter: catalog scripts badge the language their code runs in (Rust or
  * Python), the DEMO Pine samples badge Pine, an owned Pine version badges
- * Pine, and the filter narrows a category to one language. Adding a study
- * still works the same way.
+ * Pine, and the filter narrows a category to one language. The filter also
+ * always offers the languages its category can grow, so Pine stays
+ * selectable - with an import-guiding empty state - even before any Pine
+ * script exists. Adding a study still works the same way.
  */
 
 import type {ScriptVersion} from '@joseph/contracts';
@@ -162,9 +164,81 @@ describe('indicator library languages', () => {
     });
     const {view, dialog} = await openLibrary(runtime);
     fireEvent.click(within(dialog).getByRole('tab', {name: 'My scripts'}));
-    const badge = await within(dialog).findByText('Pine');
-    expect(badge).toBeVisible();
+    await within(dialog).findByText('Add Ribbon');
+    // The language filter now offers Pine in every category, so scope the
+    // badge check to the item badges - the dropdown option shares the label.
+    const badges = [
+      ...dialog.querySelectorAll('.indicator-library__badge'),
+    ].map(badge => badge.textContent);
+    expect(badges).toContain('Pine');
     expect(within(dialog).getByText('Add Ribbon')).toBeEnabled();
+    view.unmount();
+    runtime.flush();
+  });
+
+  it('offers Pine in Built-ins even before any Pine script exists', async () => {
+    const runtime = createRuntime(() => [], DEMO);
+    const list = await runtime.clients.studies.catalog('indicator');
+    const ema = list.scripts.find(script => script.script_id === 'builtin:ema');
+    if (!ema) throw new Error('Missing EMA fixture');
+    vi.spyOn(runtime.clients.studies, 'catalog').mockResolvedValue({
+      scripts: [
+        {
+          ...ema,
+          script_id: 'builtin:supertrend',
+          title: 'Supertrend',
+          short_title: 'ST',
+          category: 'Trend',
+          language: 'rust',
+        },
+      ],
+      failures: [],
+    });
+    const {view, dialog} = await openLibrary(runtime);
+    await waitFor(
+      () =>
+        void expect(
+          within(dialog).getByTestId('add-study-builtin:supertrend')
+        ).toBeVisible()
+    );
+    const select =
+      within(dialog).getByLabelText<HTMLSelectElement>('Indicator language');
+    expect([...select.options].map(option => option.value)).toEqual([
+      '',
+      'rust',
+      'python',
+      'pine',
+    ]);
+    fireEvent.change(select, {target: {value: 'pine'}});
+    expect(
+      await within(dialog).findByText(/PineScript runs from your own scripts/)
+    ).toBeVisible();
+    view.unmount();
+    runtime.flush();
+  });
+
+  it('offers Python and Pine in an empty My scripts category', async () => {
+    const runtime = createRuntime(() => [], DEMO);
+    const python = pythonState(runtime);
+    vi.spyOn(python.client, 'list').mockResolvedValue({
+      scripts: [],
+      runtime_enabled: true,
+    });
+    const {view, dialog} = await openLibrary(runtime);
+    fireEvent.click(within(dialog).getByRole('tab', {name: 'My scripts'}));
+    const select =
+      await within(dialog).findByLabelText<HTMLSelectElement>(
+        'Indicator language'
+      );
+    expect([...select.options].map(option => option.value)).toEqual([
+      '',
+      'python',
+      'pine',
+    ]);
+    fireEvent.change(select, {target: {value: 'pine'}});
+    expect(
+      await within(dialog).findByText(/No Pine scripts yet/)
+    ).toBeVisible();
     view.unmount();
     runtime.flush();
   });

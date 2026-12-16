@@ -54,6 +54,7 @@ import {
   catalogStudy,
   groupByCategory,
   languageLabel,
+  LANGUAGE_ORDER,
   loadStudyCatalog,
   matchesStudySearch,
   ownedLanguage,
@@ -222,7 +223,11 @@ function IndicatorLibrary({
   const sections = groupByCategory(
     (plugins ?? []).filter(info => info.origin === category && info.category)
   ).map(([name]) => name);
-  // The languages this category's items offer, for the language filter.
+  // Languages the filter offers: what this category's items provide, plus
+  // the languages it can grow. Pine scripts are owned tenant versions that
+  // never enter the catalog, so every catalog-backed category offers Pine
+  // (its empty state points at the import path) and My scripts offers
+  // Python and Pine.
   const languages = scriptLanguages(
     (plugins ?? []).filter(info =>
       category === 'collection'
@@ -235,7 +240,8 @@ function IndicatorLibrary({
       ? (owned?.scripts ?? []).filter(script =>
           LISTED_KINDS.includes(script.kind)
         )
-      : []
+      : [],
+    category === 'scripts' ? (['python', 'pine'] as const) : LANGUAGE_ORDER
   );
   const matches = (plugins ?? []).filter(info => {
     if (category === 'scripts') return false;
@@ -717,7 +723,11 @@ function IndicatorLibrary({
                   {query
                     ? 'Try a different name or description.'
                     : language
-                      ? 'Try a different language or category.'
+                      ? language === 'pine'
+                        ? category === 'scripts'
+                          ? 'No Pine scripts yet - import a .pine file or write one in the Pine editor.'
+                          : 'Built-ins ship as Rust and Python. PineScript runs from your own scripts: import a .pine file or write one in the Pine editor, and it appears under My scripts.'
+                        : 'Try a different language or category.'
                       : category === 'scripts'
                         ? 'Indicators you write in the Python editor or import appear here.'
                         : category === 'plugin'

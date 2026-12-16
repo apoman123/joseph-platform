@@ -115,15 +115,21 @@ export function languageLabel(language: IndicatorLanguage): string {
  * option order; a language outside `LANGUAGE_ORDER` is left out.
  * @param catalog Catalog scripts of the category.
  * @param owned Owned script versions of the category.
+ * @param guaranteed Languages the filter always offers, even where the
+ *     category has no items in them yet. Pine scripts are owned tenant
+ *     versions that never enter the catalog, so a live catalog-backed
+ *     category offers no Pine items until the operator imports one.
  * @return Distinct languages ordered by `LANGUAGE_ORDER`.
  */
 export function scriptLanguages(
   catalog: readonly CatalogScript[],
-  owned: ReadonlyArray<Pick<ScriptVersion, 'language'>>
+  owned: ReadonlyArray<Pick<ScriptVersion, 'language'>>,
+  guaranteed: readonly IndicatorLanguage[] = []
 ): IndicatorLanguage[] {
   const found = new Set<IndicatorLanguage>([
     ...catalog.map(catalogLanguage),
     ...owned.map(ownedLanguage),
+    ...guaranteed,
   ]);
   return LANGUAGE_ORDER.filter(language => found.has(language));
 }

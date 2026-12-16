@@ -197,5 +197,13 @@ describe('script languages', () => {
     expect(scriptLanguages([entry('builtin:bb', 'builtin')], [])).toEqual([
       'python',
     ]);
+    expect(scriptLanguages([], [], ['pine'])).toEqual(['pine']);
+    expect(
+      scriptLanguages(
+        [{...entry('builtin:ema', 'builtin'), language: 'rust'}],
+        [],
+        ['rust', 'python', 'pine']
+      )
+    ).toEqual(['rust', 'python', 'pine']);
   });
 });
