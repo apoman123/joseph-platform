@@ -312,6 +312,7 @@ export class DemoStudyClient implements StudyClient {
           bars,
           inputs,
           timeframe: body.tf,
+          instrumentId: body.instrument_id,
           extra,
           periods,
         });

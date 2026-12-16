@@ -424,6 +424,19 @@ READERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "anchored_vwap": _vwap,
     "regression_channel": _regression,
     "pivot_points": _pivots,
+    "smart_money": _plots(
+        {
+            "composite": "Composite",
+            "oscillator": "Oscillator",
+            "banker": "Banker",
+            "hot_money": "Hot money",
+            "retail": "Retail",
+            "cmf": "CMF",
+            "mfi": "MFI",
+            "obv_trend": "OBV trend",
+            "up_down": "Up/down",
+        }
+    ),
 }
 """Reads each built-in's result back into its scenario value names."""
 

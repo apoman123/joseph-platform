@@ -57,6 +57,8 @@ export interface StudyRun {
   inputs: Readonly<Record<string, unknown>>;
   /** Chart timeframe, e.g. `15m`. */
   timeframe: string;
+  /** Canonical instrument id the run quotes (`ctx.instrument_id`). */
+  instrumentId: string;
   /** Bars of the declared requests by alias. */
   extra: Readonly<Record<string, readonly StudyBar[]>>;
   /** Calendar period [start, next start] per bar, by period (`1d`...). */
@@ -122,6 +124,14 @@ class StudyContext {
    */
   get timeframe(): string {
     return this.run.timeframe;
+  }
+
+  /**
+   * The instrument the run quotes (`ctx.instrument_id`).
+   * @return The canonical instrument id.
+   */
+  get instrumentId(): string {
+    return this.run.instrumentId;
   }
 
   /**
@@ -1047,6 +1057,464 @@ function regressionChannel(): Study {
   };
 }
 
+/**
+ * Rounds like Python's `round()`: exact halves go to the even neighbour.
+ * @param value Value to round.
+ * @param digits Decimal places kept.
+ * @return The rounded value.
+ */
+function pyRound(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  const scaled = value * factor;
+  const floor = Math.floor(scaled);
+  const remainder = scaled - floor;
+  let rounded: number;
+  if (remainder > 0.5) rounded = floor + 1;
+  else if (remainder < 0.5) rounded = floor;
+  else rounded = floor % 2 === 0 ? floor : floor + 1;
+  return rounded / factor;
+}
+
+/**
+ * One Wilder RSI horizon: simple-average seeds, then Wilder smoothing.
+ * Mirrors the Python built-in's `Rsi` operation for operation.
+ */
+class SmartRsi {
+  private previous: number | null = null;
+  private gainSeed: number[] = [];
+  private lossSeed: number[] = [];
+  private gain: number | null = null;
+  private loss: number | null = null;
+
+  /**
+   * Folds one close into the horizon.
+   * @param price The bar's close.
+   * @param length The horizon's RSI length.
+   * @return The horizon's RSI, null until `length` changes exist.
+   */
+  add(price: number, length: number): number | null {
+    if (this.previous === null) {
+      this.previous = price;
+      return null;
+    }
+    const change = price - this.previous;
+    this.previous = price;
+    const gain = Math.max(change, 0);
+    const loss = Math.max(-change, 0);
+    const smoothedGain = this.gain;
+    const smoothedLoss = this.loss;
+    if (smoothedGain === null || smoothedLoss === null) {
+      this.gainSeed.push(gain);
+      this.lossSeed.push(loss);
+      if (this.gainSeed.length === length) {
+        this.gain = sum(this.gainSeed) / length;
+        this.loss = sum(this.lossSeed) / length;
+        this.gainSeed = [];
+        this.lossSeed = [];
+      }
+    } else {
+      this.gain = (smoothedGain * (length - 1) + gain) / length;
+      this.loss = (smoothedLoss * (length - 1) + loss) / length;
+    }
+    const avgGain = this.gain;
+    const avgLoss = this.loss;
+    if (avgGain === null || avgLoss === null) return null;
+    if (avgLoss === 0) return 100;
+    return 100 - 100 / (1 + avgGain / avgLoss);
+  }
+}
+
+/**
+ * An EMA seeded with the simple average (TradingMCP's `calc_ema`, the
+ * Python built-in's `EmaSmoother`).
+ */
+class EmaSmoother {
+  private seed: number[] = [];
+  private value: number | null = null;
+
+  /**
+   * Folds one raw value into the smoother.
+   * @param x The raw stochastic value.
+   * @param length The smoothing length.
+   * @return The smoothed value, null until `length` values exist.
+   */
+  add(x: number, length: number): number | null {
+    const current = this.value;
+    if (current !== null) {
+      const factor = 2 / (length + 1);
+      this.value = x * factor + current * (1 - factor);
+    } else {
+      this.seed.push(x);
+      if (this.seed.length === length) {
+        this.value = sum(this.seed) / length;
+        this.seed = [];
+      }
+    }
+    return this.value;
+  }
+}
+
+/** The oscillator states that count as a bullish vote. */
+const BULLISH_OSCILLATOR_STATES: ReadonlySet<string> = new Set([
+  'BANKER_ENTRY',
+  'ACCUMULATION',
+  'TREND',
+]);
+
+/** The oscillator states that count as a bearish vote. */
+const BEARISH_OSCILLATOR_STATES: ReadonlySet<string> = new Set([
+  'BANKER_EXIT',
+  'OVERHEATED',
+]);
+
+/** The composite verdicts that count as a bullish vote. */
+const BULLISH_VERDICTS: ReadonlySet<string> = new Set([
+  'ACCUMULATION',
+  'STRONG_ACCUMULATION',
+]);
+
+/** The composite verdicts that count as a bearish vote. */
+const BEARISH_VERDICTS: ReadonlySet<string> = new Set([
+  'DISTRIBUTION',
+  'STRONG_DISTRIBUTION',
+]);
+
+/**
+ * Computes the 0..20 MCDX score of one RSI horizon.
+ * @param rsi The horizon's Wilder RSI, null during warm-up.
+ * @param floor The horizon's RSI floor.
+ * @return The clamped, two-place score, null while the RSI is null.
+ */
+function mcdxScore(rsi: number | null, floor: number): number | null {
+  if (rsi === null) return null;
+  const scaled = (rsi - floor) * 1.5;
+  return pyRound(Math.max(0, Math.min(20, scaled)), 2);
+}
+
+/**
+ * Classifies the MCDX family from its current reads.
+ * @param banker The banker score, null during warm-up.
+ * @param retail The retail score, null during warm-up.
+ * @param slope The banker score's five-bar change, null with one point.
+ * @return The family signal name.
+ */
+function mcdxSignal(
+  banker: number | null,
+  retail: number | null,
+  slope: number | null
+): string {
+  if (banker === null) return 'INSUFFICIENT_DATA';
+  const retailClear = retail === null || banker > retail;
+  if (banker >= 10 && (slope ?? 0) > 0 && retailClear) {
+    return 'BANKER_ACCUMULATING';
+  }
+  if (banker >= 15 && retail !== null && retail >= 15) return 'CROWDED';
+  if (banker <= 2 && (retail ?? 0) >= 10) return 'RETAIL_ONLY';
+  if ((slope ?? 0) < -3) return 'BANKER_DISTRIBUTING';
+  return 'NEUTRAL';
+}
+
+/**
+ * Classifies the oscillator state; the 20/80 crossings take priority.
+ * @param current The current oscillator value, null during warm-up.
+ * @param previous The previous bar's published value, null before the
+ *     second one.
+ * @return The state name.
+ */
+function oscillatorState(
+  current: number | null,
+  previous: number | null
+): string {
+  if (current === null) return 'INSUFFICIENT_DATA';
+  if (previous !== null && previous < 20 && current >= 20) {
+    return 'BANKER_ENTRY';
+  }
+  if (previous !== null && previous >= 80 && current < 80) {
+    return 'BANKER_EXIT';
+  }
+  if (current < 20) return 'OVERSOLD';
+  if (current > 80) return 'OVERHEATED';
+  if (previous !== null && current > previous && current < 50) {
+    return 'ACCUMULATION';
+  }
+  if (current >= 50) return 'TREND';
+  return 'COOLING';
+}
+
+/**
+ * Returns the verdict band of a composite score.
+ * @param score The 0..100 accumulation score.
+ * @return The verdict band name.
+ */
+function compositeVerdict(score: number): string {
+  if (score >= 70) return 'STRONG_ACCUMULATION';
+  if (score >= 58) return 'ACCUMULATION';
+  if (score <= 30) return 'STRONG_DISTRIBUTION';
+  if (score <= 42) return 'DISTRIBUTION';
+  return 'NEUTRAL';
+}
+
+/**
+ * Counts the family votes and returns the consensus read.
+ * @param mcdx The MCDX family signal.
+ * @param oscillator The oscillator state.
+ * @param verdict The composite verdict, null during warm-up.
+ * @return The read with the bullish and bearish vote counts.
+ */
+function consensusRead(
+  mcdx: string,
+  oscillator: string,
+  verdict: string | null
+): readonly [string, number, number] {
+  let bullish = 0;
+  let bearish = 0;
+  if (mcdx === 'BANKER_ACCUMULATING') bullish += 1;
+  if (BULLISH_OSCILLATOR_STATES.has(oscillator)) bullish += 1;
+  if (verdict !== null && BULLISH_VERDICTS.has(verdict)) bullish += 1;
+  if (mcdx === 'BANKER_DISTRIBUTING' || mcdx === 'RETAIL_ONLY') {
+    bearish += 1;
+  }
+  if (BEARISH_OSCILLATOR_STATES.has(oscillator)) bearish += 1;
+  if (verdict !== null && BEARISH_VERDICTS.has(verdict)) bearish += 1;
+  if (bullish >= 2 && bearish === 0) {
+    return ['SMART_MONEY_IN', bullish, bearish];
+  }
+  if (bearish >= 2 && bullish === 0) {
+    return ['SMART_MONEY_OUT', bullish, bearish];
+  }
+  if (bullish > 0 && bearish > 0) return ['MIXED', bullish, bearish];
+  return ['NEUTRAL', bullish, bearish];
+}
+
+/** One retained bar of the flow window: high, low, close and volume. */
+type FlowRow = readonly [number, number, number, number];
+
+/**
+ * Reads the four volume-flow components from the retained bars: CMF,
+ * MFI, the normalised OBV net trend and the up/down volume balance.
+ * @param rows The `(high, low, close, volume)` rows, oldest first.
+ * @param window The CMF, OBV and up/down window.
+ * @param mfiLength The MFI comparison length.
+ * @return The CMF, MFI, OBV trend and up/down share.
+ */
+function flowComponents(
+  rows: readonly FlowRow[],
+  window: number,
+  mfiLength: number
+): readonly [number, number, number, number] {
+  const count = rows.length;
+  const win = Math.min(window, count);
+  const windowRows = rows.slice(count - win);
+  const volSum = sum(windowRows.map(row => row[3]));
+  let flowSum = 0;
+  for (const [high, low, close, volume] of windowRows) {
+    const rng = high - low;
+    const multiplier = rng > 0 ? (close - low - (high - close)) / rng : 0;
+    flowSum += multiplier * volume;
+  }
+  const cmf = volSum > 0 ? flowSum / volSum : 0;
+  const mfiWin = Math.min(mfiLength, count - 1);
+  let posFlow = 0;
+  let negFlow = 0;
+  for (let index = count - mfiWin; index < count; index += 1) {
+    const bar = rows[index];
+    const prior = rows[index - 1];
+    if (!bar || !prior) continue;
+    const typical = (bar[0] + bar[1] + bar[2]) / 3;
+    const priorTypical = (prior[0] + prior[1] + prior[2]) / 3;
+    const flow = typical * bar[3];
+    if (typical > priorTypical) posFlow += flow;
+    else if (typical < priorTypical) negFlow += flow;
+  }
+  const totalFlow = posFlow + negFlow;
+  const mfi = totalFlow > 0 ? (100 * posFlow) / totalFlow : 50;
+  let obvNet = 0;
+  let upVolume = 0;
+  let downVolume = 0;
+  for (let index = count - win + 1; index < count; index += 1) {
+    const bar = rows[index];
+    const prior = rows[index - 1];
+    if (!bar || !prior) continue;
+    if (bar[2] > prior[2]) {
+      obvNet += bar[3];
+      upVolume += bar[3];
+    } else if (bar[2] < prior[2]) {
+      obvNet -= bar[3];
+      downVolume += bar[3];
+    }
+  }
+  const obvNorm = volSum > 0 ? obvNet / volSum : 0;
+  const totalDirection = upVolume + downVolume;
+  const upDown = totalDirection > 0 ? upVolume / totalDirection : 0.5;
+  return [cmf, mfi, obvNorm, upDown];
+}
+
+/**
+ * Creates the smart-money composite instance: the Python built-in's
+ * `SmartMoney` with its three RSI horizons, the EMA-smoothed 34-bar
+ * oscillator, the CMF/MFI/OBV flow composite and the family consensus.
+ * @return The study.
+ */
+function smartMoney(): Study {
+  const banker = new SmartRsi();
+  const hot = new SmartRsi();
+  const retail = new SmartRsi();
+  const bankerHistory: number[] = [];
+  const ranges: Array<readonly [number, number]> = [];
+  const smoother = new EmaSmoother();
+  const flows: FlowRow[] = [];
+  let previousOscillator: number | null = null;
+  return ctx => {
+    const bar = ctx.bar;
+    const bankerScore = mcdxScore(
+      banker.add(bar.close, ctx.num('banker_length')),
+      40
+    );
+    const hotScore = mcdxScore(hot.add(bar.close, ctx.num('hot_length')), 30);
+    const retailScore = mcdxScore(
+      retail.add(bar.close, ctx.num('retail_length')),
+      30
+    );
+    if (bankerScore !== null) {
+      bankerHistory.push(bankerScore);
+      while (bankerHistory.length > 5) {
+        bankerHistory.shift();
+      }
+    }
+    const oldestBanker = bankerHistory[0];
+    const newestBanker = bankerHistory.at(-1);
+    const slope =
+      bankerHistory.length >= 2 &&
+      oldestBanker !== undefined &&
+      newestBanker !== undefined
+        ? pyRound(newestBanker - oldestBanker, 2)
+        : null;
+    const mcdx = mcdxSignal(bankerScore, retailScore, slope);
+    const stochLength = ctx.num('stoch_length');
+    ranges.push([bar.low, bar.high]);
+    while (ranges.length > stochLength) {
+      ranges.shift();
+    }
+    let oscillator: number | null = null;
+    if (ranges.length === stochLength) {
+      let lo = Number.POSITIVE_INFINITY;
+      let hi = Number.NEGATIVE_INFINITY;
+      for (const [low, high] of ranges) {
+        if (low < lo) lo = low;
+        if (high > hi) hi = high;
+      }
+      const typical = (2 * bar.close + bar.high + bar.low + bar.open) / 5;
+      const raw = hi > lo ? ((typical - lo) / (hi - lo)) * 100 : 50;
+      const smoothed = smoother.add(raw, ctx.num('smooth_length'));
+      oscillator = smoothed === null ? null : pyRound(smoothed, 2);
+    }
+    const state = oscillatorState(oscillator, previousOscillator);
+    if (oscillator !== null) previousOscillator = oscillator;
+    const flowLength = ctx.num('flow_window');
+    const mfiLength = ctx.num('mfi_length');
+    flows.push([bar.high, bar.low, bar.close, bar.volume]);
+    const limit = Math.max(flowLength, mfiLength + 1);
+    while (flows.length > limit) {
+      flows.shift();
+    }
+    let score: number | null = null;
+    let verdict: string | null = null;
+    let cmf: number | null = null;
+    let mfi: number | null = null;
+    let obvTrend: number | null = null;
+    let upDown: number | null = null;
+    if (flows.length >= limit) {
+      const [cmfRaw, mfiRaw, obvRaw, upDownRaw] = flowComponents(
+        flows,
+        flowLength,
+        mfiLength
+      );
+      const total =
+        ((cmfRaw + 1) / 2) * 100 +
+        mfiRaw +
+        ((obvRaw + 1) / 2) * 100 +
+        upDownRaw * 100;
+      score = pyRound(total / 4, 1);
+      verdict = compositeVerdict(score);
+      cmf = pyRound(cmfRaw, 4);
+      mfi = pyRound(mfiRaw, 2);
+      obvTrend = pyRound(obvRaw, 4);
+      upDown = pyRound(upDownRaw, 4);
+    }
+    const [read, bullish, bearish] = consensusRead(mcdx, state, verdict);
+    const oscillatorText = oscillator === null ? 'n/a' : oscillator.toFixed(2);
+    ctx.plot('Composite', score, {
+      color: ctx.str('composite_color'),
+      width: 2,
+    });
+    ctx.plot('Oscillator', oscillator, {
+      color: ctx.str('oscillator_color'),
+      width: 1,
+    });
+    ctx.plot('Banker', bankerScore, {
+      color: ctx.str('banker_color'),
+      width: 1,
+    });
+    ctx.plot('Hot money', hotScore, {
+      color: ctx.str('hot_color'),
+      width: 1,
+    });
+    ctx.plot('Retail', retailScore, {
+      color: ctx.str('retail_color'),
+      width: 1,
+    });
+    ctx.plot('CMF', cmf, {display: 'data_window'});
+    ctx.plot('MFI', mfi, {display: 'data_window'});
+    ctx.plot('OBV trend', obvTrend, {display: 'data_window'});
+    ctx.plot('Up/down', upDown, {display: 'data_window'});
+    if (ctx.isFirst) {
+      ctx.hline('Oversold 20', 20);
+      ctx.hline('Midpoint 50', 50, 'dotted');
+      ctx.hline('Overbought 80', 80);
+    }
+    if (ctx.isLast) {
+      ctx.table(
+        'Smart money',
+        [
+          ['MCDX', mcdx],
+          ['Oscillator', state],
+          ['Composite', verdict ?? 'n/a'],
+          ['Consensus', `${read} (${bullish}+ / ${bearish}-)`],
+          ['Note', 'Price/volume proxy, not fund-flow data.'],
+        ],
+        'top_right'
+      );
+    }
+    const instrument = ctx.instrumentId;
+    if (state === 'BANKER_ENTRY') {
+      ctx.alert(
+        `${instrument} oscillator ${oscillatorText} crossed above 20`,
+        'Banker entry'
+      );
+    }
+    if (state === 'BANKER_EXIT') {
+      ctx.alert(
+        `${instrument} oscillator ${oscillatorText} crossed below 80`,
+        'Banker exit'
+      );
+    }
+    if (read === 'SMART_MONEY_IN') {
+      ctx.alert(
+        `${instrument} smart-money consensus SMART_MONEY_IN ` +
+          `(${bullish}+ / ${bearish}-)`,
+        'Smart money in'
+      );
+    }
+    if (read === 'SMART_MONEY_OUT') {
+      ctx.alert(
+        `${instrument} smart-money consensus SMART_MONEY_OUT ` +
+          `(${bullish}+ / ${bearish}-)`,
+        'Smart money out'
+      );
+    }
+  };
+}
+
 /** The DEMO evaluators of the built-in indicator scripts, by catalog id. */
 const BUILTINS: Readonly<Record<string, Builtin>> = {
   'builtin:sma': {periods: [], create: movingAverage('SMA', false)},
@@ -1058,6 +1526,7 @@ const BUILTINS: Readonly<Record<string, Builtin>> = {
   'builtin:atr': {periods: [], create: atr},
   'builtin:volume_delta': {periods: [], create: volumeDelta},
   'builtin:pivot_points': {periods: ['1d', '1w', '1M'], create: pivotPoints},
+  'builtin:smart_money': {periods: [], create: smartMoney},
 };
 
 /** Built-in indicator ids the DEMO evaluator serves. */

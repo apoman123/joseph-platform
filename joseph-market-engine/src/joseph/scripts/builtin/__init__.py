@@ -30,6 +30,7 @@ MODULES: dict[str, tuple[str, ...]] = {
         "atr",
         "volume_delta",
         "pivot_points",
+        "smart_money",
     ),
     "strategies": (
         "ema_trend_long",

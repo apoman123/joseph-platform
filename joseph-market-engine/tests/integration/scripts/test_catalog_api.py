@@ -170,7 +170,12 @@ def test_catalog_lists_the_rust_builtins_and_their_aliases(
         "/v1/scripts/catalog", params={"kind": "indicator"}, headers=HEADERS
     ).json()
     scripts = {row["script_id"]: row for row in listing["scripts"]}
-    assert len(scripts) == 105
+    # 106 indicators: the 102 Rust wrappers plus the four Python
+    # built-ins (anchored_vwap, regression_channel, smart_money,
+    # volume_delta). The nine classic plugin strategies register as
+    # kind "strategy" and stay out of this indicator listing.
+    assert len(scripts) == 106
+    assert scripts["builtin:smart_money"]["language"] == "python"
     assert scripts["builtin:supertrend"]["category"] == "Trend"
     assert scripts["builtin:supertrend"]["language"] == "rust"
     assert scripts["builtin:ema"]["language"] == "rust"

@@ -70,6 +70,7 @@ def client() -> Iterator[testclient.TestClient]:
         "builtin:pivot_points",
         "builtin:anchored_vwap",
         "builtin:regression_channel",
+        "builtin:smart_money",
     ],
 )
 def test_every_builtin_runs_on_demo_candles(

@@ -638,6 +638,7 @@ function scriptHits(
       })),
       inputs,
       timeframe: job.tf,
+      instrumentId: job.instrument_id,
       extra: {},
       periods: {},
     });

@@ -50,6 +50,8 @@ interface ParityCase {
 
 /** The exported fixture. */
 interface Parity {
+  /** Canonical instrument of the recorded runs. */
+  instrument_id: string;
   /** Chart timeframe. */
   timeframe: Timeframe;
   /** Chart bars. */
@@ -117,6 +119,7 @@ function demoRun(parityCase: ParityCase): unknown {
     bars: PARITY.bars,
     inputs: {...defaults, ...parityCase.inputs},
     timeframe: PARITY.timeframe,
+    instrumentId: PARITY.instrument_id,
     extra: {intrabars: PARITY.intrabars, period: PARITY.days},
     periods,
   });
@@ -159,6 +162,7 @@ describe('DEMO study evaluator', () => {
         bars: [],
         inputs: {},
         timeframe: '1m',
+        instrumentId: 'mock:perp:BTCUSD',
         extra: {},
         periods: {},
       })
