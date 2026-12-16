@@ -27,7 +27,8 @@ _State = enums.OrderState
 # unknown goes to UNKNOWN_RECONCILING, from which reconciliation may
 # resubmit (SUBMITTING) or apply whatever the venue reports. CANCEL_PENDING
 # returns to ACKNOWLEDGED or PARTIALLY_FILLED when the venue refuses the
-# cancel. The self-loops on PARTIALLY_FILLED and CANCEL_PENDING admit
+# cancel, and fails when reconciliation finds the venue has no record of
+# the order. The self-loops on PARTIALLY_FILLED and CANCEL_PENDING admit
 # further fills.
 TRANSITIONS: dict[enums.OrderState, frozenset[enums.OrderState]] = {
     _State.DRAFT: frozenset({_State.VALIDATED, _State.REJECTED}),
@@ -86,6 +87,7 @@ TRANSITIONS: dict[enums.OrderState, frozenset[enums.OrderState]] = {
             _State.ACKNOWLEDGED,
             _State.PARTIALLY_FILLED,
             _State.EXPIRED,
+            _State.FAILED,
         }
     ),
     _State.FILLED: frozenset(),

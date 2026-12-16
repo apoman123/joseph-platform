@@ -158,6 +158,14 @@ def test_fill_during_cancel_pending_stays_pending() -> None:
     assert order.state is _State.FILLED  # type: ignore[comparison-overlap]  # apply_fill changed the state mypy narrowed above
 
 
+def test_cancel_pending_fails_when_venue_has_no_record() -> None:
+    """Reconciliation fails a CANCEL_PENDING order the venue never saw."""
+    order = _order(_State.CANCEL_PENDING)
+    order.transition(_State.FAILED, 5, "venue has no record of the order")
+    assert order.state is _State.FAILED
+    assert order.state_reason == "venue has no record of the order"
+
+
 def test_late_fill_on_terminal_order_keeps_state() -> None:
     """Venue truth is recorded without leaving a terminal state."""
     order = _order(_State.CANCELED, qty="2")

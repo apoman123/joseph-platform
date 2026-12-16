@@ -243,13 +243,13 @@ async def test_reconcile_and_dispatch_of_finished_order_are_noops() -> None:
     assert oms.get_order(_TENANT_A, order.order_id).state is _State.FILLED
 
 
-async def test_cancel_pending_absent_at_venue_raises() -> None:
-    """A CANCEL_PENDING order the venue never saw cannot be failed.
+async def test_cancel_pending_absent_at_venue_is_failed() -> None:
+    """A CANCEL_PENDING order the venue never saw is failed, not stuck.
 
-    The documented branch fails the order, but the state machine does
-    not allow CANCEL_PENDING -> FAILED, so the reconciliation raises
-    InvalidTransitionError (CONFLICT) and the order stays pending. The
-    test pins that behaviour until the branch is fixed.
+    Reconciliation of a cancel whose venue record is gone takes the
+    CANCEL_PENDING -> FAILED edge: the order reaches its terminal state,
+    its margin is released, the RECONCILE outbox item is finished and
+    the dispatch loop stops retrying it.
     """
     h = harness.build()
     oms = h.container.services.oms
@@ -261,11 +261,18 @@ async def test_cancel_pending_absent_at_venue_raises() -> None:
     assert pending.state is _State.CANCEL_PENDING
     sim_state = h.container.paper._acct(harness.PAPER_A)
     sim_state.orders.pop(resting.client_order_id)
-    with pytest.raises(errors.InvalidTransitionError) as caught:
-        await oms.reconcile_order(resting.order_id)
-    assert caught.value.code == "CONFLICT"
+    await oms.reconcile_order(resting.order_id)
     final = oms.get_order(_TENANT_A, resting.order_id)
-    assert final.state is _State.CANCEL_PENDING
+    assert final.state is _State.FAILED
+    assert final.state_reason == "venue has no record of the order"
+    with h.container.uow_factory() as uow:
+        assert uow.reservations.active_total(harness.PAPER_A) == 0
+        items = uow.outbox.for_aggregate(resting.order_id)
+        assert items
+        assert all(item.status != "PENDING" for item in items)
+    h.clock.advance(60_000)
+    assert await oms.dispatch_pending() == 0
+    assert oms.get_order(_TENANT_A, resting.order_id).state is _State.FAILED
 
 
 async def test_resubmit_budget_exhausted_fails() -> None:
