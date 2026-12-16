@@ -158,6 +158,11 @@ class AlpacaAdapter(base.BaseVenueAdapter):
         """The Alpaca configuration shared through the source."""
         return self._source.config
 
+    @property
+    def source(self) -> rest.AlpacaSource:
+        """The shared source state (credentials, clients and budgets)."""
+        return self._source
+
     def price_adjustment(
         self,
         timeframe: timeframes.Timeframe,
