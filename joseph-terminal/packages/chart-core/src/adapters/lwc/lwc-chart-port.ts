@@ -1927,6 +1927,18 @@ export class LwcChartPort implements ChartPort {
     this.chart?.timeScale().setVisibleLogicalRange({from, to});
   }
 
+  /**
+   * Returns the span the loaded bars cover.
+   * @return First and last bar start (UTC ms), or null while there are no
+   *     bars.
+   */
+  dataRange(): TimeRange | null {
+    const first = this.index.timeAt(0);
+    const last = this.index.timeAt(this.index.length - 1);
+    if (first === undefined || last === undefined) return null;
+    return {fromMs: first, toMs: last};
+  }
+
   /** Fits all bars. */
   fitContent(): void {
     this.chart?.timeScale().fitContent();
@@ -1991,7 +2003,10 @@ export class LwcChartPort implements ChartPort {
    */
   serialize(): ChartViewState {
     const range = this.chart?.timeScale().getVisibleLogicalRange();
-    return {visibleRange: range ? this.logicalToRange(range) : null};
+    return {
+      visibleRange: range ? this.logicalToRange(range) : null,
+      visibleBars: range ? visibleBarCount(this.index.length, range) : null,
+    };
   }
 
   /**
@@ -2053,6 +2068,24 @@ export class LwcChartPort implements ChartPort {
       this.cleanups.length
     );
   }
+}
+
+/**
+ * Counts the bars whose slots lie inside a visible logical range. Slot `i`
+ * covers `[i, i + 1)`; a slot touched at one edge counts once, and slots
+ * outside the loaded data are ignored.
+ * @param barCount Loaded bars.
+ * @param range Logical range (fractional bar indices).
+ * @return Bars visible, at least zero.
+ */
+export function visibleBarCount(
+  barCount: number,
+  range: {from: number; to: number}
+): number {
+  if (!Number.isFinite(range.from) || !Number.isFinite(range.to)) return 0;
+  const first = Math.max(0, Math.floor(range.from));
+  const last = Math.min(barCount - 1, Math.floor(range.to));
+  return Math.max(0, last - first + 1);
 }
 
 /**

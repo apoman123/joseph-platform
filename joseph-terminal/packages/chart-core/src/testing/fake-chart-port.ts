@@ -346,7 +346,26 @@ export class FakeChartPort implements ChartPort {
    * @return State.
    */
   serialize(): ChartViewState {
-    return {visibleRange: this.visibleRange};
+    const range = this.visibleRange;
+    let visibleBars: number | null = null;
+    if (range) {
+      visibleBars = this.bars.filter(
+        bar => bar.timeMs >= range.fromMs && bar.timeMs <= range.toMs
+      ).length;
+    }
+    return {visibleRange: range, visibleBars};
+  }
+
+  /**
+   * Returns the span the bars cover.
+   * @return First and last bar start (UTC ms), or null while there are no
+   *     bars.
+   */
+  dataRange(): TimeRange | null {
+    const first = this.bars[0];
+    const last = this.bars[this.bars.length - 1];
+    if (!first || !last) return null;
+    return {fromMs: first.timeMs, toMs: last.timeMs};
   }
 
   /**

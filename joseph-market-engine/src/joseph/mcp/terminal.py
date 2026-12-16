@@ -24,8 +24,9 @@ class TerminalAction(pydantic.BaseModel):
     """One explicit operation on a connected, user-enabled browser.
 
     Attributes:
-        operation: Registered command, validated workspace replacement, drawing
-            edit, replay, theme, export or screenshot operation.
+        operation: Registered command, validated workspace replacement,
+            drawing edit, replay, viewport, replay trade, theme, export or
+            screenshot operation.
         command_id: Exact registered command id, required for command
             operations.
         arguments: JSON arguments for the selected operation, never source code.
@@ -37,6 +38,8 @@ class TerminalAction(pydantic.BaseModel):
         "workspace",
         "drawing",
         "replay",
+        "viewport",
+        "replay_trade",
         "theme",
         "export",
         "screenshot",

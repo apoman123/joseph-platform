@@ -478,6 +478,11 @@ export interface CompareSeriesSpec {
 export interface ChartViewState {
   /** Visible range, if any. */
   visibleRange: TimeRange | null;
+  /**
+   * Bars whose slots lie inside the visible range, or null when the chart
+   * has no bars or no range yet. Fractional edge slots count once.
+   */
+  visibleBars?: number | null;
 }
 
 /** The chart abstraction implemented by the LWC adapter and test fakes. */
@@ -552,6 +557,13 @@ export interface ChartPort {
    * @param range Time range (the LWC adapter ignores it while it has no bars).
    */
   setVisibleRange(range: TimeRange): void;
+  /**
+   * Returns the span the loaded bars cover, so a feature can clamp a view
+   * to real data instead of empty time.
+   * @return First and last bar start (UTC ms), or null while there are no
+   *     bars.
+   */
+  dataRange(): TimeRange | null;
   /** Fits all bars into view. */
   fitContent(): void;
   /**

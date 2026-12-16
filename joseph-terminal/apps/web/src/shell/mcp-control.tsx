@@ -8,10 +8,14 @@
 
 'use client';
 import {
+  Decimal,
   HttpTransport,
   isDrawingContract,
   isWorkspaceContract,
+  type ChartState,
+  type OrderIntentRequest,
 } from '@joseph/contracts';
+import {randomKey} from '@joseph/chart-trading';
 import {
   createCommand,
   updateCommand,
@@ -40,8 +44,16 @@ import {useStore, type WebFeature} from './react-bindings';
 import {shellManifest} from '../features/shell/manifest';
 import {screenshotCaption} from '../features/shell/chart-tools-feature';
 import {importWorkspaceFile} from '../features/shell/workspace-files';
+import {pythonState} from './python-state';
+import {pointOnBar} from './study-look';
 import styles from './script-ui.module.css';
 import {createStore, type WritableStore} from '@joseph/feature-registry';
+
+/** Smallest viewport span an agent may request (one minute, UTC ms). */
+const MIN_VIEWPORT_SPAN_MS = 60_000;
+
+/** Largest viewport span an agent may request (100 years, UTC ms). */
+const MAX_VIEWPORT_SPAN_MS = 3_155_760_000_000;
 
 /** A strict browser action received from the authenticated market service. */
 interface BrowserAction {
@@ -61,8 +73,56 @@ interface BrowserAction {
 export function terminalSnapshot(
   runtime: TerminalRuntime
 ): Record<string, unknown> {
+  const workspace = runtime.workspace.get();
+  const results = pythonState(runtime).results.get();
   return {
-    workspace: runtime.workspace.get(),
+    workspace,
+    viewports: workspace.charts.map(chart => {
+      const live = runtime.charts.get(chart.chart_id)?.serialize();
+      const saved = chart.visible_range;
+      const range =
+        live?.visibleRange ??
+        (saved ? {fromMs: saved.from_ms, toMs: saved.to_ms} : null);
+      return {
+        chart_id: chart.chart_id,
+        active: chart.chart_id === workspace.active_chart_id,
+        visible_range: range
+          ? {from_ms: range.fromMs, to_ms: range.toMs}
+          : null,
+        visible_bars: live?.visibleBars ?? null,
+      };
+    }),
+    open_workspaces: runtime.workspaces.get().set.workspaces.map(row => ({
+      workspace_id: row.workspace_id,
+      name: row.name,
+      active: row.workspace_id === workspace.workspace_id,
+      charts: row.charts.map(tab => ({
+        chart_id: tab.chart_id,
+        instrument_id: tab.instrument_id,
+        timeframe: tab.timeframe,
+      })),
+    })),
+    study_values: workspace.charts.flatMap(chart =>
+      chart.studies
+        .filter(study => study.visible)
+        .map(study => {
+          const result = results[`${chart.chart_id}:${study.study_id}`];
+          const values: Record<string, number | null> = {};
+          for (const plot of result?.plots ?? []) {
+            const point = pointOnBar(
+              plot,
+              result?.plot_styles?.[plot.name] ?? {},
+              null
+            );
+            values[plot.name] = point?.value ?? null;
+          }
+          return {
+            chart_id: chart.chart_id,
+            study_id: study.study_id,
+            values,
+          };
+        })
+    ),
     commands: runtime.commands.list().map(({id, title}) => ({id, title})),
     drawing_tools: runtime.tools.list().map(tool => tool.manifest),
     drawings: [...runtime.drawing.stores].map(([chartId, store]) => ({
@@ -78,6 +138,8 @@ export function terminalSnapshot(
       'workspace',
       'drawing',
       'replay',
+      'viewport',
+      'replay_trade',
       'theme',
       'export',
       'screenshot',
@@ -85,6 +147,41 @@ export function terminalSnapshot(
     ],
     generated_at_ms: Date.now(),
   };
+}
+
+/**
+ * Returns the close of the last loaded bar at or before the replay cursor.
+ * @param runtime Terminal runtime providing market data.
+ * @param chart Chart being replayed.
+ * @param cursorMs Replay cursor (UTC epoch ms).
+ * @return The cursor bar's close as a decimal string.
+ * @throws Error When no loaded bar starts at or before the cursor.
+ */
+async function cursorBarClose(
+  runtime: TerminalRuntime,
+  chart: ChartState,
+  cursorMs: number
+): Promise<string> {
+  const batch = await runtime.clients.market.getCandles({
+    instrumentId: chart.instrument_id,
+    timeframe: chart.timeframe,
+    toMs: cursorMs + 1,
+    limit: 8,
+  });
+  let close: string | null = null;
+  let start = -1;
+  for (const candle of batch.candles) {
+    if (candle.start_ms <= cursorMs && candle.start_ms > start) {
+      start = candle.start_ms;
+      close = candle.close;
+    }
+  }
+  if (close === null) {
+    throw new Error(
+      'No bar at the replay cursor; step the cursor onto loaded history.'
+    );
+  }
+  return close;
 }
 
 /**
@@ -265,6 +362,165 @@ export async function applyTerminalAction(
       };
       runtime.replay.update(all => ({...all, [chart.chart_id]: next}));
     }
+  } else if (action.operation === 'viewport') {
+    const port = runtime.charts.get(chart.chart_id);
+    let range: {fromMs: number; toMs: number};
+    if (args.action === 'set_range') {
+      const from = args.from_ms;
+      const to = args.to_ms;
+      if (
+        typeof from !== 'number' ||
+        !Number.isSafeInteger(from) ||
+        from < 0 ||
+        typeof to !== 'number' ||
+        !Number.isSafeInteger(to) ||
+        to < 0 ||
+        from >= to ||
+        to - from < MIN_VIEWPORT_SPAN_MS ||
+        to - from > MAX_VIEWPORT_SPAN_MS
+      ) {
+        throw new Error(
+          'set_range requires from_ms < to_ms as UTC epoch ms, with a span of at least one minute and at most 100 years.'
+        );
+      }
+      range = {fromMs: from, toMs: to};
+    } else if (args.action === 'scroll_to_date') {
+      const timeMs = args.time_ms;
+      if (
+        typeof timeMs !== 'number' ||
+        !Number.isSafeInteger(timeMs) ||
+        timeMs < 0
+      ) {
+        throw new Error('scroll_to_date requires time_ms as UTC epoch ms.');
+      }
+      const saved = chart.visible_range;
+      const current =
+        port?.serialize().visibleRange ??
+        (saved ? {fromMs: saved.from_ms, toMs: saved.to_ms} : null);
+      if (!current) {
+        throw new Error(
+          'The chart has no visible range yet; set one with action set_range first.'
+        );
+      }
+      const span = current.toMs - current.fromMs;
+      let from = timeMs - span / 2;
+      const bounds = port?.dataRange() ?? null;
+      if (bounds) {
+        // Keep the span and recenter, clamped into the loaded bars so the
+        // view never rests on empty time.
+        const width = bounds.toMs - bounds.fromMs;
+        if (span >= width) {
+          from = bounds.fromMs;
+        } else if (from < bounds.fromMs) {
+          from = bounds.fromMs;
+        } else if (from + span > bounds.toMs) {
+          from = bounds.toMs - span;
+        }
+      }
+      const start = Math.max(0, Math.round(from));
+      range = {fromMs: start, toMs: start + span};
+    } else {
+      throw new Error('Viewport action must be set_range or scroll_to_date.');
+    }
+    port?.setVisibleRange(range);
+    runtime.dispatch({
+      type: 'setVisibleRange',
+      chartId: chart.chart_id,
+      range: {from_ms: range.fromMs, to_ms: range.toMs},
+    });
+  } else if (action.operation === 'replay_trade') {
+    const replaying = runtime.replay.get()[chart.chart_id];
+    if (!replaying || replaying.cursorMs === null) {
+      throw new Error(
+        'replay_trade requires an active replay cursor; start replay on this chart first.'
+      );
+    }
+    const side = args.side;
+    if (side !== 'buy' && side !== 'sell') {
+      throw new Error('side must be buy or sell.');
+    }
+    const quantity =
+      typeof args.quantity_base === 'string' ? args.quantity_base : '';
+    if (
+      !Decimal.isValid(quantity) ||
+      Decimal.parse(quantity).cmp(Decimal.zero()) <= 0
+    ) {
+      throw new Error('quantity_base must be a positive decimal string.');
+    }
+    let price: string;
+    if (args.limit_price !== undefined && args.limit_price !== null) {
+      const text = typeof args.limit_price === 'string' ? args.limit_price : '';
+      if (
+        !Decimal.isValid(text) ||
+        Decimal.parse(text).cmp(Decimal.zero()) <= 0
+      ) {
+        throw new Error('limit_price must be a positive decimal string.');
+      }
+      price = Decimal.parse(text).toString();
+    } else {
+      price = await cursorBarClose(runtime, chart, replaying.cursorMs);
+    }
+    const accountId =
+      typeof args.account_id === 'string' && args.account_id !== ''
+        ? args.account_id
+        : runtime.account.get();
+    if (!accountId) {
+      throw new Error(
+        'Select a trading account in the terminal or pass account_id.'
+      );
+    }
+    // Replay trades are practice only: the mode is fixed to PAPER and the
+    // order still passes the engine's preview, risk and consent gates.
+    const request: OrderIntentRequest = {
+      account_id: accountId,
+      instrument_id: chart.instrument_id,
+      side,
+      position_effect: 'open',
+      order_type: 'limit',
+      quantity_base: Decimal.parse(quantity).toString(),
+      limit_price: price,
+      time_in_force: 'IOC',
+      reduce_only: false,
+      mode: 'PAPER',
+      source: 'CHART',
+      preview_token: null,
+    };
+    const preview = await runtime.clients.execution.previewOrder(request);
+    if (!preview.allowed || preview.risk.decision !== 'ALLOW') {
+      const failed = preview.risk.checks
+        .filter(check => check.outcome === 'FAIL')
+        .map(check => check.message)
+        .slice(0, 3);
+      throw new Error(
+        `Replay trade blocked by risk (${preview.risk.decision})${
+          failed.length > 0 ? `: ${failed.join('; ')}` : '.'
+        }`
+      );
+    }
+    // Submit exactly what the preview normalized and the risk engine saw.
+    const submitted = await runtime.clients.execution.submitIntent(
+      {...preview.normalized, preview_token: preview.preview_token},
+      randomKey()
+    );
+    return {
+      ok: true,
+      trade: {
+        account_id: accountId,
+        instrument_id: chart.instrument_id,
+        side,
+        quantity_base: request.quantity_base,
+        limit_price: preview.normalized.limit_price ?? price,
+        cursor_ms: replaying.cursorMs,
+        mode: 'PAPER',
+        intent_id: submitted.intent.intent_id,
+        risk_decision: submitted.risk.decision,
+        orders: submitted.orders.map(order => ({
+          order_id: order.order_id,
+          state: order.state,
+        })),
+      },
+      state: terminalSnapshot(runtime),
+    };
   } else if (action.operation === 'template') {
     const id = String(args.template_id ?? '');
     if (args.action === 'save') {

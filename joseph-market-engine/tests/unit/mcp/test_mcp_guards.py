@@ -216,6 +216,53 @@ async def test_terminal_commands_need_trade_scope_for_risky_ids() -> None:
     ]
 
 
+async def test_terminal_replay_trade_needs_trade_scope() -> None:
+    """A replay trade needs the trade scope; a viewport move does not."""
+    operation = _operation(
+        "term", "/terminal/run", method="post", read_only=False
+    )
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Records the forwarded body and answers success.
+
+        Args:
+            request: The forwarded request.
+
+        Returns:
+            A successful reply.
+        """
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True})
+
+    gw = _gateway([operation], handler)
+    scopes = frozenset({"read", "write"})
+    with pytest.raises(gateway.GatewayError, match="replay trades"):
+        await gw.call(
+            "term",
+            {"body": {"operation": "replay_trade", "arguments": {}}},
+            token="tok",
+            scopes=scopes,
+        )
+    await gw.call(
+        "term",
+        {"body": {"operation": "replay_trade", "arguments": {}}},
+        token="tok",
+        scopes=frozenset({"read", "write", "trade"}),
+    )
+    # A viewport move is not a trading operation: write scope suffices.
+    await gw.call(
+        "term",
+        {"body": {"operation": "viewport", "arguments": {}}},
+        token="tok",
+        scopes=scopes,
+    )
+    assert [body["operation"] for body in seen] == [
+        "replay_trade",
+        "viewport",
+    ]
+
+
 async def test_path_parameters_validate_and_encode() -> None:
     """Path values must be canonical and arrive percent-encoded."""
     operation = _operation("get", "/items/{id}")

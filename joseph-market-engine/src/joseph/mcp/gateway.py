@@ -107,6 +107,14 @@ class Gateway:
         body = arguments.get("body")
         if "/terminal/" in operation.path and isinstance(body, dict):
             command = str(body.get("command_id", ""))
+            if body.get("operation") == "replay_trade" and (
+                "trade" not in scopes
+            ):
+                raise GatewayError(
+                    "Trading permission is required for replay trades; "
+                    "they remain paper-only and pass every preview and "
+                    "risk gate."
+                )
             if (
                 body.get("operation") == "command"
                 and not re.match(

@@ -9,7 +9,11 @@
  */
 
 import {describe, expect, it} from 'vitest';
-import {logicalToX, toLwcMarker} from './adapters/lwc/lwc-chart-port';
+import {
+  logicalToX,
+  toLwcMarker,
+  visibleBarCount,
+} from './adapters/lwc/lwc-chart-port';
 import type {ChartBar} from './chart-port';
 import {groupCaptions, layoutBox, paintOverlays} from './overlay-painter';
 import {FakeChartPort, createRecordingContext} from './testing/fake-chart-port';
@@ -292,5 +296,38 @@ describe('LWC logical-to-x conversion', () => {
 
   it('returns null when the time scale is empty', () => {
     expect(logicalToX(1.5, () => null)).toBeNull();
+  });
+});
+
+describe('visibleBarCount', () => {
+  it('counts the slots inside a logical range', () => {
+    // Slot 0 is touched from 0.5 and slot 3 from 3.0 to 3.2: four bars.
+    expect(visibleBarCount(10, {from: 0.5, to: 3.2})).toBe(4);
+    expect(visibleBarCount(10, {from: 0, to: 9})).toBe(10);
+    expect(visibleBarCount(10, {from: 2, to: 2})).toBe(1);
+  });
+
+  it('clamps to the loaded bars and refuses empty input', () => {
+    expect(visibleBarCount(0, {from: 0, to: 5})).toBe(0);
+    expect(visibleBarCount(10, {from: 8, to: 20})).toBe(2);
+    expect(visibleBarCount(10, {from: -4, to: -1})).toBe(0);
+    expect(visibleBarCount(10, {from: Number.NaN, to: 3})).toBe(0);
+  });
+});
+
+describe('FakeChartPort view state', () => {
+  it('reports the data range and the visible bar count', () => {
+    const port = new FakeChartPort();
+    expect(port.dataRange()).toBeNull();
+    expect(port.serialize().visibleBars).toBeNull();
+    port.setBars([bar(0, 1, 1, 1, 1), bar(1, 1, 1, 1, 1), bar(2, 1, 1, 1, 1)]);
+    expect(port.dataRange()).toEqual({fromMs: 0, toMs: 120_000});
+    port.setVisibleRange({fromMs: 60_000, toMs: 120_000});
+    expect(port.serialize()).toEqual({
+      visibleRange: {fromMs: 60_000, toMs: 120_000},
+      visibleBars: 2,
+    });
+    port.fitContent();
+    expect(port.serialize().visibleBars).toBeNull();
   });
 });
