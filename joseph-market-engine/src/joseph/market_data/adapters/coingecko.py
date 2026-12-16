@@ -1,13 +1,15 @@
 # Copyright 2026 apoman123
 # SPDX-License-Identifier: MIT
 
-"""Keyless CoinGecko coin markets for the crypto heatmap.
+"""Keyless CoinGecko coin markets and the global market summary.
 
 ``/api/v3/coins/markets`` lists coins by market capitalization with price,
 fully diluted valuation, 24-hour volume, high and low, and price changes
-over 1h, 24h, 7d, 30d and 1y. Categories select stablecoins and DeFi. The
-keyless plan allows only a few requests per minute, so a rate-limit answer
-blocks further requests for a back-off period.
+over 1h, 24h, 7d, 30d and 1y. Categories select stablecoins and DeFi.
+``/api/v3/global`` adds the market-wide summary: BTC and ETH dominance,
+total capitalization and its 24-hour change, total volume, and the number
+of tracked coins. The keyless plan allows only a few requests per minute,
+so a rate-limit answer blocks further requests for a back-off period.
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ from joseph.market_data.adapters import http
 
 API_URL = "https://api.coingecko.com"
 MARKETS_PATH = "/api/v3/coins/markets"
+GLOBAL_PATH = "/api/v3/global"
+"""Whole-market summary: dominance, capitalization, volume, coin count."""
 PER_PAGE = 250
 """Coins per page (the API maximum)."""
 BACKOFF_MS = 90_000
@@ -63,6 +67,32 @@ class Coin:
     low_24h: decimal.Decimal | None
     changes: dict[str, decimal.Decimal]
     as_of_ms: int | None
+
+
+@dataclasses.dataclass(frozen=True)
+class GlobalMarket:
+    """One CoinGecko global market summary (USD).
+
+    Attributes:
+        btc_dominance: BTC share of the total market cap, in percent.
+        eth_dominance: ETH share of the total market cap, in percent.
+        total_market_cap_usd: Total market capitalization, in USD.
+        total_market_cap_change_24h_usd: Market-cap 24h change, in
+            percent; negative when the market fell.
+        total_volume_usd: 24-hour trading volume, in USD.
+        volume_change_24h_usd: Volume 24h change, in percent.
+        active_cryptocurrencies: Number of tracked coins.
+        updated_at_ms: CoinGecko update time, UTC epoch milliseconds.
+    """
+
+    btc_dominance: decimal.Decimal | None
+    eth_dominance: decimal.Decimal | None
+    total_market_cap_usd: decimal.Decimal | None
+    total_market_cap_change_24h_usd: decimal.Decimal | None
+    total_volume_usd: decimal.Decimal | None
+    volume_change_24h_usd: decimal.Decimal | None
+    active_cryptocurrencies: int | None
+    updated_at_ms: int | None
 
 
 def _number(value: object) -> decimal.Decimal | None:
@@ -113,6 +143,21 @@ def _iso_ms(value: object) -> int | None:
     return int(stamp.timestamp() * 1000)
 
 
+def _field(table: object, key: str) -> object:
+    """Reads one key of a possibly missing JSON table.
+
+    Args:
+        table: Value that may be a mapping.
+        key: Key to read.
+
+    Returns:
+        The mapped value, or None when the table is missing.
+    """
+    if isinstance(table, Mapping):
+        return table.get(key)
+    return None
+
+
 def parse_markets(payload: Any) -> list[Coin]:
     """Parses a ``coins/markets`` page.
 
@@ -158,8 +203,46 @@ def parse_markets(payload: Any) -> list[Coin]:
     return out
 
 
+def parse_global(payload: Any) -> GlobalMarket:
+    """Parses a ``/global`` summary.
+
+    Args:
+        payload: JSON body of the global endpoint.
+
+    Returns:
+        Dominance, capitalization, volume and coin-count figures.
+
+    Raises:
+        errors.VenueUnavailableError: If the body carries no ``data`` map.
+    """
+    data = payload.get("data") if isinstance(payload, Mapping) else None
+    if not isinstance(data, Mapping):
+        raise errors.VenueUnavailableError(
+            "coingecko returned no global summary"
+        )
+    shares = data.get("market_cap_percentage")
+    caps = data.get("total_market_cap")
+    volumes = data.get("total_volume")
+    updated = _number(data.get("updated_at"))
+    active = _number(data.get("active_cryptocurrencies"))
+    return GlobalMarket(
+        btc_dominance=_positive(_field(shares, "btc")),
+        eth_dominance=_positive(_field(shares, "eth")),
+        total_market_cap_usd=_positive(_field(caps, "usd")),
+        total_market_cap_change_24h_usd=_number(
+            data.get("market_cap_change_percentage_24h_usd")
+        ),
+        total_volume_usd=_positive(_field(volumes, "usd")),
+        volume_change_24h_usd=_number(
+            data.get("volume_change_percentage_24h_usd")
+        ),
+        active_cryptocurrencies=int(active) if active is not None else None,
+        updated_at_ms=int(updated * 1000) if updated is not None else None,
+    )
+
+
 class CoinGeckoSource:
-    """Reads coin markets with a rate-limit back-off (no caching here).
+    """Reads coin markets and the global summary (no caching here).
 
     Attributes:
         client: Client for ``API_URL``.
@@ -217,6 +300,26 @@ class CoinGeckoSource:
             if len(rows) < PER_PAGE:
                 break
         return coins
+
+    async def global_market(self) -> GlobalMarket:
+        """Downloads the global market summary.
+
+        Returns:
+            Dominance, capitalization, volume and coin-count figures.
+
+        Raises:
+            errors.RateLimitedError: While backing off after HTTP 429.
+        """
+        if self._clock.now_ms() < self._blocked_until:
+            raise errors.RateLimitedError(
+                "coingecko rate limit: backing off before the next request"
+            )
+        try:
+            payload = await self.client.get(GLOBAL_PATH)
+        except errors.RateLimitedError:
+            self._blocked_until = self._clock.now_ms() + BACKOFF_MS
+            raise
+        return parse_global(payload)
 
     async def close(self) -> None:
         """Closes an owned client."""
