@@ -139,6 +139,16 @@
 - [ ] Q7. Gates＋commit＋CI（parent）：Rust gates（cargo test/fmt/clippy 依 workspace CI 標準）、terminal gates（vitest/typecheck/lint/contracts）、engine gates（pytest/mypy/ruff 如動 Python）；邏輯分組 commit＋gitleaks＋push；CI watch 到全綠；本節 Q1–Q7 打勾。
 - [ ] Q8. Phase 2（早晨有餘力才做，不擠壓 Q1–Q7）：Monte Carlo 路徑＋終值分佈進 tearsheet；yearly returns bars；PDF export；benchmark selector UI polish；rolling beta/volatility 圖。
 
+#### Phase Q 測試要求（用戶 2026-12-16 新增：「test thoroughly, including unit test, integration test, and system test」）
+
+三層測試映射（各 agent 報告必須逐層列出測試數；parent 於 Q6/Q7 逐層複核）：
+
+- **Unit（單元）**：全部指標公式（手算抽驗＋邊界：空序列／單點／全零／NaN 防護／benchmark 缺失→null）；Renko brick 轉換（bar 不足／gap／平 bar／反轉規則邊界／brick-size 輸入驗證）；格式化與開關狀態邏輯（pct/ratio/days/currency/count、null→灰、higher_better 著色）。
+- **Integration（整合）**：crate 序列輸入→全指標計算→契約 JSON 序列化通過 schema 驗證（含 PyO3 binding skeleton 的 Python 側調用鏈：call→JSON parses→欄位齊全）；API endpoint→契約 schema 驗證＋benchmark 參數流（有/無→數值/null，永不 500）＋export HTML 自包含且內嵌真實 series 數據；MCP tool↔endpoint parity；GUI 面板消費 mock 契約→表格＋四圖渲染＋開關即时生效＋reload 持久＋category 整組收放；Renko selector→轉換→renderer 數據流＋持久化。
+- **System（系統）**：依仓库既有 crates/system-tests 層（JOSEPH_SYSTEM_TESTS=1＋live engines 慣例）——新 surfaces 適用處补系統測試（parent 於 Q6 協調歸屬）；**Q6 parent 主跑 end-to-end smoke ＝ 系統測試主線**：真實回測→GUI 開關→匯出 HTML→離線打開→數值與 golden parity fixtures 一致。
+
+驗收增補：QA–QF 之外，新增 **QG. 測試分層達標**：各 agent 報告逐層列出 unit/integration/system 測試數且全綠；Q6 smoke 全過是 Q7 commit/push 的前提條件。
+
 #### Phase Q 驗收標準（全部满足才算 done）
 
 - [ ] QA. Parity：≥95% 契約指標在 committed fixtures（daily＋intraday 兩頻率）上與 golden 值一致（比率 1e-8 相對容差、counts 精確）——自動化 Rust 測試套件。
