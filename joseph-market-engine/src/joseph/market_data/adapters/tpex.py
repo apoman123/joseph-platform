@@ -27,8 +27,9 @@ exchange's matching, is not served. Sources (all public, verified live
   price (domestic leveraged/inverse ETFs: 10 % times the multiple); new
   listings' first five days, foreign-constituent ETFs and second-listed
   foreign stocks have none, which ``tpex_mainboard_quotes`` and MIS show
-  as limit-up 9999.95. Board lot 1,000 shares; settlement T+2. MIS limit
-  prices and quote ladders matched these rules on 2026-11-23.
+  as an all-nines limit-up sentinel: 9999.95 on MIS, 99999.95 on the
+  mainboard feed since 2026-12. Board lot 1,000 shares; settlement
+  T+2. MIS limit prices and quote ladders matched these rules on 2026-11-23.
 * Daily history: ``/www/zh-tw/afterTrading/tradingStock?code=6488&date=
   2026/11/01&response=json`` (個股日成交資訊, data from 1994) gives one
   month per request: ROC dates (``115/11/23``; the listing day is marked
@@ -90,7 +91,8 @@ _PRICE_LIMIT = decimal.Decimal(10)
 _LEVERAGED_LIMIT = decimal.Decimal(20)
 _ZERO_TICK = decimal.Decimal("0.01")
 UNLIMITED_UP = decimal.Decimal("9999.95")
-"""Limit-up price TPEx and MIS publish for securities without a limit."""
+"""Legacy no-limit sentinel: MIS still publishes 9999.95; the TPEx
+mainboard feed publishes 99999.95 since 2026-12 (see ``unlimited``)."""
 _FOREIGN_CURRENCY = frozenset("KC")
 _FLAG = frozenset({"Y", "\uff39"})
 """``tpex_cmode`` flags (a full-width Y)."""
@@ -156,15 +158,27 @@ def etf_asset_class(code: str, name: str) -> instruments.AssetClass:
 
 
 def unlimited(record: Mapping[str, Any]) -> bool:
-    """Checks whether a quotes row publishes no price limit.
+    """Whether the record publishes no price limit.
+
+    TPEx encodes "no limit" as an all-nines limit-up sentinel in
+    ``NextLimitUp``: MIS and the legacy board value are ``9999.95``,
+    while the ``tpex_mainboard_quotes`` feed moved to ``99999.95`` in
+    2026-12 (the 118 bond and foreign-constituent ETFs, e.g.
+    00679B/00937B). Any integer part of four or more nines counts;
+    real limit-up prices cannot reach that magnitude within TPEX's
+    price range (the dearest names top out near a few thousand TWD).
 
     Args:
         record: ``tpex_mainboard_quotes`` row.
 
     Returns:
-        True when the next limit-up is the 9999.95 sentinel.
+        True when the published limit-up is an all-nines sentinel.
     """
-    return twse.number(record.get("NextLimitUp")) == UNLIMITED_UP
+    value = twse.number(record.get("NextLimitUp"))
+    if value is None:
+        return False
+    integer_part = format(value, "f").split(".", 1)[0]
+    return len(integer_part) >= 4 and set(integer_part) == {"9"}
 
 
 def etf_price_limit(
@@ -612,8 +626,8 @@ class TpexAdapter(twse.TaiwanExchangeAdapter):
                 twse.MIS_SECONDS_NOTE,
                 "Price limits are 10 % of the reference price (2x domestic "
                 "leveraged ETFs 20 %); securities for which TPEx publishes "
-                "limit-up 9999.95 (foreign-constituent and bond ETFs, the "
-                "first five days of a new listing) have none.",
+                "limit-up 9999.95 or 99999.95 (foreign-constituent and "
+                "bond ETFs, the first five days of a new listing) have none.",
                 "Bulk snapshots for screening are the last session's "
                 "official board-lot values (tpex_mainboard_quotes, "
                 "published about 16:00 Taipei; odd lots and after-hours "

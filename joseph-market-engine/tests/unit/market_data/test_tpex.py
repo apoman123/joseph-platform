@@ -366,3 +366,17 @@ async def test_listing_date_learned_from_history_survives_reloads() -> None:
     assert adapter.listing["00679B"].listed == datetime.date(2017, 1, 17)
     assert adapter.listing["00679B"].etf
     assert adapter.instrument_id("00679B") == bond
+
+
+def test_unlimited_sentinel_covers_the_2026_12_five_nines_change() -> None:
+    """TPEx mainboard moved its no-limit sentinel from 9999.95 to 99999.95."""
+    assert tpex.unlimited({"NextLimitUp": "9999.95"}) is True
+    assert tpex.unlimited({"NextLimitUp": "99999.95"}) is True
+    assert tpex.unlimited({"NextLimitUp": "28.98"}) is False
+    assert tpex.unlimited({}) is False
+    assert (
+        tpex.etf_price_limit(
+            "00679B", {"NextLimitUp": "99999.95", "NextLimitDown": "0.01"}
+        )
+        is None
+    )

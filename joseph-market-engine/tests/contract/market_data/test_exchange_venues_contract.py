@@ -604,7 +604,7 @@ async def test_tpex_published_limit_prices_follow_the_rules(
             twse.number(quote["NextLimitDown"]),
         )
         if listed.price_limit_pct is None:
-            assert published[0] == tpex.UNLIMITED_UP
+            assert tpex.unlimited(quote)
             continue
         assert _limit_prices(listed, close) == published
         checked += 1
