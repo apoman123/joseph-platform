@@ -210,12 +210,14 @@
     "ChartType": {
       "title": "ChartType",
       "type": "string",
+      "description": "Chart rendering style. Renko draws bricks transformed from the raw bars; every other style draws the raw bars. Bricks are display only.",
       "enum": [
         "candles",
         "bars",
         "line",
         "area",
-        "heikin_ashi"
+        "heikin_ashi",
+        "renko"
       ]
     },
     "PriceScaleMode": {
@@ -945,6 +947,22 @@
             "executions": {
               "type": "boolean",
               "description": "Show strategy execution marks."
+            }
+          }
+        },
+        "renko": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Renko display options. Bricks are a rendering transform of the raw bars; studies, scripts and orders always see the raw bars.",
+          "properties": {
+            "brick_size": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "exclusiveMinimum": 0,
+              "maximum": 1000000000,
+              "description": "Box size in price units; null derives one from recent movement."
             }
           }
         },

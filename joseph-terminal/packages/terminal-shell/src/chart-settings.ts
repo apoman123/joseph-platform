@@ -91,6 +91,8 @@ export interface ResolvedChartSettings {
   trading: TradingSettings;
   /** Event marks. */
   events: Required<Section<'events'>>;
+  /** Renko display: the brick size, null when automatic. */
+  renko: Required<Section<'renko'>>;
 }
 
 /** Factory defaults (TradingView's defaults where Joseph has the feature). */
@@ -146,6 +148,7 @@ export const DEFAULT_CHART_SETTINGS: Readonly<ResolvedChartSettings> =
     },
     trading: {positions: true, orders: true},
     events: {executions: true},
+    renko: {brick_size: null},
   } satisfies ResolvedChartSettings);
 
 /** Colour rule of the contract. */
@@ -153,6 +156,9 @@ const COLOR = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 
 /** Time zone rule of the contract. */
 const TIME_ZONE = /^(exchange|local|UTC|[A-Za-z_]+(\/[A-Za-z0-9_+-]+){1,2})$/;
+
+/** Largest Renko brick size the contract accepts, in price units. */
+const MAX_BRICK_SIZE = 1_000_000_000;
 
 /**
  * Integer limits of the numeric fields, by `section.field`.
@@ -195,6 +201,17 @@ function validField(path: string, value: unknown, fallback: unknown): boolean {
   }
   if (path === 'symbol.time_zone') {
     return typeof value === 'string' && TIME_ZONE.test(value);
+  }
+  if (path === 'renko.brick_size') {
+    // null is the automatic size; a fixed size is a finite positive
+    // number within the contract maximum.
+    if (value === null) return true;
+    return (
+      typeof value === 'number' &&
+      Number.isFinite(value) &&
+      value > 0 &&
+      value <= MAX_BRICK_SIZE
+    );
   }
   const limits = INTEGER_LIMITS[path];
   if (limits) {
@@ -247,6 +264,7 @@ export function sanitizeChartSettings(
     'lines',
     'canvas',
     'events',
+    'renko',
   ] as const) {
     const stored = value[section];
     if (!isRecord(stored)) continue;
@@ -325,6 +343,7 @@ export function resolveChartSettings(settings: unknown): ResolvedChartSettings {
     canvas: {...d.canvas, ...clean.canvas},
     trading,
     events: {...d.events, ...clean.events},
+    renko: {...d.renko, ...clean.renko},
   };
 }
 
@@ -359,6 +378,8 @@ export interface ChartSettingsPatch {
   trading?: Record<string, boolean | string | number>;
   /** Event marks. */
   events?: Partial<Section<'events'>>;
+  /** Renko display values; a null brick size returns to automatic. */
+  renko?: Partial<Section<'renko'>>;
   /** Colours by theme; null removes a colour. */
   colors?: Partial<
     Record<ChartThemeName, Partial<Record<ChartColorKey, string | null>>>
@@ -384,6 +405,7 @@ export function patchChartSettings(
     'canvas',
     'trading',
     'events',
+    'renko',
   ] as const) {
     const change = patch[section];
     if (change) merged[section] = {...base[section], ...change};

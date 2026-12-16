@@ -446,6 +446,28 @@ export type ScriptId1 = string | null;
  */
 export type SubscriptionIds1 = string[];
 export type Version1 = number;
+export type Key = string;
+export type Label = string;
+export type Order1 = number;
+export type BarSeconds = number;
+export type Bars = number;
+export type BenchmarkSymbol = string | null;
+export type Currency = string;
+export type End = string;
+export type PeriodsPerYear = number;
+export type Start = string;
+export type StrategyId = string;
+export type Symbol = string;
+export type Category = string;
+export type Description = string;
+export type Fmt = 'pct' | 'ratio' | 'days' | 'currency' | 'count';
+export type HigherBetter = boolean | null;
+export type Label1 = string;
+export type Value2 = number | null;
+export type BenchmarkEquity = [unknown, unknown][] | null;
+export type Drawdown = [unknown, unknown][];
+export type Equity = [unknown, unknown][];
+export type RollingSharpe = [unknown, unknown][];
 export type CreatedAtMs1 = number;
 export type FromMs = number | null;
 export type InstrumentId3 = string;
@@ -479,8 +501,8 @@ export type Tooltip = string;
 export type Failures = {
   [k: string]: string | null | undefined;
 }[];
-export type Category = string;
-export type Description = string;
+export type Category1 = string;
+export type Description1 = string;
 export type Enabled2 = boolean;
 export type Kind1 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
 export type Language2 = 'rust' | 'python' | 'pine';
@@ -502,22 +524,22 @@ export type Scripts = CatalogScript[];
 export type Bottom = string;
 export type Top = string;
 export type Available = boolean;
-export type Currency = string;
+export type Currency1 = string;
 export type DefaultLimit = number;
 export type Id = string;
-export type Label = string;
+export type Label2 = string;
 export type Reason = string | null;
 export type Section = string;
 export type Type = 'stocks' | 'etfs' | 'crypto';
 export type Datasets = HeatmapDataset[];
 export type Available1 = boolean;
 export type Id1 = 'sector' | 'asset_class' | 'none';
-export type Label1 = string;
+export type Label3 = string;
 export type Reason1 = string | null;
 export type Available2 = boolean;
 export type Format = 'currency' | 'percent' | 'number' | 'ratio';
 export type Id2 = string;
-export type Label2 = string;
+export type Label4 = string;
 export type Reason2 = string | null;
 export type Scale = ('diverging' | 'sequential') | null;
 export type AsOfMs = number | null;
@@ -525,7 +547,7 @@ export type Field = string;
 export type Note = string | null;
 export type Source2 = string;
 export type ColorMetrics = HeatmapMetric[];
-export type Currency1 = string;
+export type Currency2 = string;
 export type Dataset = string;
 export type DatasetLabel = string;
 export type DefaultColor = string;
@@ -546,12 +568,12 @@ export type Exchange = string | null;
 export type Group1 = string | null;
 export type Industry = string | null;
 export type InstrumentId5 = string | null;
-export type Key = string;
+export type Key1 = string;
 export type LayoutWeight = string | null;
 export type Name1 = string | null;
 export type Price = string | null;
 export type Spark = string[] | null;
-export type Symbol = string;
+export type Symbol1 = string;
 export type Tiles = HeatmapTile[];
 export type Type1 = 'stocks' | 'etfs' | 'crypto';
 export type UniverseCount = number;
@@ -599,6 +621,8 @@ export type Type2 =
   | null;
 export type ScriptId7 = string;
 export type Version5 = number;
+export type Categories = AnalyticsCategory[];
+export type SchemaVersion = number;
 export type Message2 = string;
 export type Title4 = string;
 export type Alertconditions = PineAlertCondition[];
@@ -611,7 +635,7 @@ export type Precision = number | null;
 export type InstrumentId6 = string | null;
 export type Interval = string;
 export type Loaded = boolean | null;
-export type Symbol1 = string;
+export type Symbol2 = string;
 export type Tf = string | null;
 export type Count = number;
 export type Unit = 'Second' | 'Minute' | 'Hour' | 'Day' | 'Week' | 'Month';
@@ -647,7 +671,7 @@ export type MinHeight = number;
 export type Color1 = string | null;
 export type Hidden = boolean | null;
 export type TimeMs2 = number;
-export type Value2 = number | null;
+export type Value3 = number | null;
 export type Name3 = string;
 /**
  * @maxItems 5000
@@ -753,7 +777,7 @@ export type MaxSymbols = number;
 /**
  * @maxItems 3
  */
-export type Metrics2 =
+export type Metrics3 =
   | []
   | ['order_book' | 'open_interest' | 'funding']
   | [
@@ -1122,7 +1146,7 @@ export type ToMs2 = number | null;
 export type ToPrice = number | null;
 export type Tooltip3 = string;
 export type Upper = number | null;
-export type Value3 = number | null;
+export type Value4 = number | null;
 export type Wickcolor = string | null;
 export type Width2 = number;
 export type Xloc = 'bar_index' | 'bar_time';
@@ -1222,6 +1246,7 @@ export type CommissionBps = number;
 export type CurrencyRates =
   [[unknown, unknown], ...[unknown, unknown][]] | null;
 export type FromMs3 = number | null;
+export type IncludeAnalytics = boolean;
 export type IncludeOpen = boolean;
 export type InitialEquity = number;
 export type InstrumentId8 = string;
@@ -1403,16 +1428,16 @@ export type Scripts1 = ImportedScript[];
 export type Skipped = {
   [k: string]: string | undefined;
 }[];
-export type Category1 = string;
+export type Category2 = string;
 export type Declared = boolean;
-export type Description1 = string;
+export type Description2 = string;
 export type ExpectedVersion = number | null;
 export type Kind6 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
 export type Language3 = 'python' | 'pine';
 /**
  * @maxItems 3
  */
-export type Metrics4 =
+export type Metrics5 =
   | []
   | ['order_book' | 'open_interest' | 'funding']
   | [
@@ -1453,6 +1478,7 @@ export type CommissionBps1 = number;
 export type CurrencyRates1 =
   [[unknown, unknown], ...[unknown, unknown][]] | null;
 export type FromMs4 = number | null;
+export type IncludeAnalytics1 = boolean;
 export type IncludeOpen1 = boolean;
 export type InitialEquity1 = number;
 export type InstrumentId10 = string;
@@ -1473,17 +1499,17 @@ export type Inputs12 = {
 export type Kind7 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
 export type Language4 = ('python' | 'pine') | null;
 export type Valid = boolean;
-export type Category2 = string;
+export type Category3 = string;
 export type CreatedAtMs4 = number;
 export type Declared1 = boolean;
-export type Description2 = string;
+export type Description3 = string;
 export type ExpectedVersion1 = number | null;
 export type Kind8 = 'indicator' | 'strategy' | 'library' | 'filter' | 'alert';
 export type Language5 = 'python' | 'pine';
 /**
  * @maxItems 3
  */
-export type Metrics5 =
+export type Metrics6 =
   | []
   | ['order_book' | 'open_interest' | 'funding']
   | [
@@ -1996,7 +2022,7 @@ export type Op =
   | 'outside'
   | 'crossed_above'
   | 'crossed_below';
-export type Value4 = number | null;
+export type Value5 = number | null;
 export type Value21 = number | null;
 export type Within = number;
 export type Columns1 = ScreenColumn[];
@@ -2105,10 +2131,13 @@ export type WatchlistId1 = string;
  */
 export type WatchlistSectionId = string;
 /**
+ * Chart rendering style. Renko draws bricks transformed from the raw bars; every other style draws the raw bars. Bricks are display only.
+ *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ChartType".
  */
-export type ChartType = 'candles' | 'bars' | 'line' | 'area' | 'heikin_ashi';
+export type ChartType =
+  'candles' | 'bars' | 'line' | 'area' | 'heikin_ashi' | 'renko';
 /**
  * Price axis mode: linear, logarithmic, percent from the first visible bar, or indexed to 100 at the first visible bar.
  *
@@ -3556,6 +3585,95 @@ export interface Inputs1 {
   [k: string]: JsonValue | undefined;
 }
 /**
+ * One metrics grouping.
+ *
+ * Attributes:
+ *     key: Stable category key.
+ *     label: Display label.
+ *     order: One-based display order.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "AnalyticsCategory".
+ */
+export interface AnalyticsCategory {
+  key: Key;
+  label: Label;
+  order: Order1;
+}
+/**
+ * The bundle's run header.
+ *
+ * Attributes:
+ *     symbol: The instrument's canonical identifier.
+ *     strategy_id: The script that ran.
+ *     bars: Bars the run evaluated.
+ *     bar_seconds: One bar's length in seconds.
+ *     periods_per_year: Bars per year the provider annualizes by.
+ *     benchmark_symbol: The benchmark, or None without one.
+ *     start: First bar's UTC date, ``YYYY-MM-DD``; empty when unknown.
+ *     end: Last bar's UTC date, ``YYYY-MM-DD``; empty when unknown.
+ *     currency: The account currency code.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "AnalyticsMeta".
+ */
+export interface AnalyticsMeta {
+  bar_seconds: BarSeconds;
+  bars: Bars;
+  benchmark_symbol?: BenchmarkSymbol;
+  currency: Currency;
+  end: End;
+  periods_per_year: PeriodsPerYear;
+  start: Start;
+  strategy_id: StrategyId;
+  symbol: Symbol;
+}
+/**
+ * One scalar metric and how it renders.
+ *
+ * Attributes:
+ *     value: The measurement; null when undefined or benchmark-gated.
+ *     fmt: Value formatting kind.
+ *     category: The category key this metric belongs to.
+ *     higher_better: Direction flag, or None when descriptive.
+ *     label: Display label.
+ *     description: One-sentence explanation.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "AnalyticsMetric".
+ */
+export interface AnalyticsMetric {
+  category: Category;
+  description: Description;
+  fmt: Fmt;
+  higher_better?: HigherBetter;
+  label: Label1;
+  value?: Value2;
+}
+/**
+ * The bundle's chart series; points are ``(time_ms, value)``.
+ *
+ * Attributes:
+ *     equity: Strategy equity over the run.
+ *     benchmark_equity: The benchmark over the run; None without one.
+ *     drawdown: Equity drawdown as a negative fraction per point.
+ *     monthly_returns: Calendar-month compounded returns, by month.
+ *     rolling_sharpe: Rolling-window Sharpe ratio, annualized.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "AnalyticsSeries".
+ */
+export interface AnalyticsSeries {
+  benchmark_equity?: BenchmarkEquity;
+  drawdown: Drawdown;
+  equity: Equity;
+  monthly_returns: MonthlyReturns;
+  rolling_sharpe: RollingSharpe;
+}
+export interface MonthlyReturns {
+  [k: string]: number | undefined;
+}
+/**
  * One persisted strategy backtest run (``GET /v1/backtests/{run_id}``).
  *
  * Attributes:
@@ -3793,8 +3911,8 @@ export interface Aliases {
  * via the `definition` "CatalogScript".
  */
 export interface CatalogScript {
-  category: Category;
-  description: Description;
+  category: Category1;
+  description: Description1;
   enabled: Enabled2;
   inputs: Inputs4;
   kind: Kind1;
@@ -3869,10 +3987,10 @@ export interface HeatmapCatalog {
  */
 export interface HeatmapDataset {
   available: Available;
-  currency: Currency;
+  currency: Currency1;
   default_limit: DefaultLimit;
   id: Id;
-  label: Label;
+  label: Label2;
   reason?: Reason;
   section: Section;
   type: Type;
@@ -3895,7 +4013,7 @@ export interface Defaults {
 export interface HeatmapGrouping {
   available: Available1;
   id: Id1;
-  label: Label1;
+  label: Label3;
   reason?: Reason1;
 }
 /**
@@ -3918,7 +4036,7 @@ export interface HeatmapMetric {
   available: Available2;
   format: Format;
   id: Id2;
-  label: Label2;
+  label: Label4;
   reason?: Reason2;
   scale?: Scale;
 }
@@ -3972,7 +4090,7 @@ export interface HeatmapProvenance {
  */
 export interface HeatmapSnapshot {
   color_metrics: ColorMetrics;
-  currency: Currency1;
+  currency: Currency2;
   dataset: Dataset;
   dataset_label: DatasetLabel;
   default_color: DefaultColor;
@@ -4028,13 +4146,13 @@ export interface HeatmapTile {
   group?: Group1;
   industry?: Industry;
   instrument_id?: InstrumentId5;
-  key: Key;
+  key: Key1;
   layout_weight?: LayoutWeight;
   metrics?: Metrics1;
   name?: Name1;
   price?: Price;
   spark?: Spark;
-  symbol: Symbol;
+  symbol: Symbol1;
 }
 export interface Metrics1 {
   [k: string]: string | undefined;
@@ -4138,6 +4256,29 @@ export interface LibraryRef {
   version: Version5;
 }
 /**
+ * One run's metrics contract bundle (the frozen JSON contract).
+ *
+ * Attributes:
+ *     schema_version: The contract version; currently 1.
+ *     meta: The run header.
+ *     categories: The category set, in display order.
+ *     metrics: Every contract metric key, present even when null.
+ *     series: The chart series.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MetricsBundle".
+ */
+export interface MetricsBundle {
+  categories: Categories;
+  meta: AnalyticsMeta;
+  metrics: Metrics2;
+  schema_version: SchemaVersion;
+  series: AnalyticsSeries;
+}
+export interface Metrics2 {
+  [k: string]: AnalyticsMetric | undefined;
+}
+/**
  * An ``alertcondition()`` a Pine script declares.
  *
  * Attributes:
@@ -4209,7 +4350,7 @@ export interface PineRequest {
   instrument_id?: InstrumentId6;
   interval: Interval;
   loaded?: Loaded;
-  symbol: Symbol1;
+  symbol: Symbol2;
   tf?: Tf;
   timeframe: PineInterval;
 }
@@ -4311,7 +4452,7 @@ export interface PlotPoint {
   color?: Color1;
   hidden?: Hidden;
   time_ms: TimeMs2;
-  value: Value2;
+  value: Value3;
 }
 /**
  * Named output series displayed by the terminal.
@@ -4486,7 +4627,7 @@ export interface ScanInput {
   inputs?: Inputs7;
   market_type?: MarketType | null;
   max_symbols?: MaxSymbols;
-  metrics?: Metrics2;
+  metrics?: Metrics3;
   order_by?: OrderBy;
   query?: Query;
   tf?: Timeframe;
@@ -4638,6 +4779,9 @@ export interface ScriptBatchEntry {
  *         (``report`` with every tab, ``fills`` and ``pending`` orders),
  *         for Pine, Python and Rust strategies alike; left out for other
  *         roles.
+ *     analytics: The metrics contract bundle when the request asked
+ *         for one (``include_analytics``) and a metrics provider is
+ *         wired; left out otherwise.
  *     run_id: The id the run was kept under in the backtest history
  *         (``GET /v1/backtests``); left out unless the run asked to
  *         persist.
@@ -4647,6 +4791,7 @@ export interface ScriptBatchEntry {
  */
 export interface ScriptResult {
   alerts?: Alerts;
+  analytics?: MetricsBundle | null;
   bar_closes?: BarCloses;
   bar_visuals?: BarVisuals;
   bars_count: BarsCount;
@@ -4659,7 +4804,7 @@ export interface ScriptResult {
   instrument_id: InstrumentId7;
   kind: Kind5;
   matched?: Matched;
-  metrics: Metrics3;
+  metrics: Metrics4;
   orders?: Orders;
   overlay: Overlay2;
   pine?: PineResult | null;
@@ -4858,7 +5003,7 @@ export interface VisualData {
   to_price?: ToPrice;
   tooltip?: Tooltip3;
   upper?: Upper;
-  value?: Value3;
+  value?: Value4;
   wickcolor?: Wickcolor;
   width?: Width2;
   xloc?: Xloc;
@@ -4929,7 +5074,7 @@ export interface SimulatedFill {
   side: Side;
   time_ms: TimeMs5;
 }
-export interface Metrics3 {
+export interface Metrics4 {
   [k: string]: number | undefined;
 }
 /**
@@ -5060,6 +5205,7 @@ export interface ScriptBatchRun {
   commission_bps?: CommissionBps;
   currency_rates?: CurrencyRates;
   from_ms?: FromMs3;
+  include_analytics?: IncludeAnalytics;
   include_open?: IncludeOpen;
   initial_equity?: InitialEquity;
   inputs?: Inputs9;
@@ -5148,16 +5294,16 @@ export interface ScriptImportResult {
  * via the `definition` "ScriptInput".
  */
 export interface ScriptInput {
-  category?: Category1;
+  category?: Category2;
   declared?: Declared;
   defaults?: Defaults1;
-  description?: Description1;
+  description?: Description2;
   expected_version?: ExpectedVersion;
   inputs?: Inputs10;
   kind: Kind6;
   language?: Language3;
   libraries?: Libraries;
-  metrics?: Metrics4;
+  metrics?: Metrics5;
   module?: Module;
   modules?: Modules1;
   name: Name6;
@@ -5257,6 +5403,10 @@ export interface SeriesRequest {
  *         against; the service fetches its closes aligned with the run's
  *         bars, and the report computes the alpha, beta and information
  *         ratio. Strategies only.
+ *     include_analytics: Attach the metrics contract bundle
+ *         (``analytics``) to a strategy's result when a metrics provider
+ *         is wired; strategies only. Off by default so the chart hot
+ *         path stays lean.
  *     persist: Keep the run in the backtest history
  *         (``GET /v1/backtests``); strategies only, and the service
  *         must have a database configured.
@@ -5269,6 +5419,7 @@ export interface ScriptRun {
   commission_bps?: CommissionBps1;
   currency_rates?: CurrencyRates1;
   from_ms?: FromMs4;
+  include_analytics?: IncludeAnalytics1;
   include_open?: IncludeOpen1;
   initial_equity?: InitialEquity1;
   inputs?: Inputs11;
@@ -5326,17 +5477,17 @@ export interface ScriptValidation {
  * via the `definition` "ScriptVersion".
  */
 export interface ScriptVersion {
-  category?: Category2;
+  category?: Category3;
   created_at_ms: CreatedAtMs4;
   declared?: Declared1;
   defaults?: Defaults2;
-  description?: Description2;
+  description?: Description3;
   expected_version?: ExpectedVersion1;
   inputs?: Inputs13;
   kind: Kind8;
   language?: Language5;
   libraries?: Libraries1;
-  metrics?: Metrics5;
+  metrics?: Metrics6;
   module?: Module1;
   modules?: Modules2;
   name: Name7;
@@ -5579,7 +5730,7 @@ export interface ScreenFilter {
   closed?: Closed1;
   column: Column1;
   op: Op;
-  value?: Value4;
+  value?: Value5;
   value2?: Value21;
   within?: Within;
 }
@@ -8003,6 +8154,15 @@ export interface ChartSettings {
      * Show strategy execution marks.
      */
     executions?: boolean;
+  };
+  /**
+   * Renko display options. Bricks are a rendering transform of the raw bars; studies, scripts and orders always see the raw bars.
+   */
+  renko?: {
+    /**
+     * Box size in price units; null derives one from recent movement.
+     */
+    brick_size?: number | null;
   };
   /**
    * Colours per theme: each theme keeps its own, so switching back restores them.

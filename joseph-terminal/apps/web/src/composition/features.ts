@@ -12,6 +12,7 @@
  */
 
 import {ALERTS_FEATURE} from '../features/alerts';
+import {backtestAnalyticsFeature} from '../features/backtest-analytics';
 import {dataHealthFeature} from '../features/data-health/data-health-feature';
 import {
   drawingFeature,
@@ -84,6 +85,7 @@ export function extensionFeatures(): WebFeature[] {
     TRADING_FEATURE,
     ALERTS_FEATURE,
     PORTFOLIO_FEATURE,
+    backtestAnalyticsFeature(),
   ];
 }
 

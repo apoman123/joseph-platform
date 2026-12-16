@@ -197,6 +197,10 @@ kbd {
   min-width: 104px;
 }
 
+.topbar__brick {
+  width: 88px;
+}
+
 .instrument-trigger {
   align-items: center;
   background: var(--abyss);

@@ -1,0 +1,124 @@
+/*
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Backtest analytics metrics table: category sections, per-metric show
+   toggles and the hidden-metric restore strip. Rows reuse the global
+   .j-table primitives from styles/components.css. */
+
+.table {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.summary {
+  align-items: center;
+  color: var(--haze);
+  display: flex;
+  font-size: var(--text-xs);
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.category {
+  border: 1px solid var(--fathom-soft);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.categoryHeader {
+  background: var(--hull);
+  border-bottom: 1px solid var(--fathom-soft);
+}
+
+.categoryToggle {
+  align-items: center;
+  background: none;
+  border: none;
+  color: var(--chalk);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: var(--text-sm);
+  gap: var(--space-2);
+  padding: var(--space-2);
+  text-align: left;
+  width: 100%;
+}
+
+.categoryToggle:hover {
+  background: var(--swell);
+}
+
+.categoryLabel {
+  flex: 1;
+  font-weight: 500;
+}
+
+.categoryCount {
+  color: var(--haze-dim);
+  font-size: var(--text-xs);
+}
+
+.emptyCategory {
+  color: var(--haze-dim);
+  font-size: var(--text-xs);
+  margin: 0;
+  padding: var(--space-2);
+}
+
+.actionsColumn {
+  text-align: center;
+  width: 64px;
+}
+
+.showToggle {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+}
+
+.showToggle input {
+  accent-color: var(--bid);
+}
+
+.metricKey {
+  color: var(--haze-dim);
+  display: block;
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.hiddenStrip {
+  align-items: center;
+  background: var(--hull);
+  border-top: 1px solid var(--fathom-soft);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-2);
+}
+
+.hiddenLabel {
+  color: var(--haze-dim);
+  font-size: var(--text-xs);
+  margin-right: var(--space-1);
+}
+
+.restoreChip {
+  background: var(--swell);
+  border: 1px solid var(--fathom);
+  border-radius: var(--radius-control);
+  color: var(--haze);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-xs);
+  padding: 2px var(--space-2);
+}
+
+.restoreChip:hover {
+  border-color: var(--bid);
+  color: var(--chalk);
+}

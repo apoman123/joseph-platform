@@ -1,0 +1,260 @@
+/*
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Backtest analytics charts: card frames, SVG chart styling, hover
+   tooltips and the monthly-returns heatmap grid. Tokens come from
+   styles/tokens.css; classes are lowerCamelCase per the CSS-module rule. */
+
+.card {
+  background: var(--swell);
+  border: 1px solid var(--fathom-soft);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  position: relative;
+}
+
+.chartHeader {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.chartTitle {
+  color: var(--chalk);
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+
+.stat {
+  color: var(--haze);
+  font-size: var(--text-xs);
+}
+
+.legend {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.key {
+  align-items: center;
+  color: var(--haze);
+  display: inline-flex;
+  font-size: var(--text-xs);
+  gap: var(--space-1);
+}
+
+.swatchEquity,
+.swatchBenchmark {
+  border-radius: var(--radius-control);
+  display: inline-block;
+  height: 8px;
+  width: 8px;
+}
+
+.swatchEquity {
+  background: var(--bid);
+}
+
+.swatchBenchmark {
+  background: var(--ask);
+}
+
+.toggle {
+  align-items: center;
+  color: var(--haze);
+  display: inline-flex;
+  font-size: var(--text-xs);
+  gap: var(--space-1);
+}
+
+.toggle input {
+  accent-color: var(--bid);
+}
+
+.chartSvg {
+  background: var(--chart-bg);
+  border: 1px solid var(--fathom-soft);
+  cursor: crosshair;
+  display: block;
+  height: auto;
+  width: 100%;
+}
+
+.gridLine {
+  stroke: var(--fathom-soft);
+  stroke-width: 1;
+}
+
+.axisLine {
+  stroke: var(--fathom);
+  stroke-width: 1;
+}
+
+.zeroLine {
+  stroke: var(--haze-dim);
+  stroke-dasharray: 4 3;
+  stroke-width: 1;
+}
+
+.axisText {
+  fill: var(--chart-text);
+  font-size: 10px;
+}
+
+.equityLine {
+  fill: none;
+  stroke: var(--bid);
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.benchmarkLine {
+  fill: none;
+  stroke: var(--ask);
+  stroke-dasharray: 5 3;
+  stroke-linejoin: round;
+  stroke-width: 1.25;
+}
+
+.drawdownArea {
+  fill: var(--ask-soft);
+  stroke: var(--ask);
+  stroke-width: 1;
+}
+
+.sharpeLine {
+  fill: none;
+  stroke: var(--chalk);
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.crosshair {
+  stroke: var(--haze);
+  stroke-dasharray: 3 3;
+  stroke-width: 1;
+}
+
+.chartFooter {
+  color: var(--haze-dim);
+  display: flex;
+  font-size: var(--text-xs);
+  justify-content: space-between;
+}
+
+.tooltip {
+  background: var(--hull);
+  border: 1px solid var(--fathom);
+  border-radius: var(--radius-control);
+  color: var(--chalk);
+  font-size: var(--text-xs);
+  left: var(--space-3);
+  pointer-events: none;
+  position: absolute;
+  top: var(--space-6);
+  z-index: 2;
+}
+
+.tooltipDate {
+  color: var(--haze);
+}
+
+.emptyState {
+  align-items: center;
+  background: var(--chart-bg);
+  border: 1px dashed var(--fathom);
+  color: var(--haze);
+  display: flex;
+  font-size: var(--text-sm);
+  justify-content: center;
+  min-height: 120px;
+}
+
+.heatmapGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.heatmapHeadRow,
+.heatmapRow {
+  display: grid;
+  gap: 2px;
+  grid-template-columns: 40px repeat(12, minmax(0, 1fr));
+}
+
+.heatmapHeadCell,
+.heatmapRowLabel {
+  color: var(--haze-dim);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.heatmapRowLabel {
+  align-items: center;
+  display: flex;
+  justify-content: flex-end;
+  padding-right: var(--space-1);
+}
+
+.heatmapCell,
+.heatmapMissing {
+  align-items: center;
+  border-radius: 2px;
+  color: var(--chalk);
+  display: flex;
+  font-size: 10px;
+  justify-content: center;
+  min-height: 22px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.heatmapMissing {
+  color: var(--haze-dim);
+}
+
+.heatLevel0 {
+  background: var(--fathom-soft);
+}
+
+.heatLevelPos1 {
+  background: color-mix(in srgb, var(--bid) 22%, transparent);
+}
+
+.heatLevelPos2 {
+  background: color-mix(in srgb, var(--bid) 42%, transparent);
+}
+
+.heatLevelPos3 {
+  background: color-mix(in srgb, var(--bid) 64%, transparent);
+}
+
+.heatLevelPos4 {
+  background: color-mix(in srgb, var(--bid) 88%, transparent);
+}
+
+.heatLevelNeg1 {
+  background: color-mix(in srgb, var(--ask) 22%, transparent);
+}
+
+.heatLevelNeg2 {
+  background: color-mix(in srgb, var(--ask) 42%, transparent);
+}
+
+.heatLevelNeg3 {
+  background: color-mix(in srgb, var(--ask) 64%, transparent);
+}
+
+.heatLevelNeg4 {
+  background: color-mix(in srgb, var(--ask) 88%, transparent);
+}

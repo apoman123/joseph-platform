@@ -41,6 +41,12 @@ import {
   INITIAL_VISIBLE_BARS,
   type PaneStatus,
 } from './chart-pane-model';
+import {useStore} from './react-bindings';
+import {
+  autoRenkoBrickSize,
+  isValidRenkoBrickSize,
+  toRenkoBricks,
+} from './renko';
 import {seriesCache, seriesKey} from './series-cache';
 
 /** Inputs of the candle history hook. */
@@ -90,6 +96,31 @@ export interface CandleHistoryState {
 }
 
 /**
+ * Feeds `bars` to the port as the chart's display series: a Renko chart
+ * draws bricks derived from the raw bars, every other chart type draws
+ * the raw bars themselves. Bricks are display only — `barsRef`, the
+ * series cache and the engine stream always carry the raw series.
+ * @param port Chart port to feed.
+ * @param chart Latest chart state (the display mode).
+ * @param bars Bars to display, ascending.
+ */
+function feedDisplay(
+  port: ChartPort,
+  chart: ChartState,
+  bars: readonly ChartBar[]
+): void {
+  if (chart.chart_type !== 'renko') {
+    port.setBars(bars);
+    return;
+  }
+  const stored = chart.settings?.renko?.brick_size;
+  const size = isValidRenkoBrickSize(stored)
+    ? stored
+    : autoRenkoBrickSize(bars);
+  port.setBars(toRenkoBricks(bars, size));
+}
+
+/**
  * Loads the chart's candle history and follows the live stream. A backend
  * failure never falls back to synthetic data; a recently viewed series is
  * drawn at once from the cache while a fresh batch revalidates it.
@@ -116,6 +147,16 @@ export function useCandleHistory(
     shownRef,
     timeframe,
   } = inputs;
+  // Display mode comes from the workspace store so a chart type or brick
+  // size change re-feeds the port without a reload; the raw series, the
+  // cache and the stream stay untouched.
+  const workspace = useStore(runtime.workspace);
+  const chartState = workspace.charts.find(entry => entry.chart_id === chartId);
+  const chartType = chartState?.chart_type ?? chartRef.current.chart_type;
+  const storedBrick = chartState?.settings?.renko?.brick_size ?? null;
+  const displayKey =
+    chartType === 'renko' ? `renko:${storedBrick ?? 'auto'}` : chartType;
+  const replaying = useStore(runtime.replay)[chartId] !== undefined;
   const [status, setStatus] = useState<PaneStatus>({
     phase: 'loading',
     feedState: 'CONNECTING',
@@ -198,7 +239,7 @@ export function useCandleHistory(
       barsRef.current = [...cached.bars];
       shownRef.current = barsRef.current;
       setBarCount(barsRef.current.length);
-      port.setBars(barsRef.current);
+      feedDisplay(port, chartRef.current, barsRef.current);
       const saved = chartRef.current.visible_range;
       const lastStart = barsRef.current.at(-1)?.timeMs;
       const first =
@@ -270,7 +311,7 @@ export function useCandleHistory(
           );
           shownRef.current = barsRef.current;
           setBarCount(barsRef.current.length);
-          port.setBars(barsRef.current);
+          feedDisplay(port, chartRef.current, barsRef.current);
           if (visible) port.setVisibleRange(visible);
           remember(liveState ?? batchState);
         })
@@ -331,7 +372,7 @@ export function useCandleHistory(
           const shown = replayVisibleBars(bars, replayRef.current);
           shownRef.current = shown;
           setBarCount(bars.length);
-          port.setBars(shown);
+          feedDisplay(port, chartRef.current, shown);
           const saved = chartRef.current.visible_range;
           const first = bars[Math.max(0, bars.length - INITIAL_VISIBLE_BARS)];
           const lastStart = bars.at(-1)?.timeMs;
@@ -422,7 +463,13 @@ export function useCandleHistory(
         // During replay new bars are kept but stay hidden behind the cursor.
         if (replayRef.current) return;
         shownRef.current = bars;
-        port.updateBar(bar);
+        if (chartRef.current.chart_type === 'renko') {
+          // Bricks are not a per-bar patch: one candle can finish none,
+          // one or many of them, so the display series is re-fed whole.
+          feedDisplay(port, chartRef.current, bars);
+        } else {
+          port.updateBar(bar);
+        }
         setLastBar(bar);
         setStatus(s => ({
           ...s,
@@ -475,6 +522,16 @@ export function useCandleHistory(
     setLastBar,
     setHover,
   ]);
+
+  // A chart type or brick size change, or the end of a replay, re-feeds
+  // the display series from the raw bars; nothing is refetched.
+  useEffect(() => {
+    if (!port) return;
+    const shown = replayVisibleBars(barsRef.current, replayRef.current);
+    shownRef.current = shown;
+    feedDisplay(port, chartRef.current, shown);
+    // displayKey and replaying are re-render triggers, not reads.
+  }, [port, displayKey, replaying, chartRef, barsRef, shownRef, replayRef]);
 
   return {status, priceAdjustment, barCount, setLoadAttempt};
 }

@@ -56,6 +56,7 @@ import {Popover} from './popover';
 import type {ChartFeedState} from './feed-status';
 import {ProvenanceBadge} from './provenance';
 import {useStore} from './react-bindings';
+import {RenkoBrickSize} from './renko-brick-size';
 import {useRuntime} from './runtime-context';
 import {useShortcutLabels, withShortcut} from './shortcuts';
 import {SlotInline} from './slot-host';
@@ -69,6 +70,7 @@ const CHART_TYPES: ReadonlyArray<[ChartType, string]> = [
   ['line', 'Line'],
   ['area', 'Area'],
   ['heikin_ashi', 'Heikin Ashi'],
+  ['renko', 'Renko'],
 ];
 
 /** Price scale modes in menu order, with their labels. */
@@ -194,6 +196,7 @@ export function TopBar(): ReactElement {
               </option>
             ))}
           </select>
+          {chart.chart_type === 'renko' && <RenkoBrickSize chart={chart} />}
           <label className="sr-only" htmlFor="price-scale">
             Price scale
           </label>

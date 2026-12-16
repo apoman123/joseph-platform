@@ -1,0 +1,71 @@
+/*
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Backtest analytics panel: run header, load notices and the chart
+   grid. Cards come from charts/charts.module.css. */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.header {
+  align-items: baseline;
+  border-bottom: 1px solid var(--fathom-soft);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+}
+
+.symbol {
+  color: var(--chalk);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.strategy {
+  color: var(--haze);
+  font-size: var(--text-sm);
+}
+
+.range {
+  color: var(--haze-dim);
+  font-size: var(--text-xs);
+  margin-left: auto;
+}
+
+.notice {
+  background: var(--swell);
+  border: 1px solid var(--fathom-soft);
+  border-radius: var(--radius-control);
+  color: var(--haze);
+  font-size: var(--text-sm);
+  padding: var(--space-3);
+}
+
+.charts {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+
+.exportButton {
+  background: var(--swell);
+  border: 1px solid var(--fathom-soft);
+  border-radius: var(--radius-control);
+  color: var(--chalk);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-xs);
+  padding: var(--space-1) var(--space-2);
+}
+
+.exportButton:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
