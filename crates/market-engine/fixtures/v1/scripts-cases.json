@@ -29538,12 +29538,12 @@
             "points": [
               {
                 "time_ms": 1795509000000,
-                "value": null,
+                "value": 101691.0,
                 "color": null
               },
               {
                 "time_ms": 1795509300000,
-                "value": null,
+                "value": 101691.0,
                 "color": null
               },
               {
@@ -35464,12 +35464,12 @@
             "points": [
               {
                 "time_ms": 1795509000000,
-                "value": null,
+                "value": 101691.0,
                 "color": null
               },
               {
                 "time_ms": 1795509300000,
-                "value": null,
+                "value": 101691.0,
                 "color": null
               },
               {
@@ -35959,7 +35959,7 @@
               },
               {
                 "time_ms": 1795538700000,
-                "value": 100225.1,
+                "value": 100241.8,
                 "color": null
               }
             ]
@@ -64911,12 +64911,12 @@
                   "points": [
                     {
                       "time_ms": 1795509000000,
-                      "value": null,
+                      "value": 101691.0,
                       "color": null
                     },
                     {
                       "time_ms": 1795509300000,
-                      "value": null,
+                      "value": 101691.0,
                       "color": null
                     },
                     {
@@ -65406,7 +65406,7 @@
                     },
                     {
                       "time_ms": 1795538700000,
-                      "value": 100225.1,
+                      "value": 100241.8,
                       "color": null
                     }
                   ]

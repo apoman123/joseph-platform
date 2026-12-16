@@ -8,8 +8,12 @@
 //! in a branch or a function that isn't reached on each bar still sees all
 //! of them.
 //!
-//! The chart's own symbol at the same or a longer interval is built from
-//! the chart's bars; anything else comes from the host (`Host::bars`).
+//! The chart's own symbol at its own interval is built from the chart's
+//! bars; at a longer one, from the host's deep feed when it serves one --
+//! the chart's bars cover only the loaded window -- and the request is
+//! listed in [`crate::Instance::wanted`] until it does, the chart's bars
+//! standing in for good when it serves none. Anything else comes from the
+//! host (`Host::bars`).
 //!
 //! The symbol is a ticker id ([`crate::TickerId`]): a plain symbol, or one
 //! with modifiers. The session, adjustment, back-adjustment and settlement
@@ -240,7 +244,22 @@ pub(crate) fn security(
     let gaps = !sec.lower && truthy(&x.eval(&sec.gaps, f, root)?);
     let lookahead = !sec.lower && truthy(&x.eval(&sec.lookahead, f, root)?);
     let built = chart.as_ref().is_some_and(|c| *c != ChartBars::Heikinashi);
-    let fed = sec.lower || built || symbol.is_some() || approx_ms(tf) < approx_ms(here);
+    // The chart's own symbol at a longer interval: the chart's bars cover
+    // only the loaded window, so a host that serves the symbol's deep feed
+    // at this interval answers the request -- the feed the services
+    // prefetch for `Script::requests()`; the chart's bars stand in until
+    // it does (see `from_chart`).
+    let own_longer = symbol.is_none() && approx_ms(tf) > approx_ms(here);
+    let fed = sec.lower
+        || built
+        || symbol.is_some()
+        || approx_ms(tf) < approx_ms(here)
+        || (own_longer
+            && x.g
+                .env
+                .host
+                .bars(&x.g.env.tickerid, tf)
+                .is_some_and(|feed| !feed.is_empty()));
 
     let contexts = &mut f.secs[sec.site as usize].0;
     let at = match contexts.iter().position(|c| {
@@ -465,6 +484,15 @@ fn from_chart(
     gaps: bool,
     lookahead: bool,
 ) -> Result<V, Stop> {
+    // This symbol at a longer interval: the chart's bars only cover the
+    // loaded window, so the request is listed for the host's deep feed --
+    // the services load what `wanted` names and run the script again, and
+    // `from_feed` then answers it. The chart's bars stand in until it
+    // arrives, and for good when the host serves none.
+    let asked = (x.g.env.tickerid.clone(), st.tf);
+    if approx_ms(st.tf) > approx_ms(x.g.tf) && !x.g.wanted.contains(&asked) {
+        x.g.wanted.push(asked);
+    }
     let all = x.g.all.clone();
     let host = x.g.env.host.clone();
     let mut fresh = false;

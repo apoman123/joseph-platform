@@ -902,6 +902,77 @@ fn security_on_other_symbols_and_lower_timeframes() {
     assert_eq!(p[3], other[3].close);
 }
 
+/// Checks that a request for the chart's own symbol at a longer interval
+/// reads the host's deep feed when it has one -- the chart's bars cover
+/// only the loaded window -- and falls back to the chart's bars, listed
+/// for the feed, when it has none. A request at the chart's own interval
+/// stays the chart's bars.
+#[test]
+fn security_own_longer_interval_prefers_the_hosts_deep_feed() {
+    let n = 48;
+    let b = bars(n);
+    let d1 = Timeframe::new(1, Unit::Day);
+    // The chart's first bar's day at 00:00 UTC, and three daily bars whose
+    // closes the hourly aggregation of the chart can never produce.
+    let day0 = 1_599_955_200_000;
+    let deep = vec![
+        Bar::new(day0, 10.0, 11.0, 9.0, 10.5, 1.0),
+        Bar::new(day0 + 86_400_000, 20.0, 21.0, 19.0, 20.5, 1.0),
+        Bar::new(day0 + 2 * 86_400_000, 30.0, 31.0, 29.0, 30.5, 1.0),
+    ];
+    let host = Arc::new(MemoryHost::new());
+    host.set_bars("DEMO:DEMO", d1, deep);
+    let env = Env::default().with_host(host);
+    // With the feed: the closed daily bars' closes, never the window's.
+    let (p, wanted) = run_fed(
+        "plot(request.security(syminfo.tickerid, \"D\", close))",
+        &b,
+        env.clone(),
+    );
+    assert!(wanted.is_empty(), "{wanted:?}");
+    assert!(
+        p.iter()
+            .all(|v| v.is_nan() || *v == 10.5 || *v == 20.5 || *v == 30.5),
+        "the deep feed's values, not the chart's aggregation: {p:?}"
+    );
+    // The last chart bar reads the last daily bar that has closed, and
+    // the first closed one shows once the day turns.
+    assert_eq!(p[n - 1], 20.5, "bar {}", n - 1);
+    assert!(p.contains(&10.5), "{p:?}");
+    // Without the feed: the chart's bars stand in, and the request is
+    // listed for the host's second pass.
+    let (p, wanted) = run_fed(
+        "plot(request.security(syminfo.tickerid, \"D\", close))",
+        &b,
+        Env::default(),
+    );
+    assert_eq!(
+        wanted,
+        vec![Request {
+            symbol: "DEMO:DEMO".to_string(),
+            timeframe: d1
+        }]
+    );
+    assert_eq!(p[n - 1], b[35].close, "the chart's own aggregation");
+    // A request at the chart's own interval stays the chart's bars even
+    // when the host serves a feed at it.
+    let host = Arc::new(MemoryHost::new());
+    host.set_bars(
+        "DEMO:DEMO",
+        H1,
+        b.iter()
+            .map(|x| Bar { close: 500.0, ..*x })
+            .collect::<Vec<_>>(),
+    );
+    let (p, wanted) = run_fed(
+        "plot(request.security(syminfo.tickerid, \"60\", close))",
+        &b,
+        Env::default().with_host(host),
+    );
+    assert!(wanted.is_empty(), "{wanted:?}");
+    assert_eq!(p[3], b[3].close, "the chart's bars, not the feed's");
+}
+
 /// Returns the exchange calendar of record for the US stock tests.
 #[cfg(feature = "market-core")]
 fn us_calendar() -> Option<Arc<dyn crate::SessionCalendar>> {
