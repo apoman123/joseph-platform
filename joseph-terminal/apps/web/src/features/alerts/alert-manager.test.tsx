@@ -35,12 +35,9 @@ afterEach(() => {
 
 describe('alert manager', () => {
   it('creates, pauses, edits and deletes a built-in alert', async () => {
-    rendered = await renderFeature(
-      ALERTS_FEATURE,
-      'bottom-panel',
-      'alerts.manager'
-    );
+    rendered = await renderFeature(ALERTS_FEATURE, 'bottom-panel', 'alerts');
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', {name: 'Alert manager'}));
     const create = await screen.findByTestId('alert-create');
     await waitFor(() => void expect(create).toBeEnabled());
     expect(screen.getByText('No alerts yet')).toBeInTheDocument();
@@ -76,12 +73,9 @@ describe('alert manager', () => {
   });
 
   it('creates a price alert with a frequency, expiry and message', async () => {
-    rendered = await renderFeature(
-      ALERTS_FEATURE,
-      'bottom-panel',
-      'alerts.manager'
-    );
+    rendered = await renderFeature(ALERTS_FEATURE, 'bottom-panel', 'alerts');
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', {name: 'Alert manager'}));
     const create = await screen.findByTestId('alert-create');
     await waitFor(() => void expect(create).toBeEnabled());
     await user.click(create);

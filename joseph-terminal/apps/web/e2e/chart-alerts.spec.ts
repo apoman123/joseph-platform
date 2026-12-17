@@ -67,7 +67,8 @@ test('Alt+A creates a price alert with a line and a tag', async ({page}) => {
   await openTerminal(page);
   const level = await createWithAltA(page);
   await expect(alertTag(page)).toContainText('Alert: Price crossing');
-  await openPanel(page, 'Alert manager');
+  await openPanel(page, 'Alerts');
+  await page.getByRole('tab', {name: 'Alert manager', exact: true}).click();
   await expect(
     page.getByRole('table', {name: 'Alert jobs'}).locator('tbody tr')
   ).toContainText(`Price crossing ${level}`);
@@ -115,7 +116,8 @@ test('dragging an alert line moves the alert, and Ctrl+Z undoes it', async ({
   await expect
     .poll(async () => Math.abs(((await tag.boundingBox())?.y ?? 0) - before.y))
     .toBeLessThan(3);
-  await openPanel(page, 'Alert manager');
+  await openPanel(page, 'Alerts');
+  await page.getByRole('tab', {name: 'Alert manager', exact: true}).click();
   await expect(
     page.getByRole('table', {name: 'Alert jobs'}).locator('tbody tr')
   ).toContainText(`Price crossing ${level}`);
@@ -126,7 +128,8 @@ test('a fired alert pops up at the top right and rings until stopped', async ({
 }) => {
   await openTerminal(page);
   await createWithAltA(page);
-  await openPanel(page, 'Alert manager');
+  await openPanel(page, 'Alerts');
+  await page.getByRole('tab', {name: 'Alert manager', exact: true}).click();
   await page.getByRole('button', {name: 'Fire (demo)'}).click();
   const popup = page.getByTestId('alert-popup');
   await expect(popup).toBeVisible();
@@ -163,7 +166,8 @@ test('an alert is created from an indicator plot', async ({page}) => {
   await dialog.getByTestId('alert-study-value').fill('50');
   await dialog.getByTestId('alert-save').click();
   await expect(dialog).toBeHidden();
-  await openPanel(page, 'Alert manager');
+  await openPanel(page, 'Alerts');
+  await page.getByRole('tab', {name: 'Alert manager', exact: true}).click();
   await expect(
     page.getByRole('table', {name: 'Alert jobs'}).locator('tbody tr')
   ).toContainText('Relative Strength Index: RSI crossing up 50');

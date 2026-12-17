@@ -16,7 +16,8 @@ test('a price alert is listed by its message title and can be paused', async ({
   page,
 }) => {
   await loadTerminal(page);
-  await openPanel(page, 'Alert manager');
+  await openPanel(page, 'Alerts');
+  await page.getByRole('tab', {name: 'Alert manager', exact: true}).click();
   const create = page.getByTestId('alert-create');
   await expect(create).toBeEnabled({timeout: 10_000});
   await create.click();

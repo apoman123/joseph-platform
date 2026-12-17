@@ -18,6 +18,9 @@ import {DEMO_SAMPLE_STRATEGY_ID} from '@joseph/mock-provider';
 import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {composeFeatures} from '../../composition/features';
+import {createRuntime} from '../../composition/runtime';
+import {RuntimeProvider} from '../../shell/runtime-context';
 import {createFakeContext} from '../trading/testing/fake-context';
 import {StrategyReportPanel} from './strategy-report-panel';
 import {createStrategyController} from './strategy-store';
@@ -41,12 +44,40 @@ async function renderReport() {
   return {ctx, controller};
 }
 
+/** DEMO configuration (no backend), mirroring the composition tests. */
+const DEMO_CONFIG = {
+  marketApiUrl: null,
+  marketWsUrl: null,
+  executionApiUrl: null,
+  executionWsUrl: null,
+  devToken: null,
+  demo: true,
+};
+
 describe('Strategy Report panel', () => {
   it('explains an empty report', async () => {
     const ctx = createFakeContext();
     const controller = createStrategyController(ctx);
     render(<StrategyReportPanel ctx={ctx} controller={controller} />);
     expect(screen.getByText('No strategy')).toBeInTheDocument();
+  });
+
+  it('embeds the backtest analytics view on the Analytics tab', async () => {
+    const runtime = createRuntime(composeFeatures, DEMO_CONFIG);
+    const ctx = createFakeContext();
+    const controller = createStrategyController(ctx);
+    await controller.load();
+    controller.select(DEMO_SAMPLE_STRATEGY_ID);
+    await controller.runBacktest('mock:perp:BTCUSD', '1h');
+    render(
+      <RuntimeProvider runtime={runtime}>
+        <StrategyReportPanel ctx={ctx} controller={controller} />
+      </RuntimeProvider>
+    );
+    await screen.findByTestId('report-key-stats');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', {name: 'Analytics'}));
+    expect(screen.getByTestId('analytics-panel')).toBeInTheDocument();
   });
 
   it('shows every tab of the sample backtest', async () => {

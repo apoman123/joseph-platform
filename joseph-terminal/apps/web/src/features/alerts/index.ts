@@ -19,7 +19,7 @@
 import type {OverlayLayer} from '@joseph/chart-core';
 import type {Signal, Timeframe} from '@joseph/contracts';
 import {createStore, type Disposer} from '@joseph/feature-registry';
-import {createElement} from 'react';
+import {createElement, useState} from 'react';
 import type {
   WebFeature,
   WebSlotProps,
@@ -312,17 +312,55 @@ export const ALERTS_FEATURE: WebFeature = {
     };
 
     /**
-     * Renders the alerts panel bound to the feature's stores.
+     * Renders the merged alerts entry: a tab strip switching between the
+     * live alerts panel and the alert manager.
      * @param props Slot props.
      * @return Element.
      */
     function AlertsSlot(props: WebSlotProps) {
-      return createElement(AlertsPanel, {
-        ctx: props.ctx,
-        state,
-        acked,
-        triage,
-      });
+      const [tab, setTab] = useState<'alerts' | 'manager'>('alerts');
+      return createElement(
+        'div',
+        {'data-testid': 'alerts-tabs'},
+        createElement(
+          'div',
+          {
+            'className': 'j-tabs',
+            'role': 'tablist',
+            'aria-label': 'Alerts tabs',
+          },
+          createElement(
+            'button',
+            {
+              'type': 'button',
+              'role': 'tab',
+              'className': 'j-tab',
+              'aria-selected': tab === 'alerts',
+              'onClick': () => void setTab('alerts'),
+            },
+            'Alerts'
+          ),
+          createElement(
+            'button',
+            {
+              'type': 'button',
+              'role': 'tab',
+              'className': 'j-tab',
+              'aria-selected': tab === 'manager',
+              'onClick': () => void setTab('manager'),
+            },
+            'Alert manager'
+          )
+        ),
+        tab === 'alerts'
+          ? createElement(AlertsPanel, {
+              ctx: props.ctx,
+              state,
+              acked,
+              triage,
+            })
+          : createElement(AlertManager, {ctx: props.ctx, runtime})
+      );
     }
     const view: WebView = AlertsSlot;
     /**
@@ -335,14 +373,6 @@ export const ALERTS_FEATURE: WebFeature = {
         ctx: props.ctx,
         settingsSection: createElement(AlertSoundSettings, {runtime}),
       });
-    }
-    /**
-     * Renders the alert manager.
-     * @param props Slot props.
-     * @return Element.
-     */
-    function ManagerSlot(props: WebSlotProps) {
-      return createElement(AlertManager, {ctx: props.ctx, runtime});
     }
     /**
      * Renders the always-mounted host (mute, pop-ups, dialog).
@@ -405,13 +435,6 @@ export const ALERTS_FEATURE: WebFeature = {
         order: 50,
         icon: 'bell',
         view,
-      }),
-      ctx.slots.contribute('bottom-panel', {
-        id: 'alerts.manager',
-        title: 'Alert manager',
-        order: 52,
-        icon: 'bell',
-        view: ManagerSlot,
       }),
       ctx.slots.contribute('bottom-panel', {
         id: 'alerts.notifications',

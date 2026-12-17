@@ -1130,6 +1130,22 @@ kbd {
   border-bottom: 0;
   flex: 1;
   min-width: 0;
+  /* The base .j-tabs hides the scrollbar; the dock strip keeps a thin
+     visible one so overflowing tabs stay discoverable and draggable. */
+  scrollbar-width: thin;
+}
+
+.panel__head .j-tabs::-webkit-scrollbar {
+  height: 5px;
+}
+
+.panel__head .j-tabs::-webkit-scrollbar-thumb {
+  background: var(--fathom);
+  border-radius: 3px;
+}
+
+.panel__head .j-tabs::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 /* Narrow panes (multi-chart layouts): provenance stays, detail yields. */

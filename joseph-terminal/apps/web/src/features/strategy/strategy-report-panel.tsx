@@ -38,6 +38,7 @@ import {pythonState} from '../../shell/python-state';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {useOptionalRuntime} from '../../shell/runtime-context';
 import type {TerminalRuntime} from '../../composition/runtime';
+import {BacktestAnalyticsView} from '../backtest-analytics/analytics-view';
 import {EmptyState, Notice} from '../trading/ui/primitives';
 import {BenchmarkChart} from './benchmark';
 import {EquityChart} from './equity-chart';
@@ -113,13 +114,14 @@ export interface StrategyReportPanelProps {
 }
 
 /** Report tabs, TradingView's three. */
-type ReportTab = 'metrics' | 'trades' | 'properties';
+type ReportTab = 'metrics' | 'trades' | 'properties' | 'analytics';
 
 /** Tab ids and labels in TradingView's order. */
 const TABS: ReadonlyArray<readonly [ReportTab, string]> = [
   ['metrics', 'Metrics'],
   ['trades', 'Trades'],
   ['properties', 'Properties'],
+  ['analytics', 'Analytics'],
 ];
 
 /** Sub-tabs of the Return details section. */
@@ -331,115 +333,117 @@ export function StrategyReportPanel({
       aria-label="Strategy Report"
       data-testid="strategy-report"
     >
-      <div className={styles.toolbar}>
-        <label className="j-field">
-          <span className="j-label">Strategy</span>
-          <select
-            className="j-select"
-            aria-label="Report strategy"
-            value={source?.id ?? ''}
-            disabled={!sources.length}
-            onChange={e => void setSelectedId(e.target.value)}
-          >
-            {sources.map(row => (
-              <option key={row.id} value={row.id}>
-                {row.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          className="j-btn j-btn--sm"
-          disabled={!source?.output || source?.origin === 'saved'}
-          title={
-            source?.origin === 'saved'
-              ? 'Stored runs are immutable'
-              : source?.output
-                ? undefined
-                : 'Available for strategies that return a Strategy Report'
-          }
-          onClick={() => void setDialog(true)}
-        >
-          <Settings2 size={13} aria-hidden="true" /> Strategy properties
-        </button>
-        <span className={styles.grow} />
-        <div role="group" aria-label="Metric units" className="j-segmented">
+      {tab !== 'analytics' && (
+        <div className={styles.toolbar}>
+          <label className="j-field">
+            <span className="j-label">Strategy</span>
+            <select
+              className="j-select"
+              aria-label="Report strategy"
+              value={source?.id ?? ''}
+              disabled={!sources.length}
+              onChange={e => void setSelectedId(e.target.value)}
+            >
+              {sources.map(row => (
+                <option key={row.id} value={row.id}>
+                  {row.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             type="button"
-            aria-pressed={display.currency}
+            className="j-btn j-btn--sm"
+            disabled={!source?.output || source?.origin === 'saved'}
+            title={
+              source?.origin === 'saved'
+                ? 'Stored runs are immutable'
+                : source?.output
+                  ? undefined
+                  : 'Available for strategies that return a Strategy Report'
+            }
+            onClick={() => void setDialog(true)}
+          >
+            <Settings2 size={13} aria-hidden="true" /> Strategy properties
+          </button>
+          <span className={styles.grow} />
+          <div role="group" aria-label="Metric units" className="j-segmented">
+            <button
+              type="button"
+              aria-pressed={display.currency}
+              onClick={() =>
+                void setDisplay(d => ({
+                  currency: !d.currency || !d.percent,
+                  percent: d.percent || d.currency,
+                }))
+              }
+            >
+              {currency || 'Currency'}
+            </button>
+            <button
+              type="button"
+              aria-pressed={display.percent}
+              onClick={() =>
+                void setDisplay(d => ({
+                  percent: !d.percent || !d.currency,
+                  currency: d.currency || d.percent,
+                }))
+              }
+            >
+              %
+            </button>
+          </div>
+          <button
+            type="button"
+            className="j-btn j-btn--sm"
+            disabled={!report}
             onClick={() =>
-              void setDisplay(d => ({
-                currency: !d.currency || !d.percent,
-                percent: d.percent || d.currency,
-              }))
+              report &&
+              void download(
+                `${exportName(name, source?.result?.instrument_id ?? '', 'trades')}.csv`,
+                tradesCsv(report.trades)
+              )
             }
           >
-            {currency || 'Currency'}
+            <Download size={13} aria-hidden="true" /> Export trades CSV
           </button>
           <button
             type="button"
-            aria-pressed={display.percent}
+            className="j-btn j-btn--sm"
+            disabled={!report}
             onClick={() =>
-              void setDisplay(d => ({
-                percent: !d.percent || !d.currency,
-                currency: d.currency || d.percent,
-              }))
+              report &&
+              void download(
+                `${exportName(name, source?.result?.instrument_id ?? '', 'metrics')}.csv`,
+                metricsCsv(report, currency)
+              )
             }
           >
-            %
+            <Download size={13} aria-hidden="true" /> Export metrics CSV
+          </button>
+          <button
+            type="button"
+            className="j-btn j-btn--sm"
+            disabled={!report}
+            onClick={() =>
+              report &&
+              void download(
+                `${exportName(name, source?.result?.instrument_id ?? '', 'report')}.xlsx`,
+                xlsxWorkbook(
+                  reportWorkbook(report, currency, {
+                    symbol: source?.result?.instrument_id,
+                    timeframe: source?.result?.tf,
+                  })
+                ),
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+              )
+            }
+          >
+            <Download size={13} aria-hidden="true" /> Export report XLSX
           </button>
         </div>
-        <button
-          type="button"
-          className="j-btn j-btn--sm"
-          disabled={!report}
-          onClick={() =>
-            report &&
-            void download(
-              `${exportName(name, source?.result?.instrument_id ?? '', 'trades')}.csv`,
-              tradesCsv(report.trades)
-            )
-          }
-        >
-          <Download size={13} aria-hidden="true" /> Export trades CSV
-        </button>
-        <button
-          type="button"
-          className="j-btn j-btn--sm"
-          disabled={!report}
-          onClick={() =>
-            report &&
-            void download(
-              `${exportName(name, source?.result?.instrument_id ?? '', 'metrics')}.csv`,
-              metricsCsv(report, currency)
-            )
-          }
-        >
-          <Download size={13} aria-hidden="true" /> Export metrics CSV
-        </button>
-        <button
-          type="button"
-          className="j-btn j-btn--sm"
-          disabled={!report}
-          onClick={() =>
-            report &&
-            void download(
-              `${exportName(name, source?.result?.instrument_id ?? '', 'report')}.xlsx`,
-              xlsxWorkbook(
-                reportWorkbook(report, currency, {
-                  symbol: source?.result?.instrument_id,
-                  timeframe: source?.result?.tf,
-                })
-              ),
-              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-            )
-          }
-        >
-          <Download size={13} aria-hidden="true" /> Export report XLSX
-        </button>
-      </div>
-      {source && (
+      )}
+      {tab !== 'analytics' && source && (
         <div className={styles.toolbar} data-testid="run-controls">
           <label className="j-field">
             <span className="j-label">Testing period</span>
@@ -554,25 +558,31 @@ export function StrategyReportPanel({
         ))}
       </div>
       <div className={styles.body} role="tabpanel" aria-label={tab}>
-        <p
-          className={styles.status}
-          role="status"
-          aria-live="polite"
-          data-testid="report-status"
-        >
-          {waiting ? 'Recalculating…' : status}
-        </p>
-        <SourceNotice source={source} />
-        {report && source && (
-          <ReportTabBody
-            tab={tab}
-            report={report}
-            source={source}
-            display={display}
-            currency={currency}
-            buyHoldOverlay={overlay}
-            onJump={jump}
-          />
+        {tab === 'analytics' ? (
+          <BacktestAnalyticsView />
+        ) : (
+          <>
+            <p
+              className={styles.status}
+              role="status"
+              aria-live="polite"
+              data-testid="report-status"
+            >
+              {waiting ? 'Recalculating…' : status}
+            </p>
+            <SourceNotice source={source} />
+            {report && source && (
+              <ReportTabBody
+                tab={tab}
+                report={report}
+                source={source}
+                display={display}
+                currency={currency}
+                buyHoldOverlay={overlay}
+                onJump={jump}
+              />
+            )}
+          </>
         )}
       </div>
       {dialog && source && (

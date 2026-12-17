@@ -289,12 +289,15 @@ describe('alerts on the chart', () => {
     const job = await createAt(ctx, 95000);
     const fire = ctx.clients.scripts.fireDemoAlert;
     if (!fire) throw new Error('DEMO has no fake trigger');
-    const manager = ctx
+    const alertsEntry = ctx
       .contributions('bottom-panel')
-      .find(c => c.id === 'alerts.manager');
-    if (!manager) throw new Error('no manager');
-    const Manager = manager.view;
-    const view = render(<Manager ctx={ctx} />);
+      .find(c => c.id === 'alerts');
+    if (!alertsEntry) throw new Error('no alerts entry');
+    const AlertsView = alertsEntry.view;
+    const view = render(<AlertsView ctx={ctx} />);
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('tab', {name: 'Alert manager'}));
     await userEvent
       .setup()
       .click(await view.findByTestId(`alert-fire-${job.job_id}`));

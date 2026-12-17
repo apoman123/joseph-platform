@@ -844,20 +844,6 @@ function IndicatorLibrary({
                 Load more scripts
               </button>
             )}
-            {category === 'scripts' && (
-              <button
-                type="button"
-                className="j-btn"
-                onClick={() => {
-                  void runtime.commands
-                    .execute('python.editor')
-                    .catch(() => undefined);
-                  onClose();
-                }}
-              >
-                Open Python editor
-              </button>
-            )}
           </section>
         </div>
         <details className="indicator-library__options" open>
