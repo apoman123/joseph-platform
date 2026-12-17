@@ -96,7 +96,7 @@ test('engine diagnostics mark the line; save and run keys reach the engine', asy
   );
   await page.goto('/');
   await page.getByRole('tab', {name: 'Script editor', exact: true}).click();
-  const editor = page.getByRole('region', {name: 'Python scripts'});
+  const editor = page.getByRole('region', {name: 'Script editor'});
   await editor
     .getByRole('button', {name: 'New indicator', exact: true})
     .click();
