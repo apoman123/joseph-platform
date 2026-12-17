@@ -36,6 +36,7 @@ import {TRADING_FEATURE} from '../features/trading';
 import {WATCHLIST_FEATURE} from '../features/watchlist';
 import type {WebFeature} from '../shell/react-bindings';
 import type {TerminalRuntime} from './runtime';
+import {pythonFeature} from '../shell/python-editor';
 import {pineLogsFeature} from '../shell/pine-logs';
 import {mcpFeature} from '../shell/mcp-control';
 import {objectTreeFeature} from '../shell/object-tree';
@@ -61,6 +62,7 @@ export function shellFeatures(runtime: TerminalRuntime): WebFeature[] {
     ...toolFeatures(runtime),
     marketInfoFeature(),
     dataHealthFeature(),
+    pythonFeature(runtime),
     pineLogsFeature(runtime),
     objectTreeFeature(runtime),
     chartSettingsFeature(runtime),
