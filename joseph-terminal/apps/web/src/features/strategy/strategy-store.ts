@@ -450,7 +450,7 @@ export function createStrategyController(
           busy: null,
           message: {
             tone: 'info',
-            text: `Copied to your script ${saved.script_id} (version ${saved.version}). Edit it in the Python editor.`,
+            text: `Copied to your script ${saved.script_id} (version ${saved.version}). Edit it in the script editor.`,
           },
         });
       } catch (err) {

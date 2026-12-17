@@ -729,7 +729,7 @@ function IndicatorLibrary({
                           : 'Built-ins ship as Rust and Python. PineScript runs from your own scripts: import a .pine file or write one in the Pine editor, and it appears under My scripts.'
                         : 'Try a different language or category.'
                       : category === 'scripts'
-                        ? 'Indicators you write in the Python editor or import appear here.'
+                        ? 'Indicators you write in the script editor or import appear here.'
                         : category === 'plugin'
                           ? 'Indicator packages the operator installs appear here.'
                           : 'Star an indicator to save it to your collection.'}
@@ -855,7 +855,7 @@ function IndicatorLibrary({
                   onClose();
                 }}
               >
-                Open Python editor
+                Open script editor
               </button>
             )}
           </section>

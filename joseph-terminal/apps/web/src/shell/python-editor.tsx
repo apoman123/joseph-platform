@@ -528,7 +528,7 @@ export function PythonEditor({
   return (
     <section
       className={styles.editor}
-      aria-label="Python scripts"
+      aria-label="Script editor"
       data-dropping={dropping}
       onDragOver={event => {
         if (!event.dataTransfer.types.includes('Files')) return;
@@ -764,7 +764,7 @@ export function PythonEditor({
 }
 
 /**
- * Registers the Python editor as a discoverable bottom-panel contribution.
+ * Registers the script editor as a discoverable bottom-panel contribution.
  * @param runtime Current terminal runtime; source remains private to the user.
  * @return Shell feature with an editor command and removable panel.
  */
@@ -772,14 +772,14 @@ export function pythonFeature(runtime: TerminalRuntime): WebFeature {
   return {
     manifest: shellManifest(
       'shell.python',
-      'Python scripts',
+      'Script editor',
       'Indicators, strategies, libraries, market filters and alert conditions.',
       {uiSlots: ['bottom-panel']}
     ),
     activate(ctx) {
       ctx.commands.register({
         id: 'python.editor',
-        title: 'Open Python scripts editor',
+        title: 'Open script editor',
         run: () =>
           ctx.commands.execute('shell.showPanel', {
             slot: 'bottom-panel',
@@ -788,7 +788,7 @@ export function pythonFeature(runtime: TerminalRuntime): WebFeature {
       });
       return ctx.slots.contribute('bottom-panel', {
         id: 'shell.python',
-        title: 'Python editor',
+        title: 'Script editor',
         order: 20,
         icon: 'code',
         view: () => createElement(PythonEditor, {runtime}),

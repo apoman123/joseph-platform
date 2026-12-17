@@ -26,8 +26,8 @@ async function openEditor(
   page: Page
 ): Promise<{editor: Locator; code: Locator}> {
   await openTerminal(page);
-  await openPanel(page, 'Python editor');
-  const editor = page.getByRole('region', {name: 'Python scripts'});
+  await openPanel(page, 'Script editor');
+  const editor = page.getByRole('region', {name: 'Script editor'});
   const code = editor.getByRole('textbox', {name: 'Python source'});
   await expect(code).toBeVisible();
   return {editor, code};

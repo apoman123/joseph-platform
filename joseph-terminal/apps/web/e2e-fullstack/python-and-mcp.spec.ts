@@ -60,7 +60,7 @@ test('new heatmap tab loads the engine catalogue and snapshot honestly', async (
   ).toHaveAttribute('aria-selected', 'true');
 });
 
-test('Python editor saves, executes and attaches a real isolated indicator', async ({
+test('Script editor saves, executes and attaches a real isolated indicator', async ({
   page,
 }) => {
   test.skip(
@@ -71,8 +71,8 @@ test('Python editor saves, executes and attaches a real isolated indicator', asy
   await page.getByTestId('instrument-selector').click();
   await page.getByRole('textbox', {name: 'Search instruments'}).fill('BTCUSD');
   await page.getByTestId('instrument-option-mock:perp:BTCUSD').click();
-  await page.getByRole('tab', {name: 'Python editor', exact: true}).click();
-  const editor = page.getByRole('region', {name: 'Python scripts'});
+  await page.getByRole('tab', {name: 'Script editor', exact: true}).click();
+  const editor = page.getByRole('region', {name: 'Script editor'});
   await editor
     .getByRole('button', {name: 'New indicator', exact: true})
     .click();
@@ -255,9 +255,7 @@ test('MCP starts with the backend and controls an explicitly enabled browser acr
     }
   );
   expect((await openEditor.json()).result.isError).not.toBe(true);
-  await expect(
-    page.getByRole('region', {name: 'Python scripts'})
-  ).toBeVisible();
+  await expect(page.getByRole('region', {name: 'Script editor'})).toBeVisible();
   const theme = await request.post(`${API.NEXT_PUBLIC_MARKET_API_URL}/mcp`, {
     headers: {
       ...headers,

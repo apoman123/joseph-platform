@@ -50,8 +50,8 @@ async function newPineIndicator(
   page: Page
 ): Promise<{editor: Locator; code: Locator}> {
   await openTerminal(page);
-  await openPanel(page, 'Python editor');
-  const editor = page.getByRole('region', {name: 'Python scripts'});
+  await openPanel(page, 'Script editor');
+  const editor = page.getByRole('region', {name: 'Script editor'});
   await editor
     .getByRole('combobox', {name: 'New script language'})
     .selectOption('pine');
@@ -133,8 +133,8 @@ test('.pine files import from the picker and by drop, libraries first', async ({
   page,
 }) => {
   await openTerminal(page);
-  await openPanel(page, 'Python editor');
-  const editor = page.getByRole('region', {name: 'Python scripts'});
+  await openPanel(page, 'Script editor');
+  const editor = page.getByRole('region', {name: 'Script editor'});
   await editor.getByTestId('pine-import-input').setInputFiles([
     {
       name: 'Half_Range.pine',
