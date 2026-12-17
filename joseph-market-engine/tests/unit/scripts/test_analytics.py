@@ -13,6 +13,7 @@ from typing import cast
 
 import pytest
 
+from joseph.domain import timeframes
 from joseph.scripts import analytics
 from joseph.scripts import models
 
@@ -304,3 +305,64 @@ def test_finite_helper() -> None:
     assert analytics.finite(1.5)
     assert not analytics.finite(math.nan)
     assert not analytics.finite(math.inf)
+
+
+def test_calendar_ppy_continuous_crypto() -> None:
+    """Continuous venues annualize over flat 365 calendar days."""
+    end = 1_765_000_000_000
+    daily = analytics.calendar_periods_per_year(
+        "binance:perp:BTCUSDT", timeframes.parse("1d"), end
+    )
+    assert daily == 365
+    intraday = analytics.calendar_periods_per_year(
+        "binance:perp:BTCUSDT", timeframes.parse("5m"), end
+    )
+    assert intraday == 105120
+
+
+def test_calendar_ppy_twse_sessions() -> None:
+    """TWSE equities annualize over XTAI trading sessions, not 365."""
+    ppy = analytics.calendar_periods_per_year(
+        "twse:stock:0050", timeframes.parse("1d"), 1_765_000_000_000
+    )
+    assert ppy is not None
+    assert 230 <= ppy <= 252
+
+
+def test_calendar_ppy_us_equity() -> None:
+    """DEMO stocks follow the NYSE calendar (session-aware paths)."""
+    ppy = analytics.calendar_periods_per_year(
+        "mock:stock:AAPL", timeframes.parse("1d"), 1_765_000_000_000
+    )
+    assert ppy is not None
+    assert 240 <= ppy <= 252
+
+
+def test_calendar_ppy_invalid_id() -> None:
+    """An unparseable id falls back to None (365-day convention)."""
+    assert (
+        analytics.calendar_periods_per_year(
+            "not-an-id", timeframes.parse("1d"), 1_700_000_000_000
+        )
+        is None
+    )
+
+
+def test_input_from_result_explicit_periods_per_year() -> None:
+    """An explicit calendar count wins over the 365-day fallback."""
+    result = types.SimpleNamespace(
+        equity_curve=[
+            models.PlotPoint(time_ms=1_700_000_000_000, value=100.0),
+            models.PlotPoint(time_ms=1_700_086_400_000, value=101.0),
+        ]
+    )
+    request = analytics.input_from_result(
+        cast(models.ScriptResult, result),
+        script_id="s",
+        instrument_id="twse:stock:0050",
+        tf_seconds=86400,
+        bars_count=2,
+        benchmark=None,
+        periods_per_year=244,
+    )
+    assert request.periods_per_year == 244

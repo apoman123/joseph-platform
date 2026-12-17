@@ -42,7 +42,11 @@ from typing import TypeAlias
 
 import pydantic
 
+from joseph.domain import instruments
+from joseph.domain import sessions
+
 if TYPE_CHECKING:
+    from joseph.domain import timeframes
     from joseph.scripts import models
 
 Point: TypeAlias = tuple[int, float]
@@ -803,6 +807,40 @@ def drawdown_series(points: list[Point]) -> list[Point]:
     return out
 
 
+def calendar_periods_per_year(
+    instrument_id: str, tf: timeframes.Timeframe, end_ms: int
+) -> int | None:
+    """Returns the annual bar count on the instrument's session calendar.
+
+    Continuous (24/7 crypto) venues annualize over 365 calendar days;
+    exchange-listed instruments follow their session calendar (XTAI for
+    TWSE, XNYS for the US), so a TWSE daily run annualizes over its
+    trading sessions rather than a flat 365.
+
+    Args:
+        instrument_id: Canonical ``venue:market:symbol`` identifier.
+        tf: The run's chart timeframe.
+        end_ms: Exclusive window end in UTC epoch milliseconds; the
+            year window is ``[end_ms - 365 days, end_ms)``.
+
+    Returns:
+        The positive bar count, or None when the calendar cannot
+        answer so the caller keeps the 365-day convention.
+    """
+    try:
+        instrument = instruments.InstrumentId.parse(instrument_id)
+    except ValueError:
+        return None
+    try:
+        calendar = sessions.for_instrument(instrument)
+        bars = calendar.bars_between(
+            tf, end_ms - SECONDS_PER_YEAR * 1000, end_ms
+        )
+    except (ValueError, KeyError):
+        return None
+    return bars if bars > 0 else None
+
+
 def input_from_result(
     result: models.ScriptResult,
     *,
@@ -811,12 +849,14 @@ def input_from_result(
     tf_seconds: int,
     bars_count: int,
     benchmark: Mapping[str, Any] | None,
+    periods_per_year: int | None = None,
 ) -> AnalyticsInput:
     """Builds a provider request from a finished strategy run.
 
     The equity curve feeds ``equity``; the aligned benchmark closes
-    pair with the curve's timestamps. ``periods_per_year`` uses the
-    24/7 calendar (365 days); the currency defaults to ``USD`` until
+    pair with the curve's timestamps. ``periods_per_year`` follows the
+    instrument's session calendar when the caller supplies it,
+    else the 24/7 convention (365 days); the currency defaults to ``USD`` until
     the run carries one, and ``rf`` is zero until it carries a rate.
 
     Args:
@@ -826,6 +866,9 @@ def input_from_result(
         tf_seconds: One bar's length in seconds.
         bars_count: Bars the run evaluated.
         benchmark: The aligned benchmark context, or None.
+        periods_per_year: Calendar-aware bars per year from
+            ``calendar_periods_per_year``; None keeps the 365-day
+            convention.
 
     Returns:
         The provider request for this run.
@@ -855,7 +898,9 @@ def input_from_result(
         bars=bars_count,
         bar_seconds=tf_seconds,
         periods_per_year=(
-            SECONDS_PER_YEAR // tf_seconds if tf_seconds > 0 else 0
+            periods_per_year
+            if periods_per_year is not None
+            else (SECONDS_PER_YEAR // tf_seconds if tf_seconds > 0 else 0)
         ),
         start=start,
         end=end,

@@ -75,6 +75,13 @@ def _attach_analytics(
         or provider is None
     ):
         return
+    equity = result.equity_curve
+    end_ms = equity[-1].time_ms if equity else 0
+    periods_per_year: int | None = None
+    if end_ms > 0:
+        periods_per_year = analytics_lib.calendar_periods_per_year(
+            request.instrument_id, request.tf, end_ms
+        )
     result.analytics = provider.bundle(
         analytics_lib.input_from_result(
             result,
@@ -83,6 +90,7 @@ def _attach_analytics(
             tf_seconds=request.tf.duration_ms // 1000,
             bars_count=bars_count,
             benchmark=benchmark,
+            periods_per_year=periods_per_year,
         )
     )
 
