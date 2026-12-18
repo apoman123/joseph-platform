@@ -21,7 +21,7 @@ test('backtests and activates a built-in strategy', async ({page}) => {
   await expect(
     page.getByRole('spinbutton', {name: 'RSI crosses below'})
   ).toHaveValue('70');
-  await page.getByRole('tab', {name: 'Backtest'}).click();
+  await page.getByRole('tab', {name: 'Backtest', exact: true}).click();
   await page.getByRole('button', {name: 'Run backtest'}).click();
   const report = page.getByTestId('backtest-report');
   await expect(report.getByText(/Demo report/)).toBeVisible();
