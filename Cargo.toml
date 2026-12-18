@@ -15,6 +15,7 @@ members = [
     "crates/execution-venues",
     "crates/indicators",
     "crates/indicators-py",
+    "crates/instrument-groups",
     "crates/market-core",
     "crates/market-engine",
     "crates/market-feeds",

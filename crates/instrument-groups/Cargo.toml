@@ -1,0 +1,12 @@
+[package]
+name = "joseph-instrument-groups"
+version = "0.1.0"
+description = "Preset instrument-group definitions and a deterministic resolver turning a live instrument list into group membership, stamped with the caller-supplied resolution time."
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+
+[dependencies]
+# JSON in (group requests) and JSON out (resolutions) only; the resolver is
+# pure and reads no clock, no registry and no network.
+serde_json.workspace = true
