@@ -45,6 +45,7 @@ from joseph.api import deps
 from joseph.api.routers import alerts as alerts_router
 from joseph.api.routers import backtests as backtests_router
 from joseph.api.routers import heatmap as heatmap_router
+from joseph.api.routers import instrument_groups as instrument_groups_router
 from joseph.api.routers import screening as screening_router
 from joseph.api.routers import script_jobs as script_jobs_router
 from joseph.api.routers import scripts as scripts_router
@@ -56,6 +57,8 @@ from joseph.domain import clock as clock_lib
 from joseph.domain import events
 from joseph.domain import instruments
 from joseph.domain import market
+from joseph.instrument_groups import service as instrument_groups_service
+from joseph.instrument_groups import store as instrument_groups_store
 from joseph.market_data.adapters import alpaca
 from joseph.market_data.adapters import bar_archive_sql
 from joseph.market_data.adapters import binance_vision
@@ -995,6 +998,20 @@ def create_application(  # noqa: PLR0915 - composition root wires linearly
     )
     routers.append(
         watchlists_router.build_router(watchlists, deps.get_principal)
+    )
+    user_groups = instrument_groups_store.UserGroupStore(built.clock.now_ms)
+    sources = built.heatmap_sources
+    groups = instrument_groups_service.InstrumentGroupService(
+        built.registry,
+        built.clock.now_ms,
+        coins=sources.coins if sources is not None else None,
+        sp500=sources.sp500 if sources is not None else None,
+        user_groups=user_groups,
+    )
+    routers.append(
+        instrument_groups_router.build_router(
+            groups, user_groups, deps.get_principal
+        )
     )
     routers.append(
         backtests_router.build_router(backtest_history, deps.get_principal)
