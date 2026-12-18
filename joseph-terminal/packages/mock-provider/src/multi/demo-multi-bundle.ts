@@ -242,9 +242,7 @@ export function buildDemoMultiBundle(input: DemoBundleInput): MultiBundle {
     ],
     correlation: {
       labels: rows.map(row => row.instrumentId),
-      matrix: rows.map((row, i) =>
-        rows.map((_, j) => (i === j ? 1 : 0.15))
-      ),
+      matrix: rows.map((row, i) => rows.map((_, j) => (i === j ? 1 : 0.15))),
       average_pairwise: count > 1 ? 0.15 : null,
       diversification_score: count > 1 ? 0.85 : null,
     },

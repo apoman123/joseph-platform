@@ -65,9 +65,7 @@ export function percent(value: number | null, digits = 2): string {
  * @param pooled The bundle's pooled-equity section.
  * @return Finite `[time_ms, equity]` points in bundle order.
  */
-export function pooledEquitySeries(
-  pooled: MultiPooledEquity
-): SeriesPoint[] {
+export function pooledEquitySeries(pooled: MultiPooledEquity): SeriesPoint[] {
   const series: SeriesPoint[] = [];
   for (const point of pooled.points) {
     const [time, equity] = point;
@@ -90,9 +88,7 @@ export function pooledEquitySeries(
  * @param value The correlation, null where undefined.
  * @return CSS background, or undefined for a missing cell.
  */
-export function correlationColor(
-  value: number | null
-): string | undefined {
+export function correlationColor(value: number | null): string | undefined {
   if (value === null || !Number.isFinite(value)) return undefined;
   const share = Math.max(10, Math.round(Math.abs(value) * 100));
   const token = value >= 0 ? 'var(--bid)' : 'var(--ask)';

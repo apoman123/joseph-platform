@@ -20,10 +20,7 @@ import {
   type Watchlist,
 } from '@joseph/contracts';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
-import {
-  useStore,
-  type WebFeatureContext,
-} from '../../shell/react-bindings';
+import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {
   GROUP_VENUES,
   MARKET_GROUPS,
@@ -308,11 +305,7 @@ export function InstrumentPicker({
         )}
       </div>
       {state.pickerError !== null && (
-        <p
-          className="j-field__error"
-          role="alert"
-          data-testid="picker-error"
-        >
+        <p className="j-field__error" role="alert" data-testid="picker-error">
           {state.pickerError}
         </p>
       )}
@@ -341,7 +334,9 @@ export function InstrumentPicker({
                     type="button"
                     className="j-btn j-btn--ghost j-btn--sm"
                     data-testid={`watchlist-import-${list.watchlist_id}`}
-                    onClick={() => void store.importWatchlist(list.watchlist_id)}
+                    onClick={() =>
+                      void store.importWatchlist(list.watchlist_id)
+                    }
                   >
                     {list.name} ({instrumentsOf(list).length})
                   </button>
@@ -372,7 +367,10 @@ export function InstrumentPicker({
         </div>
         <ul className={styles.selection}>
           {state.selection.map(instrumentId => (
-            <li key={instrumentId} data-testid={`selection-row-${instrumentId}`}>
+            <li
+              key={instrumentId}
+              data-testid={`selection-row-${instrumentId}`}
+            >
               <span className={styles.selectionId}>{instrumentId}</span>
               <button
                 type="button"

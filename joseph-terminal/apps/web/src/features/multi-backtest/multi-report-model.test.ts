@@ -36,11 +36,7 @@ import {
  */
 function threeInstrumentBundle() {
   return buildDemoMultiBundle({
-    instrumentIds: [
-      'mock:perp:BTCUSD',
-      'mock:perp:ETHUSD',
-      'mock:perp:SOLUSD',
-    ],
+    instrumentIds: ['mock:perp:BTCUSD', 'mock:perp:ETHUSD', 'mock:perp:SOLUSD'],
     scriptId: 'builtin:ema-trend-long',
     tf: '1h',
     fromMs: 0,
@@ -166,7 +162,11 @@ describe('sortPerSymbol', () => {
       ...row,
       net_pnl: values[index] ?? null,
     }));
-    expect(sortPerSymbol(rows, 'net_pnl', 'desc').map(row => row.net_pnl)).toEqual([10, 5, null]);
-    expect(sortPerSymbol(rows, 'net_pnl', 'asc').map(row => row.net_pnl)).toEqual([5, 10, null]);
+    expect(
+      sortPerSymbol(rows, 'net_pnl', 'desc').map(row => row.net_pnl)
+    ).toEqual([10, 5, null]);
+    expect(
+      sortPerSymbol(rows, 'net_pnl', 'asc').map(row => row.net_pnl)
+    ).toEqual([5, 10, null]);
   });
 });

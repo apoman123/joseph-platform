@@ -115,10 +115,7 @@ export function useMultiRun(
  * @param props Context and store.
  * @return Element, or null when no run is tracked.
  */
-export function MultiProgress({
-  ctx,
-  store,
-}: MultiProgressProps): ReactNode {
+export function MultiProgress({ctx, store}: MultiProgressProps): ReactNode {
   const state = useStore(store.state);
   const {run, error, working} = useMultiRun(
     ctx.clients.multi,

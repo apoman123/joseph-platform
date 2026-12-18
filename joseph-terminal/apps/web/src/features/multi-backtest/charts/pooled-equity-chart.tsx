@@ -110,11 +110,7 @@ export function PooledEquityChart({
         />
         {first !== undefined && last !== undefined && (
           <>
-            <text
-              className={styles.chartTick}
-              x={PAD_LEFT}
-              y={HEIGHT - 8}
-            >
+            <text className={styles.chartTick} x={PAD_LEFT} y={HEIGHT - 8}>
               {dateLabel(first[0])}
             </text>
             <text

@@ -114,8 +114,7 @@ export const DEMO_GROUP_DEFS: readonly DemoGroupDef[] = [
   {
     group_id: 'perps',
     name: 'Perpetuals',
-    description:
-      'Every perpetual-future instrument across all crypto venues.',
+    description: 'Every perpetual-future instrument across all crypto venues.',
     rule_kind: 'asset_class_filter',
     rule: {
       kind: 'asset_class_filter',

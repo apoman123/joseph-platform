@@ -174,11 +174,11 @@ async function main() {
     $ref: `${multiId}#/$defs/MultiBundle`,
   });
   const validationSource = `${BANNER}\n${standaloneCode(validator, {
-  workspaceValid: 'workspace-validation',
-  drawingValid: 'drawing-validation',
-  strategyReportValid: 'strategy-report-validation',
-  multiBundleValid: 'multi-bundle-validation',
-})}\n`;
+    workspaceValid: 'workspace-validation',
+    drawingValid: 'drawing-validation',
+    strategyReportValid: 'strategy-report-validation',
+    multiBundleValid: 'multi-bundle-validation',
+  })}\n`;
   if (check) {
     const current = readFileSync(OUTPUT, 'utf8');
     if (

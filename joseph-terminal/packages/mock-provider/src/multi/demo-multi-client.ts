@@ -247,7 +247,9 @@ export class DemoMultiClient implements MultiClient {
    * @throws ApiError 404 for an unknown group.
    */
   async resolveGroup(groupId: string, topN?: number): Promise<ResolvedGroup> {
-    const def = DEMO_GROUP_DEFS.find(candidate => candidate.group_id === groupId);
+    const def = DEMO_GROUP_DEFS.find(
+      candidate => candidate.group_id === groupId
+    );
     if (!def) {
       throw apiError(404, 'NOT_FOUND', `unknown group ${groupId}`);
     }
@@ -280,10 +282,7 @@ export class DemoMultiClient implements MultiClient {
     const instrumentIds = request.instrument_ids ?? [];
     const groupIds = request.group_ids ?? [];
     const watchlistIds = request.watchlist_ids ?? [];
-    if (
-      instrumentIds.length + groupIds.length + watchlistIds.length ===
-      0
-    ) {
+    if (instrumentIds.length + groupIds.length + watchlistIds.length === 0) {
       throw apiError(
         422,
         'VALIDATION_FAILED',
@@ -493,8 +492,7 @@ export class DemoMultiClient implements MultiClient {
       runs: [...this.runs.values()]
         .sort(
           (a, b) =>
-            b.created_at_ms - a.created_at_ms ||
-            (a.run_id < b.run_id ? 1 : -1)
+            b.created_at_ms - a.created_at_ms || (a.run_id < b.run_id ? 1 : -1)
         )
         .map(run => this.item(run)),
     };
@@ -522,11 +520,7 @@ export class DemoMultiClient implements MultiClient {
   private run(runId: string): MultiRun {
     const run = this.runs.get(runId);
     if (!run) {
-      throw apiError(
-        404,
-        'NOT_FOUND',
-        `unknown multi backtest run ${runId}`
-      );
+      throw apiError(404, 'NOT_FOUND', `unknown multi backtest run ${runId}`);
     }
     return run;
   }

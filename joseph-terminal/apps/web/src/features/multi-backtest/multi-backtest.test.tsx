@@ -7,8 +7,9 @@
 /**
  * @fileoverview Component tests for the multi-backtest feature shell:
  * the side panel and the bottom-panel placeholder, the
- * `multi-backtest.openReport` deep link and clean disposal. The picker,
- * launch and progress interactions have their own test files.
+ * `multi-backtest.openReport` deep link (including a refused panel
+ * request), and clean disposal. The picker, launch and progress
+ * interactions have their own test files.
  */
 
 import {act, screen} from '@testing-library/react';
@@ -70,6 +71,34 @@ describe('MULTI_BACKTEST_FEATURE', () => {
       'mrun_0123456789abcdef'
     );
     expect(shown).toEqual([{slot: 'bottom-panel', id: 'multi.report'}]);
+    dispose();
+  });
+
+  it('swallows a refused panel request', async () => {
+    const ctx = createFakeContext();
+    ctx.commands.register({
+      id: 'shell.showPanel',
+      title: 'Show a panel tab',
+      run: async () => {
+        throw new Error('panel refused');
+      },
+    });
+    const {dispose} = await renderFeature(
+      MULTI_BACKTEST_FEATURE,
+      'side-panel',
+      'multi-backtest',
+      ctx
+    );
+    // The deep link still records the run; the refused panel command
+    // must not escape as an unhandled rejection.
+    await act(async () => {
+      ctx.events.emit('multi-backtest.openReport', {
+        runId: 'mrun_0000000000000003',
+      });
+    });
+    expect(screen.getByTestId('multi-backtest.requested')).toHaveTextContent(
+      'mrun_0000000000000003'
+    );
     dispose();
   });
 

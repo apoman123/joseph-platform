@@ -675,9 +675,7 @@ function PerSymbolTab({
                   </td>
                   <td className="j-tabular">{String(row.trades)}</td>
                   <td className="j-tabular">{fraction(row.win_rate)}</td>
-                  <td className="j-tabular">
-                    {fixed(row.profit_factor, 2)}
-                  </td>
+                  <td className="j-tabular">{fixed(row.profit_factor, 2)}</td>
                   <td className={`j-tabular ${pnlTone(row.max_drawdown)}`}>
                     {fraction(row.max_drawdown)}
                   </td>
@@ -825,8 +823,8 @@ export function MultiReportPanel({
       <div className="j-panel__body">
         {state.requestedRunId === null ? (
           <EmptyState title="No multi-run open">
-            Open a multi-run from the progress view or the history list to
-            read its pooled aggregate report.
+            Open a multi-run from the progress view or the history list to read
+            its pooled aggregate report.
           </EmptyState>
         ) : (
           <>
@@ -853,8 +851,8 @@ export function MultiReportPanel({
             {run !== null && run.status !== 'complete' && (
               <div data-testid="multi-report-incomplete">
                 <Notice tone="warning">
-                  This run is {run.status}; the aggregate report appears once
-                  it completes.
+                  This run is {run.status}; the aggregate report appears once it
+                  completes.
                 </Notice>
               </div>
             )}

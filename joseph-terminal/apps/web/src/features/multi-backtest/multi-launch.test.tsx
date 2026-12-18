@@ -8,8 +8,9 @@
  * @fileoverview Component tests for the multi-backtest launch control:
  * the script catalog select, the reused Strategy Properties dialog
  * (range validation; capital, costs and range reaching the launch
- * request) and the engine's launch refusals (the 409 running cap and
- * the 422 empty selection) as user-facing errors.
+ * request), the script, timeframe and closed-bars controls reaching the
+ * launch request and the engine's launch refusals (the 409 running cap
+ * and the 422 empty selection) as user-facing errors.
  */
 
 import {
@@ -58,28 +59,81 @@ async function selectBtc(): Promise<void> {
   fireEvent.change(screen.getByLabelText('Search instruments'), {
     target: {value: 'BTC'},
   });
-  await waitFor(() =>
-    void expect(
-      screen.getByTestId('picker-result-mock:perp:BTCUSD')
-    ).toBeInTheDocument()
+  await waitFor(
+    () =>
+      void expect(
+        screen.getByTestId('picker-result-mock:perp:BTCUSD')
+      ).toBeInTheDocument()
   );
   fireEvent.click(screen.getByTestId('picker-check-mock:perp:BTCUSD'));
+}
+
+/**
+ * Records the launch requests and answers them with a pending run.
+ * @param ctx The context whose multi client launches.
+ * @return The recorded requests.
+ */
+function recordLaunches(ctx: FakeContext): MultiRunRequest[] {
+  const requests: MultiRunRequest[] = [];
+  vi.spyOn(ctx.multi, 'launchMultiRun').mockImplementation(
+    async (request: MultiRunRequest): Promise<MultiRunLaunch> => {
+      requests.push(request);
+      return {
+        run_id: 'mrun_00000000000000aa',
+        script_id: request.script_id,
+        version: 0,
+        status: 'pending',
+        created_at_ms: 1,
+      };
+    }
+  );
+  return requests;
 }
 
 describe('MultiLaunch', () => {
   it('lists the strategy catalog and gates the run button', async () => {
     await renderLaunch();
     const select = screen.getByLabelText('Strategy script');
-    await waitFor(() =>
-      void expect(
-        within(select).getByText('EMA Trend Long')
-      ).toBeInTheDocument()
+    await waitFor(
+      () =>
+        void expect(
+          within(select).getByText('EMA Trend Long')
+        ).toBeInTheDocument()
     );
     // The first enabled script is preselected.
     expect(select).toHaveValue('builtin:ema-trend-long');
     expect(screen.getByTestId('multi-run')).toBeDisabled();
     await selectBtc();
     expect(screen.getByTestId('multi-run')).toBeEnabled();
+  });
+
+  it('carries the script, timeframe and closed bars into the request', async () => {
+    const ctx = await renderLaunch();
+    const requests = recordLaunches(ctx);
+    await waitFor(
+      () =>
+        void expect(screen.getByLabelText('Strategy script')).toHaveValue(
+          'builtin:ema-trend-long'
+        )
+    );
+    fireEvent.change(screen.getByLabelText('Strategy script'), {
+      target: {value: 'builtin:rsi-reversion-short'},
+    });
+    fireEvent.change(screen.getByLabelText('Timeframe'), {
+      target: {value: '4h'},
+    });
+    fireEvent.change(screen.getByTestId('multi-bars'), {
+      target: {value: '120'},
+    });
+    await selectBtc();
+    fireEvent.click(screen.getByTestId('multi-run'));
+    await waitFor(() => void expect(requests).toHaveLength(1));
+    expect(requests[0]).toMatchObject({
+      script_id: 'builtin:rsi-reversion-short',
+      tf: '4h',
+      limit: 120,
+      instrument_ids: ['mock:perp:BTCUSD'],
+    });
   });
 
   it('validates the backtest range in the properties dialog', async () => {
@@ -97,8 +151,8 @@ describe('MultiLaunch', () => {
     fireEvent.change(to, {target: {value: '2026-12-01T00:00'}});
     expect(within(dialog).getByRole('button', {name: 'OK'})).toBeEnabled();
     fireEvent.click(within(dialog).getByRole('button', {name: 'OK'}));
-    await waitFor(() =>
-      void expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(
+      () => void expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     );
     expect(screen.getByTestId('multi-settings-summary')).toHaveTextContent(
       '2026-06-01 → 2026-12-01'
@@ -107,19 +161,7 @@ describe('MultiLaunch', () => {
 
   it('maps the applied properties onto the launch request', async () => {
     const ctx = await renderLaunch();
-    const requests: MultiRunRequest[] = [];
-    vi.spyOn(ctx.multi, 'launchMultiRun').mockImplementation(
-      async (request: MultiRunRequest): Promise<MultiRunLaunch> => {
-        requests.push(request);
-        return {
-          run_id: 'mrun_00000000000000aa',
-          script_id: request.script_id,
-          version: 0,
-          status: 'pending',
-          created_at_ms: 1,
-        };
-      }
-    );
+    const requests = recordLaunches(ctx);
     fireEvent.click(screen.getByTestId('multi-properties'));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Initial capital'), {
@@ -164,10 +206,11 @@ describe('MultiLaunch', () => {
     );
     await selectBtc();
     fireEvent.click(screen.getByTestId('multi-run'));
-    await waitFor(() =>
-      void expect(screen.getByTestId('multi-launch-error')).toHaveTextContent(
-        'already running'
-      )
+    await waitFor(
+      () =>
+        void expect(screen.getByTestId('multi-launch-error')).toHaveTextContent(
+          'already running'
+        )
     );
   });
 
@@ -185,10 +228,11 @@ describe('MultiLaunch', () => {
     );
     await selectBtc();
     fireEvent.click(screen.getByTestId('multi-run'));
-    await waitFor(() =>
-      void expect(screen.getByTestId('multi-launch-error')).toHaveTextContent(
-        'at least one instrument'
-      )
+    await waitFor(
+      () =>
+        void expect(screen.getByTestId('multi-launch-error')).toHaveTextContent(
+          'at least one instrument'
+        )
     );
   });
 });

@@ -9,7 +9,8 @@
  * the 1 s poll of the launched run under fake timers, the per-instrument
  * rows with their statuses and error entries, the completed rows' run-id
  * deep links (`strategy.openSavedRun`) and the aggregate-report deep
- * link (`multi-backtest.openReport`).
+ * link (`multi-backtest.openReport`), plus the failed job and the
+ * refused poll.
  */
 
 import type {
@@ -34,6 +35,7 @@ afterEach(() => {
   rendered?.dispose();
   rendered = null;
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 /**
@@ -138,20 +140,25 @@ class StubMultiClient implements MultiClient {
     const sequence: MultiRun[] = [
       scriptedRun(runId, 'pending', [], selected),
       scriptedRun(runId, 'running', [], selected),
-      scriptedRun(runId, 'complete', [
-        {
-          instrument_id: 'mock:perp:BTCUSD',
-          run_id: 'run_single_aaa1',
-          result: null,
-          error: null,
-        },
-        {
-          instrument_id: 'mock:perp:ETHUSD',
-          run_id: null,
-          result: null,
-          error: 'no bars in range',
-        },
-      ], selected),
+      scriptedRun(
+        runId,
+        'complete',
+        [
+          {
+            instrument_id: 'mock:perp:BTCUSD',
+            run_id: 'run_single_aaa1',
+            result: null,
+            error: null,
+          },
+          {
+            instrument_id: 'mock:perp:ETHUSD',
+            run_id: null,
+            result: null,
+            error: 'no bars in range',
+          },
+        ],
+        selected
+      ),
     ];
     const index = Math.min(this.calls, sequence.length - 1);
     const status =
@@ -219,26 +226,24 @@ describe('MultiProgress', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('picker-check-mock:perp:BTCUSD'));
     fireEvent.click(screen.getByTestId('picker-check-mock:perp:ETHUSD'));
-    expect(screen.getByTestId('picker-selection-count')).toHaveTextContent(
-      '2'
-    );
+    expect(screen.getByTestId('picker-selection-count')).toHaveTextContent('2');
     await act(async () => {
       fireEvent.click(screen.getByTestId('multi-run'));
     });
     // The launch resolves and the first status fetch lands: pending.
     await advance(0);
     await advance(0);
-    expect(
-      screen.getByTestId('multi-progress-status').textContent
-    ).toContain('pending');
+    expect(screen.getByTestId('multi-progress-status').textContent).toContain(
+      'pending'
+    );
     expect(
       screen.getByTestId('multi-progress-row-mock:perp:ETHUSD')
     ).toHaveAttribute('data-status', 'pending');
     // Poll 1: running; the rows stay pending until their outcome lands.
     await advance(1000);
-    expect(
-      screen.getByTestId('multi-progress-status').textContent
-    ).toContain('running');
+    expect(screen.getByTestId('multi-progress-status').textContent).toContain(
+      'running'
+    );
     // Poll 2: complete with one failed instrument.
     await advance(1000);
     const headline =
@@ -260,9 +265,7 @@ describe('MultiProgress', () => {
     ).toHaveTextContent('run_single_aaa1');
     expect(stub.calls).toBe(3);
     // The completed row deep-links its stored single run.
-    fireEvent.click(
-      screen.getByTestId('multi-progress-open-mock:perp:BTCUSD')
-    );
+    fireEvent.click(screen.getByTestId('multi-progress-open-mock:perp:BTCUSD'));
     expect(ctx.emitted).toContainEqual({
       type: 'strategy.openSavedRun',
       payload: {
@@ -306,11 +309,51 @@ describe('MultiProgress', () => {
     expect(screen.getByTestId('multi-progress-run-error')).toHaveTextContent(
       'batch cancelled'
     );
-    expect(
-      screen.getByTestId('multi-progress-status').textContent
-    ).toContain('failed');
+    expect(screen.getByTestId('multi-progress-status').textContent).toContain(
+      'failed'
+    );
     // A failed run stops polling.
     await advance(5000);
     expect(stub.calls).toBe(2);
+  });
+
+  it('surfaces a refused poll and stops after it', async () => {
+    vi.useFakeTimers();
+    const stub = new StubMultiClient();
+    let calls = 0;
+    const original = stub.multiRunStatus.bind(stub);
+    // The first fetch answers pending; every later poll refuses.
+    vi.spyOn(stub, 'multiRunStatus').mockImplementation(async runId => {
+      calls += 1;
+      return calls === 1
+        ? original(runId)
+        : Promise.reject(new Error('poll failed'));
+    });
+    await renderProgress(stub);
+    fireEvent.change(screen.getByLabelText('Search instruments'), {
+      target: {value: 'USD'},
+    });
+    await advance(150);
+    fireEvent.click(screen.getByTestId('picker-check-mock:perp:BTCUSD'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('multi-run'));
+    });
+    await advance(0);
+    await advance(0);
+    expect(screen.getByTestId('multi-progress-status').textContent).toContain(
+      'pending'
+    );
+    // The next poll refuses; the view keeps the last run and shows the
+    // request error.
+    await advance(1000);
+    expect(screen.getByTestId('multi-progress-error')).toHaveTextContent(
+      'poll failed'
+    );
+    expect(screen.getByTestId('multi-progress-status').textContent).toContain(
+      'pending'
+    );
+    // The refused poll did not schedule another one.
+    await advance(5000);
+    expect(calls).toBe(2);
   });
 });

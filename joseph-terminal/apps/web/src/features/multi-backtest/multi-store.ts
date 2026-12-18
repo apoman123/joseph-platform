@@ -206,7 +206,8 @@ export function createMultiStore(clients: BackendClients): MultiStore {
   });
   const patch = (next: Partial<MultiStoreState>) =>
     void state.update(current => ({...current, ...next}));
-  const failPicker = (err: unknown) => void patch({pickerError: errorMessage(err)});
+  const failPicker = (err: unknown) =>
+    void patch({pickerError: errorMessage(err)});
   const addInstruments = (instrumentIds: readonly string[]) =>
     void state.update(current => ({
       ...current,
@@ -294,9 +295,7 @@ export function createMultiStore(clients: BackendClients): MultiStore {
     setTopN(topN: number | null): void {
       patch({
         topN:
-          topN !== null && (!Number.isFinite(topN) || topN < 1)
-            ? null
-            : topN,
+          topN !== null && (!Number.isFinite(topN) || topN < 1) ? null : topN,
       });
     },
     async importWatchlist(watchlistId: string): Promise<void> {

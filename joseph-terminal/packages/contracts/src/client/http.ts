@@ -1369,12 +1369,7 @@ export class HttpMultiClient implements MultiClient {
    * @return The pending multi-run to poll.
    */
   launchMultiRun(request: MultiRunRequest): Promise<MultiRunLaunch> {
-    return this.http.request(
-      'POST',
-      '/v1/backtests/multi',
-      undefined,
-      request
-    );
+    return this.http.request('POST', '/v1/backtests/multi', undefined, request);
   }
 
   /**
