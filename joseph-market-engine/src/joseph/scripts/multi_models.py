@@ -615,12 +615,27 @@ class MultiDrawdown(pydantic.BaseModel):
     per_instrument_max_drawdown: list[MultiInstrumentDrawdown]
 
 
+class MultiPooledEquity(pydantic.BaseModel):
+    """The pooled equity curve.
+
+    Attributes:
+        points: [time_ms, equity] pairs over the union timeline, oldest
+            first; equity is null where the pooled value is not finite.
+        truncated: Whether the curve was stride-sampled to the bundle cap.
+    """
+
+    model_config = _SECTION
+    points: list[tuple[int, float | None]]
+    truncated: bool
+
+
 class MultiBundle(pydantic.BaseModel):
     """One multi-run's aggregate report bundle (the frozen JSON contract).
 
     Attributes:
         meta: The echoed run header.
         headline: The pooled cross-instrument headline.
+        pooled_equity: The pooled equity curve behind the headline.
         per_symbol: The per-symbol summary table, request order.
         leaderboard: Best/worst instrument per leaderboard metric.
         correlation: Cross-instrument return correlation.
@@ -635,6 +650,7 @@ class MultiBundle(pydantic.BaseModel):
     model_config = _SECTION
     meta: MultiMeta
     headline: MultiHeadline
+    pooled_equity: MultiPooledEquity
     per_symbol: list[MultiPerSymbolRow]
     leaderboard: list[MultiLeaderboardEntry]
     correlation: MultiCorrelation

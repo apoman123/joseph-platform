@@ -28,6 +28,7 @@ use crate::persymbol::{self, PerSymbolRow};
 use crate::request::MultiRequest;
 use crate::summary::{self, Headline, LeaderboardEntry, Rank};
 use crate::tags::{self, TagReport, TagStat};
+use crate::transforms;
 
 /// Serialises one `f64`, mapping every non-finite value to JSON `null`.
 fn num(x: f64) -> Value {
@@ -67,6 +68,7 @@ fn compute_bundle(req: &MultiRequest, passthrough: &Value) -> Value {
     json!({
         "meta": passthrough,
         "headline": headline_json(&headline),
+        "pooled_equity": pooled_equity_json(req),
         "per_symbol": rows.iter().map(row_json).collect::<Vec<_>>(),
         "leaderboard": leaderboard.iter().map(entry_json).collect::<Vec<_>>(),
         "correlation": correlation_json(&corr),
@@ -296,4 +298,69 @@ fn drawdown_json(d: &DrawdownReport) -> Value {
             }))
             .collect::<Vec<_>>(),
     })
+}
+
+/// The largest number of pooled-equity points the bundle emits. Longer
+/// curves are stride-sampled; the cap mirrors the single-run equity-curve
+/// limit so the summary payload stays bounded whatever the window length.
+const POOLED_EQUITY_MAX_POINTS: usize = 5_000;
+
+/// Serialises the pooled equity curve, stride-sampled to the bundle cap.
+fn pooled_equity_json(req: &MultiRequest) -> Value {
+    let (ts, eq) = transforms::pooled_equity(&req.instruments);
+    let (ts, eq, truncated) = sample_pooled(&ts, &eq, POOLED_EQUITY_MAX_POINTS);
+    json!({
+        "points": ts
+            .iter()
+            .copied()
+            .zip(eq.iter().copied())
+            .map(|(t, e)| json!([t, num(e)]))
+            .collect::<Vec<_>>(),
+        "truncated": truncated,
+    })
+}
+
+/// Stride-samples a pooled curve to at most `cap` points (requires
+/// `cap >= 2`), always keeping the first and the last point. Returns the
+/// sampled curves and whether sampling happened.
+fn sample_pooled(ts: &[i64], eq: &[f64], cap: usize) -> (Vec<i64>, Vec<f64>, bool) {
+    let n = ts.len();
+    if n <= cap {
+        return (ts.to_vec(), eq.to_vec(), false);
+    }
+    let idx: Vec<usize> = (0..cap).map(|i| i * (n - 1) / (cap - 1)).collect();
+    (
+        idx.iter().map(|&i| ts[i]).collect(),
+        idx.iter().map(|&i| eq[i]).collect(),
+        true,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{POOLED_EQUITY_MAX_POINTS, sample_pooled};
+
+    #[test]
+    fn sampling_keeps_the_ends_and_respects_the_cap() {
+        let ts: Vec<i64> = (0..10_001_i64).collect();
+        let eq: Vec<f64> = ts.iter().map(|&t| t as f64).collect();
+        let (out_ts, out_eq, truncated) = sample_pooled(&ts, &eq, POOLED_EQUITY_MAX_POINTS);
+        assert!(truncated);
+        assert_eq!(out_ts.len(), POOLED_EQUITY_MAX_POINTS);
+        assert_eq!(out_eq.len(), POOLED_EQUITY_MAX_POINTS);
+        assert_eq!(out_ts.first(), Some(&0));
+        assert_eq!(out_ts.last(), Some(&10_000));
+        assert!(out_ts.windows(2).all(|w| w[0] < w[1]));
+        assert!(out_eq.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn curves_within_the_cap_pass_through_untouched() {
+        let ts = vec![1_i64, 2, 3];
+        let eq = vec![1.0_f64, 1.5, 1.25];
+        let (out_ts, out_eq, truncated) = sample_pooled(&ts, &eq, POOLED_EQUITY_MAX_POINTS);
+        assert!(!truncated);
+        assert_eq!(out_ts, ts);
+        assert_eq!(out_eq, eq);
+    }
 }

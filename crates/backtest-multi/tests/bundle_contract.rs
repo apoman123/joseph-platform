@@ -91,6 +91,7 @@ fn bundle_carries_every_section() {
     for key in [
         "meta",
         "headline",
+        "pooled_equity",
         "per_symbol",
         "leaderboard",
         "correlation",
@@ -304,4 +305,17 @@ fn malformed_requests_answer_with_an_error_object() {
         v.get("error").is_some(),
         "expected an error object, got {v}"
     );
+}
+
+#[test]
+fn pooled_equity_section_carries_the_sampled_curve() {
+    let b = bundle();
+    let pe = &b["pooled_equity"];
+    assert_eq!(pe["truncated"], json!(false));
+    let points = pe["points"].as_array().unwrap();
+    // Pooled equity is 15000 -> 15125 -> 15180 across the three window bars.
+    assert_eq!(points.len(), 3);
+    assert_eq!(points[0], json!([DAY0_MS, 15000.0]));
+    assert_eq!(points[1], json!([DAY1_MS, 15125.0]));
+    assert_eq!(points[2], json!([DAY2_MS, 15180.0]));
 }
