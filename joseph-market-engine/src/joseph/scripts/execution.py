@@ -635,6 +635,16 @@ class ExecutionOperations(
         without trading. Returns the batch unchanged when warmup does not
         apply — a caller-supplied batch, a non-strategy script, or no window
         start — or when the warmup fetch yields no bars.
+
+        Args:
+            request: Run request.
+            batch: Fetched window candles.
+            script: Resolved script.
+            supplied: Whether the caller supplied the batch.
+
+        Returns:
+            The batch with warmup bars prepended; unchanged when warmup
+            does not apply or yields no bars.
         """
         if supplied or script.kind != "strategy" or request.from_ms is None:
             return batch
@@ -672,6 +682,16 @@ class ExecutionOperations(
         ScriptResult contract, so the warmup+window series are trimmed to
         the window here or output validation fails. A ``None`` ``from_ms``
         (no window start) leaves the outputs untouched.
+
+        Args:
+            principal: Caller identity.
+            script: Resolved script.
+            data: Execution bundle.
+            from_ms: Window start in epoch milliseconds, or None.
+
+        Returns:
+            The result with equity-curve and plot points trimmed to the
+            window; unchanged when ``from_ms`` is None.
         """
         result = dict(await self.execute(principal.tenant_id, script, data))
         if from_ms is None:
