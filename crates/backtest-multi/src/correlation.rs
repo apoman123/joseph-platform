@@ -302,14 +302,11 @@ mod tests {
         let f = inst("F", vec![(1, 50.0), (2, 55.0)]);
         let report = compute_correlation(&req(vec![a, d, e, f]));
         assert_eq!(report.matrix.len(), 4);
-        for i in 0..4 {
-            assert_eq!(report.matrix[i][i], 1.0);
-            for j in 0..4 {
+        for (i, row) in report.matrix.iter().enumerate() {
+            assert_eq!(row[i], 1.0);
+            for (j, cell) in row.iter().enumerate() {
                 if i != j {
-                    assert!(
-                        report.matrix[i][j].is_nan(),
-                        "pair ({i}, {j}) should be NaN"
-                    );
+                    assert!(cell.is_nan(), "pair ({i}, {j}) should be NaN");
                 }
             }
         }

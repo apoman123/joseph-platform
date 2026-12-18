@@ -164,8 +164,8 @@ fn ranked(
         if value.is_nan() {
             continue;
         }
-        let better = best.as_ref().map_or(true, |b| value > b.value);
-        let worse = worst.as_ref().map_or(true, |w| value < w.value);
+        let better = best.as_ref().is_none_or(|b| value > b.value);
+        let worse = worst.as_ref().is_none_or(|w| value < w.value);
         if better {
             best = Some(Rank {
                 instrument_id: row.instrument_id.clone(),
