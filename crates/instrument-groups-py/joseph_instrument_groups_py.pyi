@@ -27,5 +27,15 @@ def resolve_group(json: str) -> str:
     """
 
 
+def presets() -> str:
+    """Returns every preset group definition.
+
+    Returns:
+        JSON array of ``{id, name, description, rule}`` objects in the
+        crate's declaration order; ``{"error": "…"}`` only if serialization
+        fails, which cannot happen for built JSON values.
+    """
+
+
 def version() -> str:
     """Returns the bindings' crate version."""

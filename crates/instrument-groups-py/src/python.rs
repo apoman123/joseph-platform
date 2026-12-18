@@ -14,6 +14,12 @@ fn resolve_group(py: Python<'_>, json: String) -> String {
     py.detach(move || crate::resolve_group(&json))
 }
 
+/// Returns every preset group definition as one JSON array.
+#[pyfunction]
+fn presets(py: Python<'_>) -> String {
+    py.detach(crate::presets)
+}
+
 /// Returns the bindings' crate version.
 #[pyfunction]
 fn version() -> String {
@@ -26,6 +32,7 @@ fn version() -> String {
 fn joseph_instrument_groups_py_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     module.add_function(wrap_pyfunction!(resolve_group, module)?)?;
+    module.add_function(wrap_pyfunction!(presets, module)?)?;
     module.add_function(wrap_pyfunction!(version, module)?)?;
     Ok(())
 }
