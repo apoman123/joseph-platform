@@ -1,0 +1,27 @@
+[package]
+name = "joseph-backtest-multi-py"
+version = "0.1.0"
+description = "Python bindings for joseph-backtest-multi: the cross-instrument aggregate-report contract as JSON text, for the Python Market service."
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+
+[lib]
+# The Python module is `joseph_backtest_multi_py`; the Rust library keeps
+# another name so it can depend on the `joseph-backtest-multi` crate.
+name = "joseph_backtest_multi_py"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The PyO3 glue. Off by default, so `cargo test --workspace` builds and tests
+# the crate without a Python interpreter or libpython (same pattern as
+# crates/pine-py).
+python = ["dep:pyo3"]
+# Enabled only by maturin (pyproject.toml): links the extension module
+# against the importing interpreter instead of libpython.
+extension-module = ["python", "pyo3/extension-module"]
+
+[dependencies]
+joseph-backtest-multi = { path = "../backtest-multi" }
+pyo3 = { workspace = true, optional = true }
+serde_json.workspace = true

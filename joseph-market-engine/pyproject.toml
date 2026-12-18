@@ -36,14 +36,19 @@ dependencies = [
 [project.optional-dependencies]
 # The Rust built-in indicators (joseph_script.ta and the builtin:rust-<id>
 # catalog scripts), the Pine Script engine (joseph_pine, which runs
-# tenant Pine scripts) and the broker emulator every strategy runs on
-# (joseph_backtest). uv builds the wheels from ../crates/indicators-py,
-# ../crates/pine-py and ../crates/backtest-py with maturin, which needs a
-# Rust toolchain:
+# tenant Pine scripts), the broker emulator every strategy runs on
+# (joseph_backtest), the cross-instrument aggregate report
+# (joseph_backtest_multi_py) and the instrument-group resolver
+# (joseph_instrument_groups_py). uv builds the wheels from
+# ../crates/indicators-py, ../crates/pine-py, ../crates/backtest-py,
+# ../crates/backtest-multi-py and ../crates/instrument-groups-py with
+# maturin, which needs a Rust toolchain:
 # `uv sync --extra rust`.
 rust = [
   "joseph-backtest==0.1.0",
+  "joseph-backtest-multi==0.1.0",
   "joseph-indicators==0.1.0",
+  "joseph-instrument-groups==0.1.0",
   "joseph-pine==0.1.0",
 ]
 
@@ -55,7 +60,9 @@ classic = "joseph.scripts.classic:scripts"
 
 [tool.uv.sources]
 joseph-backtest = { path = "../crates/backtest-py" }
+joseph-backtest-multi = { path = "../crates/backtest-multi-py" }
 joseph-indicators = { path = "../crates/indicators-py" }
+joseph-instrument-groups = { path = "../crates/instrument-groups-py" }
 joseph-pine = { path = "../crates/pine-py" }
 
 [dependency-groups]
@@ -180,7 +187,11 @@ module = ["pyarrow", "pyarrow.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-# The native analytics wheel ships its stub at runtime; source
-# checkouts type-check without the compiled extension.
-module = ["joseph_backtest_analytics"]
+# The native wheels ship their stubs at runtime; source checkouts
+# type-check without the compiled extensions.
+module = [
+  "joseph_backtest_analytics",
+  "joseph_backtest_multi_py",
+  "joseph_instrument_groups_py",
+]
 ignore_missing_imports = true

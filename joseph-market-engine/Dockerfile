@@ -10,9 +10,11 @@ ARG PYTHON_VERSION=3.13
 
 # The `rust` extra: joseph_indicators, the Rust built-in indicators the
 # catalog lists by default, joseph_pine, the engine that runs tenant Pine
-# scripts in process, and joseph_backtest, the broker emulator every
-# strategy runs on - all as stable-ABI wheels. Only the wheels leave this
-# stage; the Rust toolchain and compiler stay behind.
+# scripts in process, joseph_backtest, the broker emulator every strategy
+# runs on, joseph_backtest_multi_py and joseph_instrument_groups_py, the
+# cross-instrument report and group resolver - all as stable-ABI wheels.
+# Only the wheels leave this stage; the Rust toolchain and compiler stay
+# behind.
 FROM python:${PYTHON_VERSION}-slim-bookworm AS indicators
 COPY --from=ghcr.io/astral-sh/uv:0.12.15 /uv /bin/uv
 COPY --from=rust:1.94-slim-bookworm /usr/local/rustup /usr/local/rustup
@@ -37,7 +39,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv build --wheel --out-dir /wheels crates/indicators-py \
  && uv build --wheel --out-dir /wheels crates/pine-py \
  && uv build --wheel --out-dir /wheels crates/backtest-py \
- && uv build --wheel --out-dir /wheels crates/backtest-analytics-py
+ && uv build --wheel --out-dir /wheels crates/backtest-analytics-py \
+ && uv build --wheel --out-dir /wheels crates/backtest-multi-py \
+ && uv build --wheel --out-dir /wheels crates/instrument-groups-py
 
 FROM python:${PYTHON_VERSION}-slim-bookworm AS build
 COPY --from=ghcr.io/astral-sh/uv:0.12.15 /uv /bin/uv
@@ -72,7 +76,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable ${UV_EXTRAS} \
  && uv pip install --python /app/.venv/bin/python --no-deps /wheels/*.whl \
  && /app/.venv/bin/python -m joseph.scripts.catalog --check > /dev/null \
- && /app/.venv/bin/python -c "import joseph_pine, joseph_backtest, joseph_backtest_analytics"
+ && /app/.venv/bin/python -c "import joseph_pine, joseph_backtest, joseph_backtest_analytics, joseph_backtest_multi_py, joseph_instrument_groups_py"
 # Optional script plugin packages (joseph.scripts entry points): pip requirements
 # (pinned git URLs, wheels or index names) installed without their
 # dependencies, so list every package a plugin needs; the catalog check

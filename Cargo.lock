@@ -3288,6 +3288,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "joseph-backtest-multi-py"
+version = "0.1.0"
+dependencies = [
+ "joseph-backtest-multi",
+ "pyo3",
+ "serde_json",
+]
+
+[[package]]
 name = "joseph-backtest-py"
 version = "0.1.0"
 dependencies = [
@@ -3434,6 +3443,15 @@ dependencies = [
 name = "joseph-instrument-groups"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "joseph-instrument-groups-py"
+version = "0.1.0"
+dependencies = [
+ "joseph-instrument-groups",
+ "pyo3",
  "serde_json",
 ]
 

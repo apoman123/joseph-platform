@@ -1,0 +1,21 @@
+[project]
+name = "joseph-backtest-multi"
+version = "0.1.0"
+description = "Python bindings of Joseph's native cross-instrument backtest aggregation: pooled headline, per-symbol tables and the full aggregate bundle, pure Rust, fixture-driven."
+requires-python = ">=3.12"
+license = { text = "MIT" }
+classifiers = [
+  "Programming Language :: Rust",
+  "Programming Language :: Python :: Implementation :: CPython",
+]
+
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+# Builds `joseph_backtest_multi_py`, a stable-ABI (abi3, Python 3.12+)
+# extension; joseph_backtest_multi_py.pyi next to this file ships as its
+# type stub.
+module-name = "joseph_backtest_multi_py"
+features = ["extension-module"]

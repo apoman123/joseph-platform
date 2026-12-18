@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -1120,9 +1120,19 @@ version = "0.1.0"
 source = { directory = "../crates/backtest-py" }
 
 [[package]]
+name = "joseph-backtest-multi"
+version = "0.1.0"
+source = { directory = "../crates/backtest-multi-py" }
+
+[[package]]
 name = "joseph-indicators"
 version = "0.1.0"
 source = { directory = "../crates/indicators-py" }
+
+[[package]]
+name = "joseph-instrument-groups"
+version = "0.1.0"
+source = { directory = "../crates/instrument-groups-py" }
 
 [[package]]
 name = "joseph-market-engine"
@@ -1152,7 +1162,9 @@ dependencies = [
 [package.optional-dependencies]
 rust = [
     { name = "joseph-backtest" },
+    { name = "joseph-backtest-multi" },
     { name = "joseph-indicators" },
+    { name = "joseph-instrument-groups" },
     { name = "joseph-pine" },
 ]
 
@@ -1182,7 +1194,9 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "joseph-backtest", marker = "extra == 'rust'", directory = "../crates/backtest-py" },
+    { name = "joseph-backtest-multi", marker = "extra == 'rust'", directory = "../crates/backtest-multi-py" },
     { name = "joseph-indicators", marker = "extra == 'rust'", directory = "../crates/indicators-py" },
+    { name = "joseph-instrument-groups", marker = "extra == 'rust'", directory = "../crates/instrument-groups-py" },
     { name = "joseph-pine", marker = "extra == 'rust'", directory = "../crates/pine-py" },
     { name = "mcp", specifier = ">=2,<3" },
     { name = "protobuf", specifier = ">=6.31.1,<8" },

@@ -1,0 +1,21 @@
+[project]
+name = "joseph-instrument-groups"
+version = "0.1.0"
+description = "Python bindings of Joseph's native instrument-group resolver: preset group definitions and deterministic membership resolution, pure Rust, no clock or network reads."
+requires-python = ">=3.12"
+license = { text = "MIT" }
+classifiers = [
+  "Programming Language :: Rust",
+  "Programming Language :: Python :: Implementation :: CPython",
+]
+
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+# Builds `joseph_instrument_groups_py`, a stable-ABI (abi3, Python 3.12+)
+# extension; joseph_instrument_groups_py.pyi next to this file ships as its
+# type stub.
+module-name = "joseph_instrument_groups_py"
+features = ["extension-module"]
