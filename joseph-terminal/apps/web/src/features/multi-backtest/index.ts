@@ -6,16 +6,18 @@
 
 /**
  * @fileoverview Multi-backtest feature: launch one Strategy script over
- * many instruments at once and read their pooled aggregate report. Phase 1
- * ships the feature shell — the side-panel and bottom-panel placeholders,
- * the registry entry and the two typed deep-link events; the picker,
- * launch, progress, history and report views arrive in a later phase.
+ * many instruments at once and read their pooled aggregate report. Phase
+ * 2a ships the working side panel — the instrument picker, the launch
+ * control and the progress view; the Multi Report view and the history
+ * entry arrive in a later phase; the two typed deep-link events are
+ * already registered.
  */
 
 import {createElement, type ReactNode} from 'react';
 import type {
   WebFeature,
   WebFeatureContext,
+  WebSlotProps,
   WebView,
 } from '../../shell/react-bindings';
 import {MultiBacktestPanel} from './multi-panel';
@@ -57,13 +59,14 @@ export const MULTI_BACKTEST_FEATURE: WebFeature = {
     },
   },
   activate(ctx) {
-    const store = createMultiStore();
+    const store = createMultiStore(ctx.clients);
     /**
-     * Renders the side-panel placeholder bound to the feature's store.
+     * Renders the side panel bound to the feature's store.
+     * @param props Slot props.
      * @return Element.
      */
-    function SideSlot(): ReactNode {
-      return createElement(MultiBacktestPanel, {store});
+    function SideSlot(props: WebSlotProps): ReactNode {
+      return createElement(MultiBacktestPanel, {ctx: props.ctx, store});
     }
     /**
      * Renders the bottom-panel placeholder bound to the feature's store.

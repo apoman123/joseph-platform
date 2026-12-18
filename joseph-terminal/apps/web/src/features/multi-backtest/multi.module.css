@@ -1,0 +1,146 @@
+/*
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Multi-backtest side panel: script bar, picker, launch and progress. */
+.panel {
+  grid-template-rows: auto 1fr;
+}
+
+.grow {
+  flex: 1;
+}
+
+.body {
+  align-content: start;
+  display: grid;
+  gap: var(--space-3);
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-3);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.row {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.results {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.resultRow {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.resultSymbol {
+  font-weight: 600;
+}
+
+.chips {
+  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chip {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.topN {
+  align-items: center;
+  display: inline-flex;
+}
+
+.importRow {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.importMenu {
+  display: grid;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.selectionHead {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.selection {
+  display: grid;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.selection li {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.selectionId {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.progressHead {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.progressRows {
+  display: grid;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.progressRows li {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.progressId {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}

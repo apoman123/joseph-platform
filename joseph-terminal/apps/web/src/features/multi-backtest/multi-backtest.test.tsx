@@ -5,9 +5,10 @@
  */
 
 /**
- * @fileoverview Component tests for the multi-backtest feature shell: the
- * two slot placeholders, the `multi-backtest.openReport` deep link and
- * clean disposal.
+ * @fileoverview Component tests for the multi-backtest feature shell:
+ * the side panel and the bottom-panel placeholder, the
+ * `multi-backtest.openReport` deep link and clean disposal. The picker,
+ * launch and progress interactions have their own test files.
  */
 
 import {act, screen} from '@testing-library/react';
@@ -19,7 +20,7 @@ import {
 import {MULTI_BACKTEST_FEATURE} from './index';
 
 describe('MULTI_BACKTEST_FEATURE', () => {
-  it('contributes the side-panel and bottom-panel placeholders', async () => {
+  it('contributes the side-panel and bottom-panel views', async () => {
     const ctx = createFakeContext();
     const {dispose} = await renderFeature(
       MULTI_BACKTEST_FEATURE,
@@ -72,7 +73,7 @@ describe('MULTI_BACKTEST_FEATURE', () => {
     dispose();
   });
 
-  it('shows the requested run in the side-panel placeholder too', async () => {
+  it('shows the requested run in the side panel too', async () => {
     const ctx = createFakeContext();
     const {dispose} = await renderFeature(
       MULTI_BACKTEST_FEATURE,

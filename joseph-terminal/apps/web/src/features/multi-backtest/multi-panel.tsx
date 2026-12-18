@@ -5,43 +5,62 @@
  */
 
 /**
- * @fileoverview Side-panel placeholder of the multi-backtest feature: the
- * instrument picker, launch controls, progress view and history list
- * arrive with the full feature; the shell already carries the deep-linked
- * run id.
+ * @fileoverview The multi-backtest side panel: the launch control (script
+ * bar, properties, run), the instrument picker and the progress view of
+ * the active multi-run. The history list and the report views arrive in
+ * later phases.
  */
 
 'use client';
 import type {ReactNode} from 'react';
-import {useStore} from '../../shell/react-bindings';
+import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
+import {InstrumentPicker} from './instrument-picker';
+import {MultiLaunch} from './multi-launch';
+import {MultiProgress} from './multi-progress';
 import type {MultiStore} from './multi-store';
+import styles from './multi.module.css';
 
-/** Props of the side-panel placeholder. */
+/** Props of the side panel. */
 export interface MultiBacktestPanelProps {
+  /** Feature context. */
+  ctx: WebFeatureContext;
   /** Feature store. */
   store: MultiStore;
 }
 
 /**
- * Renders the multi-backtest side-panel placeholder.
- * @param props Panel props.
+ * Renders the multi-backtest side panel.
+ * @param props Context and store.
  * @return Element.
  */
 export function MultiBacktestPanel({
+  ctx,
   store,
 }: MultiBacktestPanelProps): ReactNode {
   const state = useStore(store.state);
   return (
-    <div data-testid="multi-backtest.panel">
-      <h2>Multi backtest</h2>
-      <p>
-        Select instruments, launch a multi-run and follow its progress here.
-      </p>
-      {state.requestedRunId === null ? null : (
-        <p data-testid="multi-backtest.requested">
-          Requested run: {state.requestedRunId}
-        </p>
-      )}
-    </div>
+    <section
+      className={`j-panel ${styles.panel}`}
+      aria-label="Multi backtest"
+      data-testid="multi-backtest.panel"
+    >
+      <header className="j-panel__header">
+        <h2>Multi backtest</h2>
+        <span className={styles.grow} />
+        {ctx.clients.demo && (
+          <span className="j-badge j-badge--demo">Demo</span>
+        )}
+      </header>
+      <div className={styles.body}>
+        <MultiLaunch ctx={ctx} store={store} />
+        <InstrumentPicker ctx={ctx} store={store} />
+        <MultiProgress ctx={ctx} store={store} />
+        {state.requestedRunId !== null && (
+          <p data-testid="multi-backtest.requested">
+            Requested run: {state.requestedRunId}
+          </p>
+        )}
+      </div>
+    </section>
   );
 }
