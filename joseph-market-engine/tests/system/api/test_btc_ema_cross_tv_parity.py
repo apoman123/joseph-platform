@@ -107,9 +107,7 @@ def engine() -> Iterator[httpx.Client]:
     if probe.status_code != 200:
         pytest.skip(f"engine at {url} answered {probe.status_code}")
     headers = {"Authorization": f"Bearer {token}"}
-    with httpx.Client(
-        base_url=url, headers=headers, timeout=120.0
-    ) as client:
+    with httpx.Client(base_url=url, headers=headers, timeout=120.0) as client:
         _ensure_script(client)
         yield client
 
@@ -163,7 +161,12 @@ def _platform_trade(trade: dict[str, Any]) -> NormalizedTrade:
     exit_time = trade["exit_time_ms"]
     if exit_time is None:
         key: TradeKey = (
-            direction, entry_time, None, entry_price, None, quantity
+            direction,
+            entry_time,
+            None,
+            entry_price,
+            None,
+            quantity,
         )
         return (key, None)
     key = (
@@ -200,7 +203,12 @@ def _reference_trade(row: list[float]) -> NormalizedTrade:
     exit_time = row[1]
     if exit_time == 0 or exit_time >= WINDOW_END_MS:
         key: TradeKey = (
-            direction, entry_time, None, entry_price, None, quantity
+            direction,
+            entry_time,
+            None,
+            entry_price,
+            None,
+            quantity,
         )
         return (key, None)
     key = (
@@ -271,9 +279,7 @@ def test_btc_ema_cross_run_matches_tradingview_reference(
     mismatches: list[str] = []
     for key, pnl in platform:
         if not _pnls_close(pnl, recorded_pnl[key]):
-            mismatches.append(
-                f"{key}: engine {pnl} vs TV {recorded_pnl[key]}"
-            )
+            mismatches.append(f"{key}: engine {pnl} vs TV {recorded_pnl[key]}")
     assert not mismatches, (
         f"{len(mismatches)} pnl mismatches: {'; '.join(mismatches[:5])}"
     )
