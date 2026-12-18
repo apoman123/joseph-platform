@@ -3280,6 +3280,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "joseph-backtest-multi"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "joseph-backtest-py"
 version = "0.1.0"
 dependencies = [

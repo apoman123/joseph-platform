@@ -3,6 +3,7 @@ members = [
     "crates/backtest",
     "crates/backtest-analytics",
     "crates/backtest-analytics-py",
+    "crates/backtest-multi",
     "crates/backtest-py",
     "crates/candles-client",
     "crates/chart-core",
