@@ -1,0 +1,181 @@
+/**
+ * @license
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/**
+ * @fileoverview Unit tests for the multi-backtest side-panel store: the
+ * selection mutators, the clamped closed-bars limit, the script, group,
+ * chip and watchlist failure messages, the dialog toggles and the
+ * launch guards, in-flight cap and error wording.
+ */
+
+import type {MultiRunLaunch} from '@joseph/contracts';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {
+  createFakeContext,
+  type FakeContext,
+} from '../trading/testing/fake-context';
+import {createMultiStore, type MultiStore} from './multi-store';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/**
+ * Builds a fresh fake context and the multi store over its clients.
+ * @return The context and the store.
+ */
+function buildStore(): {ctx: FakeContext; store: MultiStore} {
+  const ctx = createFakeContext();
+  return {ctx, store: createMultiStore(ctx.clients)};
+}
+
+describe('createMultiStore', () => {
+  it('clamps the closed-bars limit like the strategy panel', () => {
+    const {store} = buildStore();
+    store.setBars(10);
+    expect(store.state.get().bars).toBe(50);
+    store.setBars(5000);
+    expect(store.state.get().bars).toBe(2000);
+    // A non-positive or non-numeric value falls back to the default.
+    store.setBars(0);
+    expect(store.state.get().bars).toBe(500);
+    store.setBars(Number.NaN);
+    expect(store.state.get().bars).toBe(500);
+  });
+
+  it('selects the script and the timeframe', () => {
+    const {store} = buildStore();
+    store.selectScript('builtin:rsi-reversion-short');
+    expect(store.state.get().scriptId).toBe('builtin:rsi-reversion-short');
+    store.setTimeframe('4h');
+    expect(store.state.get().tf).toBe('4h');
+  });
+
+  it('toggles an instrument in and out of the selection', () => {
+    const {store} = buildStore();
+    store.toggleInstrument('mock:perp:BTCUSD');
+    expect(store.state.get().selection).toEqual(['mock:perp:BTCUSD']);
+    store.toggleInstrument('mock:perp:BTCUSD');
+    expect(store.state.get().selection).toEqual([]);
+  });
+
+  it('records a failed script catalogue load', async () => {
+    const {ctx, store} = buildStore();
+    vi.spyOn(ctx.strategy, 'listStrategyScripts').mockRejectedValue(
+      new Error('catalogue down')
+    );
+    await store.loadScripts();
+    expect(store.state.get().scriptsError).toBe('catalogue down');
+    expect(store.state.get().scripts).toEqual([]);
+  });
+
+  it('records a failed group catalogue load', async () => {
+    const {ctx, store} = buildStore();
+    vi.spyOn(ctx.multi, 'listInstrumentGroups').mockRejectedValue(
+      new Error('groups down')
+    );
+    await store.loadGroups();
+    expect(store.state.get().pickerError).toBe('groups down');
+  });
+
+  it('resolves a chip with the top-N cap and records a failure', async () => {
+    const {ctx, store} = buildStore();
+    store.setTopN(2);
+    const resolve = vi.spyOn(ctx.multi, 'resolveGroup').mockResolvedValue({
+      group_id: 'crypto-majors',
+      members: ['binance:spot:BTCUSDT', 'binance:spot:ETHUSDT'],
+      resolved_at_ms: 7,
+      rule: {},
+    });
+    await store.resolveChip('crypto-majors');
+    expect(resolve).toHaveBeenCalledWith('crypto-majors', 2);
+    expect(store.state.get().selection).toEqual([
+      'binance:spot:BTCUSDT',
+      'binance:spot:ETHUSDT',
+    ]);
+    expect(store.state.get().resolutions['crypto-majors']).toEqual({
+      count: 2,
+      resolvedAtMs: 7,
+    });
+    resolve.mockRejectedValue(new Error('resolver down'));
+    await store.resolveChip('crypto-top-n');
+    expect(store.state.get().pickerError).toBe('resolver down');
+  });
+
+  it('refuses an unknown watchlist import', async () => {
+    const {store} = buildStore();
+    await store.importWatchlist('no-such-list');
+    expect(store.state.get().pickerError).toBe(
+      'unknown watchlist no-such-list'
+    );
+    expect(store.state.get().selection).toEqual([]);
+  });
+
+  it('records a failed watchlist load', async () => {
+    const {ctx, store} = buildStore();
+    vi.spyOn(ctx.clients.watchlists, 'list').mockRejectedValue(
+      new Error('lists down')
+    );
+    await store.importWatchlist('wl_any');
+    expect(store.state.get().pickerError).toBe('lists down');
+  });
+
+  it('opens and closes the properties dialog', () => {
+    const {store} = buildStore();
+    store.openDialog();
+    expect(store.state.get().dialogOpen).toBe(true);
+    store.closeDialog();
+    expect(store.state.get().dialogOpen).toBe(false);
+  });
+
+  it('launches nothing without a script or a selection', async () => {
+    const {ctx, store} = buildStore();
+    const launch = vi.spyOn(ctx.multi, 'launchMultiRun');
+    await store.launch();
+    expect(launch).not.toHaveBeenCalled();
+    store.selectScript('builtin:ema-trend-long');
+    await store.launch();
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it('ignores a second launch while one is in flight', async () => {
+    const {ctx, store} = buildStore();
+    let settleLaunch: (launch: MultiRunLaunch) => void = () => undefined;
+    vi.spyOn(ctx.multi, 'launchMultiRun').mockImplementation(
+      () =>
+        new Promise<MultiRunLaunch>(resolve => {
+          settleLaunch = resolve;
+        })
+    );
+    store.selectScript('builtin:ema-trend-long');
+    store.toggleInstrument('mock:perp:BTCUSD');
+    const first = store.launch();
+    expect(store.state.get().launching).toBe(true);
+    void store.launch();
+    settleLaunch({
+      run_id: 'mrun_00000000000000bb',
+      script_id: 'builtin:ema-trend-long',
+      version: 0,
+      status: 'pending',
+      created_at_ms: 1,
+    });
+    await first;
+    expect(store.state.get().launching).toBe(false);
+    expect(store.state.get().activeRunId).toBe('mrun_00000000000000bb');
+  });
+
+  it('surfaces a bare launch failure without the engine wording', async () => {
+    const {ctx, store} = buildStore();
+    store.selectScript('builtin:ema-trend-long');
+    store.toggleInstrument('mock:perp:BTCUSD');
+    vi.spyOn(ctx.multi, 'launchMultiRun').mockRejectedValue(
+      new Error('engine exploded')
+    );
+    await store.launch();
+    expect(store.state.get().launchError).toBe('engine exploded');
+    expect(store.state.get().launching).toBe(false);
+  });
+});

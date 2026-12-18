@@ -7,14 +7,17 @@
 /**
  * @fileoverview Tests for the DEMO multi client: the group catalogue,
  * resolution, launch → progress → complete against the contract schemas,
- * and the error semantics the engine's multi routes answer with.
+ * the error semantics the engine's multi routes answer with, the group
+ * and watchlist expansions of a launch and the background-job failure
+ * path. Named after the feature so the scoped `multi-backtest` test run
+ * picks it up alongside the web feature tests.
  */
 
 import {readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import Ajv2020 from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {
   ApiError,
   isMultiBundle,
@@ -22,6 +25,7 @@ import {
   type Watchlist,
   type WatchlistsClient,
 } from '@joseph/contracts';
+import {DEMO_SAMPLE_STRATEGY_ID} from '../strategy/demo-sample-strategy';
 import {DemoMultiClient} from './demo-multi-client';
 
 const SCHEMAS = join(__dirname, '..', '..', '..', 'contracts', 'schemas');
@@ -101,6 +105,9 @@ describe('DemoMultiClient', () => {
     expect(majors.rule).toEqual({kind: 'static_ids', ids: majors.members});
     const top = await client.resolveGroup('crypto-top-n', 2);
     expect(top.members).toHaveLength(2);
+    // Without a cap the top-N preset falls back to its default.
+    const uncapped = await client.resolveGroup('crypto-top-n');
+    expect(uncapped.members).toHaveLength(3);
     expect(await client.resolveGroup('treasury-rates')).toMatchObject({
       members: [],
     });
@@ -138,6 +145,131 @@ describe('DemoMultiClient', () => {
     expect(validator(SCHEMA, 'MultiRun')(done)).toBe('');
   });
 
+  it('launches preset groups with a top-N cap and de-duplicates the selection', async () => {
+    const client = new DemoMultiClient();
+    const launch = await client.launchMultiRun({
+      script_id: 'builtin:ema-trend-long',
+      tf: '1h',
+      instrument_ids: ['mock:perp:BTCUSD'],
+      group_ids: ['crypto-majors', 'crypto-top-n'],
+      group_top_n: 2,
+    });
+    const pending = await client.multiRunStatus(launch.run_id);
+    expect(pending.selection).toEqual({
+      instrument_ids: ['mock:perp:BTCUSD'],
+      group_ids: ['crypto-majors', 'crypto-top-n'],
+      group_top_n: 2,
+      watchlist_ids: [],
+    });
+    // The cap reaches both groups; the static preset ignores it.
+    expect(
+      pending.resolution?.groups.map(group => [
+        group.group_id,
+        group.top_n,
+        group.instrument_ids.length,
+      ])
+    ).toEqual([
+      ['crypto-majors', 2, 3],
+      ['crypto-top-n', 2, 2],
+    ]);
+    await settle();
+    const done = await client.multiRunStatus(launch.run_id);
+    expect(done.status).toBe('complete');
+    // The explicit instrument and the group members, de-duplicated.
+    expect(done.resolution?.selected).toEqual([
+      'mock:perp:BTCUSD',
+      'binance:spot:BTCUSDT',
+      'binance:spot:ETHUSDT',
+      'binance:spot:SOLUSDT',
+    ]);
+    expect(done.outcomes).toHaveLength(4);
+    expect(isMultiBundle(done.aggregate)).toBe(true);
+    expect(validator(SCHEMA, 'MultiRun')(done)).toBe('');
+  });
+
+  it('refuses an unknown group in the launch selection', async () => {
+    const client = new DemoMultiClient();
+    await expectApiError(
+      client.launchMultiRun({
+        script_id: 'builtin:ema-trend-long',
+        tf: '1h',
+        group_ids: ['no-such-group'],
+      }),
+      404,
+      'NOT_FOUND'
+    );
+    // The refusal left no run behind.
+    const list = await client.listMultiRuns();
+    expect(list.runs).toHaveLength(2);
+  });
+
+  it('refuses watchlists when no watchlist service is injected', async () => {
+    const client = new DemoMultiClient();
+    await expectApiError(
+      client.launchMultiRun({
+        script_id: 'builtin:ema-trend-long',
+        tf: '1h',
+        watchlist_ids: ['wl_any'],
+      }),
+      404,
+      'NOT_FOUND'
+    );
+  });
+
+  it('completes a run whose watchlist expands to no instruments', async () => {
+    const watchlists = {
+      list: async () => ({
+        watchlists: [
+          {
+            watchlist_id: 'wl_empty',
+            name: 'Empty',
+            sections: [],
+            revision: 1,
+            created_at_ms: 1,
+            updated_at_ms: 1,
+          },
+        ],
+        as_of_ms: 1,
+      }),
+    } as unknown as WatchlistsClient;
+    const client = new DemoMultiClient({watchlists});
+    const launch = await client.launchMultiRun({
+      script_id: 'builtin:ema-trend-long',
+      tf: '1h',
+      watchlist_ids: ['wl_empty'],
+    });
+    await settle();
+    const done = await client.multiRunStatus(launch.run_id);
+    expect(done.status).toBe('complete');
+    expect(done.resolution?.watchlists[0]?.instrument_ids).toEqual([]);
+    expect(done.outcomes).toEqual([]);
+    expect(done.aggregate).toBeNull();
+    expect(done.periods_per_year).toBeNull();
+    const list = await client.listMultiRuns();
+    const row = list.runs.find(item => item.run_id === launch.run_id);
+    expect(row).toMatchObject({
+      instruments: 0,
+      completed: 0,
+      failed: 0,
+      status: 'complete',
+    });
+  });
+
+  it('accepts the DEMO sample strategy id', async () => {
+    const client = new DemoMultiClient();
+    const launch = await client.launchMultiRun({
+      script_id: DEMO_SAMPLE_STRATEGY_ID,
+      tf: '4h',
+      instrument_ids: ['mock:perp:ETHUSD'],
+    });
+    expect(launch.status).toBe('pending');
+    expect(launch.script_id).toBe(DEMO_SAMPLE_STRATEGY_ID);
+    await settle();
+    const done = await client.multiRunStatus(launch.run_id);
+    expect(done.status).toBe('complete');
+    expect(done.timeframe).toBe('4h');
+  });
+
   it('refuses an empty selection, an unknown script and the running cap', async () => {
     const client = new DemoMultiClient();
     await expectApiError(
@@ -171,6 +303,35 @@ describe('DemoMultiClient', () => {
     );
   });
 
+  it('marks the run failed when the background job crashes', async () => {
+    const client = new DemoMultiClient();
+    // The DEMO job queue dies while the run works: the launch still
+    // answers pending, then the stored run turns failed.
+    const timers = vi.spyOn(globalThis, 'setTimeout').mockImplementation(() => {
+      throw new Error('demo job crashed');
+    });
+    const launch = await client.launchMultiRun({
+      script_id: 'builtin:ema-trend-long',
+      tf: '1h',
+      instrument_ids: ['mock:perp:BTCUSD'],
+    });
+    timers.mockRestore();
+    await settle();
+    const done = await client.multiRunStatus(launch.run_id);
+    expect(done.status).toBe('failed');
+    expect(done.error).toBe('demo job crashed');
+    const list = await client.listMultiRuns();
+    const row = list.runs.find(item => item.run_id === launch.run_id);
+    expect(row).toMatchObject({
+      status: 'failed',
+      error: 'demo job crashed',
+      // The resolution survived the crash; the outcomes did not land.
+      instruments: 1,
+      completed: 0,
+      failed: 0,
+    });
+  });
+
   it('seeds two completed runs, newest first', async () => {
     const client = new DemoMultiClient();
     const list = await client.listMultiRuns();
@@ -194,11 +355,7 @@ describe('DemoMultiClient', () => {
     if (!seeded) throw new Error('expected a seeded run');
     const runId = seeded.run_id;
     await client.deleteMultiRun(runId);
-    await expectApiError(
-      client.multiRunStatus(runId),
-      404,
-      'NOT_FOUND'
-    );
+    await expectApiError(client.multiRunStatus(runId), 404, 'NOT_FOUND');
     await expectApiError(client.deleteMultiRun(runId), 404, 'NOT_FOUND');
   });
 
