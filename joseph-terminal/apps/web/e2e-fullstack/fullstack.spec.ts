@@ -332,7 +332,7 @@ test('a built-in Python strategy backtests and activates on the engine', async (
   await page
     .getByRole('combobox', {name: 'Strategy script'})
     .selectOption('builtin:ema-trend-long');
-  await page.getByRole('tab', {name: 'Backtest'}).click();
+  await page.getByRole('tab', {name: 'Backtest', exact: true}).click();
   await page.getByRole('button', {name: 'Run backtest'}).click();
   const report = page.getByTestId('backtest-report');
   await expect(report.getByText('Win rate')).toBeVisible({timeout: 30_000});
