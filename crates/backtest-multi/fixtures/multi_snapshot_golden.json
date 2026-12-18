@@ -1,0 +1,481 @@
+{
+ "breakdown": {
+  "by_asset_class": [
+   {
+    "instruments": 2,
+    "key": "CRYPTO",
+    "losses": 2,
+    "net_pnl": 180.0,
+    "trades": 5,
+    "wins": 3
+   },
+   {
+    "instruments": 1,
+    "key": "EQUITY",
+    "losses": 1,
+    "net_pnl": 50.0,
+    "trades": 2,
+    "wins": 1
+   }
+  ],
+  "by_market_type": [
+   {
+    "instruments": 1,
+    "key": "perp",
+    "losses": 1,
+    "net_pnl": 100.0,
+    "trades": 2,
+    "wins": 1
+   },
+   {
+    "instruments": 1,
+    "key": "spot",
+    "losses": 1,
+    "net_pnl": 80.0,
+    "trades": 3,
+    "wins": 2
+   },
+   {
+    "instruments": 1,
+    "key": "stock",
+    "losses": 1,
+    "net_pnl": 50.0,
+    "trades": 2,
+    "wins": 1
+   }
+  ],
+  "by_venue": [
+   {
+    "instruments": 1,
+    "key": "binance",
+    "losses": 1,
+    "net_pnl": 80.0,
+    "trades": 3,
+    "wins": 2
+   },
+   {
+    "instruments": 1,
+    "key": "bybit",
+    "losses": 1,
+    "net_pnl": 100.0,
+    "trades": 2,
+    "wins": 1
+   },
+   {
+    "instruments": 1,
+    "key": "nasdaq",
+    "losses": 1,
+    "net_pnl": 50.0,
+    "trades": 2,
+    "wins": 1
+   }
+  ],
+  "daily_pnl": [
+   {
+    "key": "2026-06-02",
+    "pnl": 100.0
+   },
+   {
+    "key": "2026-06-03",
+    "pnl": 145.0
+   },
+   {
+    "key": "2026-06-04",
+    "pnl": -5.0
+   },
+   {
+    "key": "2026-06-05",
+    "pnl": -10.0
+   }
+  ],
+  "monthly_pnl": [
+   {
+    "key": "2026-06",
+    "pnl": 230.0
+   }
+  ],
+  "weekly_pnl": [
+   {
+    "key": "2026-06-01",
+    "pnl": 230.0
+   }
+  ],
+  "yearly_pnl": [
+   {
+    "key": "2026",
+    "pnl": 230.0
+   }
+  ]
+ },
+ "contributions": {
+  "sectors": [
+   {
+    "instruments": 2,
+    "key": "CRYPTO",
+    "net_pnl": 180.0
+   },
+   {
+    "instruments": 1,
+    "key": "EQUITY",
+    "net_pnl": 50.0
+   }
+  ],
+  "symbols": [
+   {
+    "asset_class": "CRYPTO",
+    "instrument_id": "binance:spot:BTCUSDT",
+    "net_pnl": 80.0,
+    "venue": "binance"
+   },
+   {
+    "asset_class": "EQUITY",
+    "instrument_id": "nasdaq:stock:AAPL",
+    "net_pnl": 50.0,
+    "venue": "nasdaq"
+   },
+   {
+    "asset_class": "CRYPTO",
+    "instrument_id": "bybit:perp:ETHUSD",
+    "net_pnl": 100.0,
+    "venue": "bybit"
+   }
+  ],
+  "venues": [
+   {
+    "instruments": 1,
+    "key": "binance",
+    "net_pnl": 80.0
+   },
+   {
+    "instruments": 1,
+    "key": "bybit",
+    "net_pnl": 100.0
+   },
+   {
+    "instruments": 1,
+    "key": "nasdaq",
+    "net_pnl": 50.0
+   }
+  ]
+ },
+ "correlation": {
+  "average_pairwise": -0.13206990230658447,
+  "diversification_score": 1.0,
+  "labels": [
+   "binance:spot:BTCUSDT",
+   "nasdaq:stock:AAPL",
+   "bybit:perp:ETHUSD"
+  ],
+  "matrix": [
+   [
+    1.0,
+    -0.6729055757463267,
+    -0.6930792369672396
+   ],
+   [
+    -0.6729055757463267,
+    1.0,
+    0.9697751057938129
+   ],
+   [
+    -0.6930792369672396,
+    0.9697751057938129,
+    1.0
+   ]
+  ]
+ },
+ "drawdown": {
+  "per_instrument_max_drawdown": [
+   {
+    "instrument_id": "binance:spot:BTCUSDT",
+    "max_drawdown": -0.004950495049505066
+   },
+   {
+    "instrument_id": "nasdaq:stock:AAPL",
+    "max_drawdown": -0.0009970089730806375
+   },
+   {
+    "instrument_id": "bybit:perp:ETHUSD",
+    "max_drawdown": -0.002624671916010457
+   }
+  ],
+  "pooled_episodes": [
+   {
+    "days": 2.0,
+    "end": "2026-06-05",
+    "max_drawdown": -0.035091823605104544,
+    "max_drawdown_99": -0.011697274535038549,
+    "start": "2026-06-04",
+    "valley": "2026-06-05"
+   }
+  ],
+  "pooled_max_drawdown": -0.00035091823605104544
+ },
+ "exposure": {
+  "concurrent": {
+   "avg_concurrent": 2.5,
+   "max_concurrent": 3,
+   "time_with_any_position_ms": 424800000
+  },
+  "per_instrument": [
+   {
+    "instrument_id": "binance:spot:BTCUSDT",
+    "time_in_market_frac": 0.9166666666666666,
+    "time_in_market_ms": 396000000
+   },
+   {
+    "instrument_id": "nasdaq:stock:AAPL",
+    "time_in_market_frac": 0.6,
+    "time_in_market_ms": 259200000
+   },
+   {
+    "instrument_id": "bybit:perp:ETHUSD",
+    "time_in_market_frac": 0.9833333333333333,
+    "time_in_market_ms": 424800000
+   }
+  ]
+ },
+ "headline": {
+  "avg_loss": -31.666666666666668,
+  "avg_win": 81.25,
+  "best_trade": 120.0,
+  "cagr": 0.6363891922428448,
+  "instruments": 3,
+  "losses": 3,
+  "max_drawdown": -0.00035091823605104544,
+  "net_pnl": 230.0,
+  "profit_factor": 3.4210526315789473,
+  "sharpe": 14.223934634311417,
+  "sortino": 197.40683263561328,
+  "trades": 7,
+  "volatility": 0.03467921019246287,
+  "win_rate": 0.5714285714285714,
+  "wins": 4,
+  "worst_trade": -50.0
+ },
+ "leaderboard": [
+  {
+   "best": {
+    "instrument_id": "bybit:perp:ETHUSD",
+    "value": 100.0
+   },
+   "metric": "net_pnl",
+   "worst": {
+    "instrument_id": "nasdaq:stock:AAPL",
+    "value": 50.0
+   }
+  },
+  {
+   "best": {
+    "instrument_id": "bybit:perp:ETHUSD",
+    "value": 6.0
+   },
+   "metric": "profit_factor",
+   "worst": {
+    "instrument_id": "binance:spot:BTCUSDT",
+    "value": 2.6
+   }
+  },
+  {
+   "best": {
+    "instrument_id": "bybit:perp:ETHUSD",
+    "value": 7.549938717635631
+   },
+   "metric": "sharpe",
+   "worst": {
+    "instrument_id": "nasdaq:stock:AAPL",
+    "value": 5.526132082459217
+   }
+  },
+  {
+   "best": {
+    "instrument_id": "nasdaq:stock:AAPL",
+    "value": -0.0009970089730806375
+   },
+   "metric": "max_drawdown",
+   "worst": {
+    "instrument_id": "binance:spot:BTCUSDT",
+    "value": -0.004950495049505066
+   }
+  }
+ ],
+ "meta": {
+  "run_id": "golden-snapshot"
+ },
+ "open_trades": [
+  {
+   "direction": "long",
+   "entry_price": 60300.0,
+   "entry_time_ms": 1780480800000,
+   "exit_reason": "",
+   "instrument_id": "binance:spot:BTCUSDT",
+   "pnl": 30.0,
+   "quantity": 0.25
+  },
+  {
+   "direction": "short",
+   "entry_price": 3060.0,
+   "entry_time_ms": 1780452000000,
+   "exit_reason": "",
+   "instrument_id": "bybit:perp:ETHUSD",
+   "pnl": -20.0,
+   "quantity": 1.0
+  }
+ ],
+ "per_symbol": [
+  {
+   "asset_class": "CRYPTO",
+   "avg_loss": -50.0,
+   "avg_win": 65.0,
+   "best_trade": 100.0,
+   "cagr": 1.0690622400230212,
+   "instrument_id": "binance:spot:BTCUSDT",
+   "losses": 1,
+   "market_type": "spot",
+   "max_consecutive_losses": 1,
+   "max_consecutive_wins": 1,
+   "max_drawdown": -0.004950495049505066,
+   "net_pnl": 80.0,
+   "profit_factor": 2.6,
+   "sharpe": 6.1376095387056235,
+   "sortino": 15.503543156714647,
+   "trades": 3,
+   "venue": "binance",
+   "volatility": 0.11945292084982909,
+   "win_rate": 0.6666666666666666,
+   "wins": 2,
+   "worst_trade": -50.0
+  },
+  {
+   "asset_class": "EQUITY",
+   "avg_loss": -25.0,
+   "avg_win": 75.0,
+   "best_trade": 75.0,
+   "cagr": 0.19999542341868137,
+   "instrument_id": "nasdaq:stock:AAPL",
+   "losses": 1,
+   "market_type": "stock",
+   "max_consecutive_losses": 1,
+   "max_consecutive_wins": 1,
+   "max_drawdown": -0.0009970089730806375,
+   "net_pnl": 50.0,
+   "profit_factor": 3.0,
+   "sharpe": 5.526132082459217,
+   "sortino": 19.19094555382747,
+   "trades": 2,
+   "venue": "nasdaq",
+   "volatility": 0.03307429653853567,
+   "win_rate": 0.5,
+   "wins": 1,
+   "worst_trade": -25.0
+  },
+  {
+   "asset_class": "CRYPTO",
+   "avg_loss": -20.0,
+   "avg_win": 120.0,
+   "best_trade": 120.0,
+   "cagr": 2.348883279763436,
+   "instrument_id": "bybit:perp:ETHUSD",
+   "losses": 1,
+   "market_type": "perp",
+   "max_consecutive_losses": 1,
+   "max_consecutive_wins": 1,
+   "max_drawdown": -0.002624671916010457,
+   "net_pnl": 100.0,
+   "profit_factor": 6.0,
+   "sharpe": 7.549938717635631,
+   "sortino": 68.78908168156542,
+   "trades": 2,
+   "venue": "bybit",
+   "volatility": 0.1616359249662181,
+   "win_rate": 0.5,
+   "wins": 1,
+   "worst_trade": -20.0
+  }
+ ],
+ "pooled_equity": {
+  "points": [
+   [
+    1780272000000,
+    42500.0
+   ],
+   [
+    1780358400000,
+    42600.0
+   ],
+   [
+    1780444800000,
+    42745.0
+   ],
+   [
+    1780531200000,
+    42740.0
+   ],
+   [
+    1780617600000,
+    42730.0
+   ]
+  ],
+  "truncated": false
+ },
+ "tags": {
+  "by_direction": [
+   {
+    "avg_pnl": 60.0,
+    "count": 5,
+    "losses": 1,
+    "tag": "long",
+    "total_pnl": 300.0,
+    "win_rate": 0.8,
+    "wins": 4
+   },
+   {
+    "avg_pnl": -35.0,
+    "count": 2,
+    "losses": 2,
+    "tag": "short",
+    "total_pnl": -70.0,
+    "win_rate": 0.0,
+    "wins": 0
+   }
+  ],
+  "by_exit_reason": [
+   {
+    "avg_pnl": 5.0,
+    "count": 2,
+    "losses": 1,
+    "tag": "",
+    "total_pnl": 10.0,
+    "win_rate": 0.5,
+    "wins": 1
+   },
+   {
+    "avg_pnl": -50.0,
+    "count": 1,
+    "losses": 1,
+    "tag": "margin_call",
+    "total_pnl": -50.0,
+    "win_rate": 0.0,
+    "wins": 0
+   },
+   {
+    "avg_pnl": -25.0,
+    "count": 1,
+    "losses": 1,
+    "tag": "reverse",
+    "total_pnl": -25.0,
+    "win_rate": 0.0,
+    "wins": 0
+   },
+   {
+    "avg_pnl": 98.33333333333333,
+    "count": 3,
+    "losses": 0,
+    "tag": "signal",
+    "total_pnl": 295.0,
+    "win_rate": 1.0,
+    "wins": 3
+   }
+  ]
+ }
+}

@@ -1,0 +1,65 @@
+{
+ "from_ms": 1780272000000,
+ "to_ms": 1780704000000,
+ "periods_per_year": 365.0,
+ "rf": 0.0,
+ "account_currency": "USD",
+ "meta": {"run_id": "golden-snapshot"},
+ "instruments": [
+  {
+   "instrument_id": "binance:spot:BTCUSDT",
+   "venue": "binance",
+   "asset_class": "CRYPTO",
+   "market_type": "spot",
+   "initial_equity": 10000.0,
+   "equity_curve": [
+    [1780272000000, 10000.0],
+    [1780358400000, 10100.0],
+    [1780444800000, 10050.0],
+    [1780531200000, 10080.0],
+    [1780617600000, 10080.0]
+   ],
+   "trades": [
+    {"entry_time_ms": 1780308000000, "exit_time_ms": 1780394400000, "direction": "long", "quantity": 0.5, "entry_price": 60000.0, "exit_price": 60200.0, "pnl": 100.0, "exit_reason": "signal", "open": false},
+    {"entry_time_ms": 1780394400000, "exit_time_ms": 1780480800000, "direction": "short", "quantity": 0.5, "entry_price": 60200.0, "exit_price": 60300.0, "pnl": -50.0, "exit_reason": "margin_call", "open": false},
+    {"entry_time_ms": 1780480800000, "exit_time_ms": null, "direction": "long", "quantity": 0.25, "entry_price": 60300.0, "exit_price": null, "pnl": 30.0, "exit_reason": "", "open": true}
+   ]
+  },
+  {
+   "instrument_id": "nasdaq:stock:AAPL",
+   "venue": "nasdaq",
+   "asset_class": "EQUITY",
+   "market_type": "stock",
+   "initial_equity": 25000.0,
+   "equity_curve": [
+    [1780272000000, 25000.0],
+    [1780358400000, 25000.0],
+    [1780444800000, 25075.0],
+    [1780531200000, 25050.0],
+    [1780617600000, 25050.0]
+   ],
+   "trades": [
+    {"entry_time_ms": 1780290000000, "exit_time_ms": 1780462800000, "direction": "long", "quantity": 50.0, "entry_price": 210.0, "exit_price": 211.5, "pnl": 75.0, "exit_reason": "signal", "open": false},
+    {"entry_time_ms": 1780462800000, "exit_time_ms": 1780549200000, "direction": "long", "quantity": 25.0, "entry_price": 211.5, "exit_price": 210.5, "pnl": -25.0, "exit_reason": "reverse", "open": false}
+   ]
+  },
+  {
+   "instrument_id": "bybit:perp:ETHUSD",
+   "venue": "bybit",
+   "asset_class": "CRYPTO",
+   "market_type": "perp",
+   "initial_equity": 7500.0,
+   "equity_curve": [
+    [1780272000000, 7500.0],
+    [1780358400000, 7500.0],
+    [1780444800000, 7620.0],
+    [1780531200000, 7610.0],
+    [1780617600000, 7600.0]
+   ],
+   "trades": [
+    {"entry_time_ms": 1780279200000, "exit_time_ms": 1780452000000, "direction": "long", "quantity": 2.0, "entry_price": 3000.0, "exit_price": 3060.0, "pnl": 120.0, "exit_reason": "signal", "open": false},
+    {"entry_time_ms": 1780452000000, "exit_time_ms": null, "direction": "short", "quantity": 1.0, "entry_price": 3060.0, "exit_price": null, "pnl": -20.0, "exit_reason": "", "open": true}
+   ]
+  }
+ ]
+}
