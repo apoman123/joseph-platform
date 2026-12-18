@@ -8,12 +8,26 @@
 //! `{"error": "..."}` rather than a panic. Every non-finite metric is
 //! emitted as JSON `null` (the bundle-layer convention the analytics crate
 //! pins), so the Python service and the HTTP layer never see NaN/inf.
+//!
+//! The bundle carries every summary section: the pooled headline, the
+//! per-symbol table, the leaderboard, correlation, contributions, group and
+//! time breakdowns, tag statistics, exposure, open trades and drawdown.
+//! Per-symbol time breakdowns deliberately stay behind the crate API — they
+//! would bloat the summary payload for large groups — and are fetched per
+//! instrument when a detail view needs them.
 
 use serde_json::{Value, json};
 
+use crate::breakdown::{self, Bucket, Dimension, GroupRow, TimeRow};
+use crate::contributions::{self, ContributionReport, GroupContribution};
+use crate::correlation::{self, CorrelationReport};
+use crate::drawdown::{self, DrawdownReport};
+use crate::exposure::{self, ExposureReport};
+use crate::open_trades::{self, OpenTrade};
 use crate::persymbol::{self, PerSymbolRow};
 use crate::request::MultiRequest;
 use crate::summary::{self, Headline, LeaderboardEntry, Rank};
+use crate::tags::{self, TagReport, TagStat};
 
 /// Serialises one `f64`, mapping every non-finite value to JSON `null`.
 fn num(x: f64) -> Value {
@@ -44,11 +58,24 @@ fn compute_bundle(req: &MultiRequest, passthrough: &Value) -> Value {
     let rows = persymbol::compute_per_symbol(req);
     let headline = summary::compute_headline(req, &rows);
     let leaderboard = summary::compute_leaderboard(&rows);
+    let corr = correlation::compute_correlation(req);
+    let contrib = contributions::compute_contributions(req);
+    let tag_report = tags::tag_stats(req);
+    let expo = exposure::exposure_report(req);
+    let open = open_trades::open_trades(req);
+    let dd = drawdown::drawdown_report(req);
     json!({
         "meta": passthrough,
         "headline": headline_json(&headline),
         "per_symbol": rows.iter().map(row_json).collect::<Vec<_>>(),
         "leaderboard": leaderboard.iter().map(entry_json).collect::<Vec<_>>(),
+        "correlation": correlation_json(&corr),
+        "contributions": contributions_json(&contrib),
+        "breakdown": breakdown_json(req, &rows),
+        "tags": tags_json(&tag_report),
+        "exposure": exposure_json(&expo),
+        "open_trades": open.iter().map(open_trade_json).collect::<Vec<_>>(),
+        "drawdown": drawdown_json(&dd),
     })
 }
 
@@ -112,4 +139,161 @@ fn rank_json(r: &Option<Rank>) -> Value {
         Some(rk) => json!({"instrument_id": rk.instrument_id, "value": num(rk.value)}),
         None => Value::Null,
     }
+}
+
+fn correlation_json(c: &CorrelationReport) -> Value {
+    json!({
+        "labels": c.labels,
+        "matrix": c
+            .matrix
+            .iter()
+            .map(|row| row.iter().map(|v| num(*v)).collect::<Vec<_>>())
+            .collect::<Vec<_>>(),
+        "average_pairwise": num(c.average_pairwise),
+        "diversification_score": num(c.diversification_score),
+    })
+}
+
+fn contributions_json(c: &ContributionReport) -> Value {
+    json!({
+        "symbols": c
+            .symbols
+            .iter()
+            .map(|s| json!({
+                "instrument_id": s.instrument_id,
+                "asset_class": s.asset_class,
+                "venue": s.venue,
+                "net_pnl": num(s.net_pnl),
+            }))
+            .collect::<Vec<_>>(),
+        "sectors": group_contributions_json(&c.sectors),
+        "venues": group_contributions_json(&c.venues),
+    })
+}
+
+fn group_contributions_json(groups: &[GroupContribution]) -> Vec<Value> {
+    groups
+        .iter()
+        .map(|g| {
+            json!({
+                "key": g.key,
+                "instruments": g.instruments,
+                "net_pnl": num(g.net_pnl),
+            })
+        })
+        .collect()
+}
+
+fn breakdown_json(req: &MultiRequest, rows: &[PerSymbolRow]) -> Value {
+    json!({
+        "by_asset_class": group_rows_json(&breakdown::group_breakdown(rows, Dimension::AssetClass)),
+        "by_venue": group_rows_json(&breakdown::group_breakdown(rows, Dimension::Venue)),
+        "by_market_type": group_rows_json(&breakdown::group_breakdown(rows, Dimension::MarketType)),
+        "daily_pnl": time_rows_json(&breakdown::time_pnl_pooled(req, Bucket::Day)),
+        "weekly_pnl": time_rows_json(&breakdown::time_pnl_pooled(req, Bucket::Week)),
+        "monthly_pnl": time_rows_json(&breakdown::time_pnl_pooled(req, Bucket::Month)),
+        "yearly_pnl": time_rows_json(&breakdown::time_pnl_pooled(req, Bucket::Year)),
+    })
+}
+
+fn group_rows_json(rows: &[GroupRow]) -> Vec<Value> {
+    rows.iter()
+        .map(|r| {
+            json!({
+                "key": r.key,
+                "instruments": r.instruments,
+                "net_pnl": num(r.net_pnl),
+                "trades": r.trades,
+                "wins": r.wins,
+                "losses": r.losses,
+            })
+        })
+        .collect()
+}
+
+fn time_rows_json(rows: &[TimeRow]) -> Vec<Value> {
+    rows.iter()
+        .map(|r| json!({"key": r.key, "pnl": num(r.pnl)}))
+        .collect()
+}
+
+fn tags_json(t: &TagReport) -> Value {
+    json!({
+        "by_exit_reason": tag_stats_json(&t.by_exit_reason),
+        "by_direction": tag_stats_json(&t.by_direction),
+    })
+}
+
+fn tag_stats_json(stats: &[TagStat]) -> Vec<Value> {
+    stats
+        .iter()
+        .map(|s| {
+            json!({
+                "tag": s.tag,
+                "count": s.count,
+                "wins": s.wins,
+                "losses": s.losses,
+                "total_pnl": num(s.total_pnl),
+                "avg_pnl": num(s.avg_pnl),
+                "win_rate": num(s.win_rate),
+            })
+        })
+        .collect()
+}
+
+fn exposure_json(e: &ExposureReport) -> Value {
+    json!({
+        "per_instrument": e
+            .per_instrument
+            .iter()
+            .map(|i| json!({
+                "instrument_id": i.instrument_id,
+                "time_in_market_ms": i.time_in_market_ms,
+                "time_in_market_frac": num(i.time_in_market_frac),
+            }))
+            .collect::<Vec<_>>(),
+        "concurrent": json!({
+            "max_concurrent": e.concurrent.max_concurrent,
+            "avg_concurrent": num(e.concurrent.avg_concurrent),
+            "time_with_any_position_ms": e.concurrent.time_with_any_position_ms,
+        }),
+    })
+}
+
+fn open_trade_json(o: &OpenTrade) -> Value {
+    json!({
+        "instrument_id": o.instrument_id,
+        "direction": o.direction,
+        "entry_time_ms": o.entry_time_ms,
+        "entry_price": num(o.entry_price),
+        "quantity": num(o.quantity),
+        "pnl": num(o.pnl),
+        "exit_reason": o.exit_reason,
+    })
+}
+
+fn drawdown_json(d: &DrawdownReport) -> Value {
+    json!({
+        "pooled_max_drawdown": num(d.pooled_max_drawdown),
+        "pooled_episodes": d
+            .pooled_episodes
+            .iter()
+            .map(|e| json!({
+                "start": e.start,
+                "valley": e.valley,
+                "end": e.end,
+                "days": num(e.days),
+                "max_drawdown": num(e.max_drawdown),
+                "max_drawdown_99": num(e.max_drawdown_99),
+            }))
+            .collect::<Vec<_>>(),
+        "per_instrument_max_drawdown": d
+            .per_instrument_max_drawdown
+            .iter()
+            .map(|i| json!({
+                "instrument_id": i.instrument_id,
+                "max_drawdown": num(i.max_drawdown),
+            }))
+            .collect::<Vec<_>>(),
+    })
 }

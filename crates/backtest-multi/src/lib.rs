@@ -30,16 +30,29 @@
 //!   statistics plus bar-based risk metrics for each instrument.
 //! * [`summary`] — the pooled cross-instrument headline and the best/worst
 //!   leaderboard.
-//! * [`bundle`] — the JSON-out contract: [`bundle::multi_bundle_json`] and
-//!   its companion entry point assemble every section.
-//!
-//! Remaining sections (correlation, contributions, breakdowns, tags,
-//! exposure, drawdown) build on these.
+//! * [`correlation`] — the return-correlation matrix, average pairwise
+//!   correlation and diversification score.
+//! * [`contributions`] — P&L contribution per symbol, sector and venue.
+//! * [`breakdown`] — group breakdowns and the Daily/Weekly/Monthly/Yearly
+//!   P&L splits.
+//! * [`tags`] — entry/exit tag statistics.
+//! * [`exposure`] — time-in-market and concurrent-position analysis.
+//! * [`open_trades`] — positions still open at the window end.
+//! * [`drawdown`] — pooled drawdown episodes and per-instrument depth.
+//! * [`bundle`] — the JSON-out contract: [`bundle::multi_bundle_json`]
+//!   assembles every section.
 
+pub mod breakdown;
 pub mod bundle;
+pub mod contributions;
+pub mod correlation;
+pub mod drawdown;
+pub mod exposure;
+pub mod open_trades;
 pub mod persymbol;
 pub mod request;
 pub mod summary;
+pub mod tags;
 pub mod transforms;
 
 pub use request::MultiRequest;
