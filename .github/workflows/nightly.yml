@@ -27,7 +27,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: joseph-market-engine/uv.lock
       - run: uv sync --frozen
-      - name: Network tests (Binance, Hyperliquid, Lighter, Bitget, MEXC)
+      - name: Network tests (live venues)
         env:
           JOSEPH_NETWORK_TESTS: '1'
         run: uv run pytest tests/network
