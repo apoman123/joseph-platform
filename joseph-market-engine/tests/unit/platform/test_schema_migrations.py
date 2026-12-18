@@ -87,6 +87,7 @@ _SCHEMA_MODULES = (
     "joseph.scripts.repository",
     "joseph.scripts.jobs",
     "joseph.scripts.activations",
+    "joseph.scripts.multi_runs",
     "joseph.market_data.adapters.bar_archive_sql",
     "joseph.market_data.adapters.trade_archive_sql",
     "joseph.signals.adapters.sql",
