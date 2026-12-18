@@ -1,0 +1,113 @@
+/**
+ * @license
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/**
+ * @fileoverview Component tests for the multi-backtest feature shell: the
+ * two slot placeholders, the `multi-backtest.openReport` deep link and
+ * clean disposal.
+ */
+
+import {act, screen} from '@testing-library/react';
+import {describe, expect, it} from 'vitest';
+import {
+  createFakeContext,
+  renderFeature,
+} from '../trading/testing/fake-context';
+import {MULTI_BACKTEST_FEATURE} from './index';
+
+describe('MULTI_BACKTEST_FEATURE', () => {
+  it('contributes the side-panel and bottom-panel placeholders', async () => {
+    const ctx = createFakeContext();
+    const {dispose} = await renderFeature(
+      MULTI_BACKTEST_FEATURE,
+      'side-panel',
+      'multi-backtest',
+      ctx
+    );
+    expect(screen.getByTestId('multi-backtest.panel')).toBeInTheDocument();
+    const side = ctx.contributions('side-panel');
+    expect(side.map(contribution => contribution.id)).toEqual([
+      'multi-backtest',
+    ]);
+    expect(side[0]?.order).toBe(35);
+    const bottom = ctx.contributions('bottom-panel');
+    expect(bottom.map(contribution => contribution.id)).toEqual([
+      'multi.report',
+    ]);
+    expect(bottom[0]?.order).toBe(52);
+    dispose();
+    expect(ctx.contributions('side-panel')).toEqual([]);
+    expect(ctx.contributions('bottom-panel')).toEqual([]);
+  });
+
+  it('opens the requested run through the deep-link event', async () => {
+    const ctx = createFakeContext();
+    const shown: unknown[] = [];
+    ctx.commands.register({
+      id: 'shell.showPanel',
+      title: 'Show a panel tab',
+      run: args => {
+        shown.push(args);
+      },
+    });
+    const {dispose} = await renderFeature(
+      MULTI_BACKTEST_FEATURE,
+      'bottom-panel',
+      'multi.report',
+      ctx
+    );
+    expect(screen.getByTestId('multi-report.panel')).toBeInTheDocument();
+    act(() => {
+      ctx.events.emit('multi-backtest.openReport', {
+        runId: 'mrun_0123456789abcdef',
+      });
+    });
+    expect(screen.getByTestId('multi-report.requested')).toHaveTextContent(
+      'mrun_0123456789abcdef'
+    );
+    expect(shown).toEqual([{slot: 'bottom-panel', id: 'multi.report'}]);
+    dispose();
+  });
+
+  it('shows the requested run in the side-panel placeholder too', async () => {
+    const ctx = createFakeContext();
+    const {dispose} = await renderFeature(
+      MULTI_BACKTEST_FEATURE,
+      'side-panel',
+      'multi-backtest',
+      ctx
+    );
+    act(() => {
+      ctx.events.emit('multi-backtest.openReport', {
+        runId: 'mrun_0123456789abcdef',
+      });
+    });
+    expect(screen.getByTestId('multi-backtest.requested')).toHaveTextContent(
+      'mrun_0123456789abcdef'
+    );
+    dispose();
+  });
+
+  it('stops reacting to the deep link after disposal', async () => {
+    const ctx = createFakeContext();
+    const {dispose} = await renderFeature(
+      MULTI_BACKTEST_FEATURE,
+      'side-panel',
+      'multi-backtest',
+      ctx
+    );
+    dispose();
+    act(() => {
+      ctx.events.emit('multi-backtest.openReport', {
+        runId: 'mrun_aaaaaaaaaaaaaaaa',
+      });
+    });
+    expect(screen.getByTestId('multi-backtest.panel')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('multi-backtest.requested')
+    ).not.toBeInTheDocument();
+  });
+});

@@ -1,0 +1,640 @@
+{
+  "schema": "backtest-multi.schema.json",
+  "definition": "MultiRun",
+  "valid": [
+    {
+      "run_id": "mrun_0123456789abcdef",
+      "script_id": "builtin:ema-trend-long",
+      "version": 0,
+      "language": "pine",
+      "timeframe": "1h",
+      "from_ms": 1780272000000,
+      "to_ms": null,
+      "status": "pending",
+      "created_at_ms": 1780272000000,
+      "updated_at_ms": 1780272000000,
+      "error": null,
+      "settings": {
+        "limit": 500,
+        "initial_equity": 10000
+      },
+      "inputs": {},
+      "selection": {
+        "instrument_ids": [
+          "binance:spot:BTCUSDT"
+        ],
+        "group_ids": [],
+        "group_top_n": null,
+        "watchlist_ids": []
+      },
+      "resolution": null,
+      "periods_per_year": null,
+      "outcomes": [],
+      "aggregate": null,
+      "warnings": []
+    },
+    {
+      "run_id": "mrun_ffffffffffffffff",
+      "script_id": "builtin:ema-trend-long",
+      "version": 0,
+      "language": "pine",
+      "timeframe": "1h",
+      "from_ms": 1780272000000,
+      "to_ms": null,
+      "status": "complete",
+      "created_at_ms": 1780272000000,
+      "updated_at_ms": 1780272000000,
+      "error": null,
+      "settings": {
+        "limit": 500,
+        "initial_equity": 10000
+      },
+      "inputs": {},
+      "selection": {
+        "instrument_ids": [
+          "binance:spot:BTCUSDT"
+        ],
+        "group_ids": [],
+        "group_top_n": null,
+        "watchlist_ids": []
+      },
+      "resolution": {
+        "instrument_ids": [
+          "binance:spot:BTCUSDT"
+        ],
+        "groups": [
+          {
+            "group_id": "crypto-majors",
+            "top_n": null,
+            "instrument_ids": [
+              "binance:spot:BTCUSDT",
+              "binance:spot:ETHUSDT",
+              "binance:spot:SOLUSDT"
+            ],
+            "resolved_at_ms": 1780272000000
+          }
+        ],
+        "watchlists": [],
+        "selected": [
+          "binance:spot:BTCUSDT",
+          "binance:spot:ETHUSDT",
+          "binance:spot:SOLUSDT"
+        ]
+      },
+      "periods_per_year": 365.0,
+      "outcomes": [
+        {
+          "instrument_id": "binance:spot:BTCUSDT",
+          "run_id": "run_demo_multi_1",
+          "result": null,
+          "error": null
+        },
+        {
+          "instrument_id": "binance:spot:ETHUSDT",
+          "run_id": "run_demo_multi_2",
+          "result": null,
+          "error": null
+        },
+        {
+          "instrument_id": "binance:spot:SOLUSDT",
+          "run_id": null,
+          "result": null,
+          "error": "venue rejected the run"
+        }
+      ],
+      "aggregate": {
+        "breakdown": {
+          "by_asset_class": [
+            {
+              "instruments": 1,
+              "key": "CRYPTO",
+              "losses": 1,
+              "net_pnl": 80.0,
+              "trades": 3,
+              "wins": 2
+            },
+            {
+              "instruments": 1,
+              "key": "EQUITY",
+              "losses": 0,
+              "net_pnl": 75.0,
+              "trades": 1,
+              "wins": 1
+            }
+          ],
+          "by_market_type": [
+            {
+              "instruments": 1,
+              "key": "spot",
+              "losses": 1,
+              "net_pnl": 80.0,
+              "trades": 3,
+              "wins": 2
+            },
+            {
+              "instruments": 1,
+              "key": "stock",
+              "losses": 0,
+              "net_pnl": 75.0,
+              "trades": 1,
+              "wins": 1
+            }
+          ],
+          "by_venue": [
+            {
+              "instruments": 1,
+              "key": "binance",
+              "losses": 1,
+              "net_pnl": 80.0,
+              "trades": 3,
+              "wins": 2
+            },
+            {
+              "instruments": 1,
+              "key": "nasdaq",
+              "losses": 0,
+              "net_pnl": 75.0,
+              "trades": 1,
+              "wins": 1
+            }
+          ],
+          "daily_pnl": [
+            {
+              "key": "2026-06-02",
+              "pnl": 125.0
+            },
+            {
+              "key": "2026-06-03",
+              "pnl": 55.0
+            }
+          ],
+          "monthly_pnl": [
+            {
+              "key": "2026-06",
+              "pnl": 180.0
+            }
+          ],
+          "weekly_pnl": [
+            {
+              "key": "2026-06-01",
+              "pnl": 180.0
+            }
+          ],
+          "yearly_pnl": [
+            {
+              "key": "2026",
+              "pnl": 180.0
+            }
+          ]
+        },
+        "contributions": {
+          "sectors": [
+            {
+              "instruments": 1,
+              "key": "CRYPTO",
+              "net_pnl": 80.0
+            },
+            {
+              "instruments": 1,
+              "key": "EQUITY",
+              "net_pnl": 75.0
+            }
+          ],
+          "symbols": [
+            {
+              "asset_class": "CRYPTO",
+              "instrument_id": "binance:spot:BTCUSDT",
+              "net_pnl": 80.0,
+              "venue": "binance"
+            },
+            {
+              "asset_class": "EQUITY",
+              "instrument_id": "nasdaq:stock:AAPL",
+              "net_pnl": 75.0,
+              "venue": "nasdaq"
+            }
+          ],
+          "venues": [
+            {
+              "instruments": 1,
+              "key": "binance",
+              "net_pnl": 80.0
+            },
+            {
+              "instruments": 1,
+              "key": "nasdaq",
+              "net_pnl": 75.0
+            }
+          ]
+        },
+        "correlation": {
+          "average_pairwise": -1.0,
+          "diversification_score": 1.0,
+          "labels": [
+            "binance:spot:BTCUSDT",
+            "nasdaq:stock:AAPL"
+          ],
+          "matrix": [
+            [
+              1.0,
+              -1.0
+            ],
+            [
+              -1.0,
+              1.0
+            ]
+          ]
+        },
+        "drawdown": {
+          "per_instrument_max_drawdown": [
+            {
+              "instrument_id": "binance:spot:BTCUSDT",
+              "max_drawdown": -0.001980198019801982
+            },
+            {
+              "instrument_id": "nasdaq:stock:AAPL",
+              "max_drawdown": 0.0
+            }
+          ],
+          "pooled_episodes": [],
+          "pooled_max_drawdown": 0.0
+        },
+        "exposure": {
+          "concurrent": {
+            "avg_concurrent": 1.5277777777777777,
+            "max_concurrent": 2,
+            "time_with_any_position_ms": 223200000
+          },
+          "per_instrument": [
+            {
+              "instrument_id": "binance:spot:BTCUSDT",
+              "time_in_market_frac": 0.8611111111111112,
+              "time_in_market_ms": 223200000
+            },
+            {
+              "instrument_id": "nasdaq:stock:AAPL",
+              "time_in_market_frac": 0.6666666666666666,
+              "time_in_market_ms": 172800000
+            }
+          ]
+        },
+        "headline": {
+          "avg_loss": -50.0,
+          "avg_win": 68.33333333333333,
+          "best_trade": 100.0,
+          "cagr": 7.819491214398385,
+          "instruments": 2,
+          "losses": 1,
+          "max_drawdown": 0.0,
+          "net_pnl": 155.0,
+          "profit_factor": 4.1,
+          "sharpe": 34.4268138968519,
+          "sortino": null,
+          "trades": 4,
+          "volatility": 0.063452566465044,
+          "win_rate": 0.75,
+          "wins": 3,
+          "worst_trade": -50.0
+        },
+        "leaderboard": [
+          {
+            "best": {
+              "instrument_id": "binance:spot:BTCUSDT",
+              "value": 80.0
+            },
+            "metric": "net_pnl",
+            "worst": {
+              "instrument_id": "nasdaq:stock:AAPL",
+              "value": 75.0
+            }
+          },
+          {
+            "best": {
+              "instrument_id": "nasdaq:stock:AAPL",
+              "value": null
+            },
+            "metric": "profit_factor",
+            "worst": {
+              "instrument_id": "binance:spot:BTCUSDT",
+              "value": 2.6
+            }
+          },
+          {
+            "best": {
+              "instrument_id": "nasdaq:stock:AAPL",
+              "value": 27.12008552624297
+            },
+            "metric": "sharpe",
+            "worst": {
+              "instrument_id": "binance:spot:BTCUSDT",
+              "value": 9.04338630557529
+            }
+          },
+          {
+            "best": {
+              "instrument_id": "nasdaq:stock:AAPL",
+              "value": 0.0
+            },
+            "metric": "max_drawdown",
+            "worst": {
+              "instrument_id": "binance:spot:BTCUSDT",
+              "value": -0.001980198019801982
+            }
+          }
+        ],
+        "meta": {
+          "run_id": "contract-test"
+        },
+        "open_trades": [
+          {
+            "direction": "short",
+            "entry_price": 100.5,
+            "entry_time_ms": 1780480800000,
+            "exit_reason": "",
+            "instrument_id": "binance:spot:BTCUSDT",
+            "pnl": 30.0,
+            "quantity": 1.0
+          }
+        ],
+        "per_symbol": [
+          {
+            "asset_class": "CRYPTO",
+            "avg_loss": -50.0,
+            "avg_win": 65.0,
+            "best_trade": 100.0,
+            "cagr": 3.281018553089253,
+            "instrument_id": "binance:spot:BTCUSDT",
+            "losses": 1,
+            "market_type": "spot",
+            "max_consecutive_losses": 1,
+            "max_consecutive_wins": 1,
+            "max_drawdown": -0.001980198019801982,
+            "net_pnl": 80.0,
+            "profit_factor": 2.6,
+            "sharpe": 9.04338630557529,
+            "sortino": 54.712487148730496,
+            "trades": 3,
+            "venue": "binance",
+            "volatility": 0.1618435630117686,
+            "win_rate": 0.6666666666666666,
+            "wins": 2,
+            "worst_trade": -50.0
+          },
+          {
+            "asset_class": "EQUITY",
+            "avg_loss": 0.0,
+            "avg_win": 75.0,
+            "best_trade": 75.0,
+            "cagr": 36.11345163099327,
+            "instrument_id": "nasdaq:stock:AAPL",
+            "losses": 0,
+            "market_type": "stock",
+            "max_consecutive_losses": 0,
+            "max_consecutive_wins": 1,
+            "max_drawdown": 0.0,
+            "net_pnl": 75.0,
+            "profit_factor": null,
+            "sharpe": 27.12008552624297,
+            "sortino": null,
+            "trades": 1,
+            "venue": "nasdaq",
+            "volatility": 0.1340844074218033,
+            "win_rate": 1.0,
+            "wins": 1,
+            "worst_trade": 75.0
+          }
+        ],
+        "pooled_equity": {
+          "points": [
+            [
+              1780272000000,
+              15000.0
+            ],
+            [
+              1780358400000,
+              15125.0
+            ],
+            [
+              1780444800000,
+              15180.0
+            ]
+          ],
+          "truncated": false
+        },
+        "tags": {
+          "by_direction": [
+            {
+              "avg_pnl": 41.666666666666664,
+              "count": 3,
+              "losses": 1,
+              "tag": "long",
+              "total_pnl": 125.0,
+              "win_rate": 0.6666666666666666,
+              "wins": 2
+            },
+            {
+              "avg_pnl": 30.0,
+              "count": 1,
+              "losses": 0,
+              "tag": "short",
+              "total_pnl": 30.0,
+              "win_rate": 1.0,
+              "wins": 1
+            }
+          ],
+          "by_exit_reason": [
+            {
+              "avg_pnl": 30.0,
+              "count": 1,
+              "losses": 0,
+              "tag": "",
+              "total_pnl": 30.0,
+              "win_rate": 1.0,
+              "wins": 1
+            },
+            {
+              "avg_pnl": -50.0,
+              "count": 1,
+              "losses": 1,
+              "tag": "margin_call",
+              "total_pnl": -50.0,
+              "win_rate": 0.0,
+              "wins": 0
+            },
+            {
+              "avg_pnl": 87.5,
+              "count": 2,
+              "losses": 0,
+              "tag": "signal",
+              "total_pnl": 175.0,
+              "win_rate": 1.0,
+              "wins": 2
+            }
+          ]
+        }
+      },
+      "warnings": []
+    }
+  ],
+  "invalid": [
+    {
+      "run_id": "mrun_0123456789abcdef",
+      "script_id": "builtin:ema-trend-long",
+      "version": 0,
+      "language": "pine",
+      "timeframe": "1h",
+      "from_ms": 1780272000000,
+      "to_ms": null,
+      "status": "cancelled",
+      "created_at_ms": 1780272000000,
+      "updated_at_ms": 1780272000000,
+      "error": null,
+      "settings": {
+        "limit": 500,
+        "initial_equity": 10000
+      },
+      "inputs": {},
+      "selection": {
+        "instrument_ids": [
+          "binance:spot:BTCUSDT"
+        ],
+        "group_ids": [],
+        "group_top_n": null,
+        "watchlist_ids": []
+      },
+      "resolution": null,
+      "periods_per_year": null,
+      "outcomes": [],
+      "aggregate": null,
+      "warnings": []
+    },
+    {
+      "run_id": "mrun_nope",
+      "script_id": "builtin:ema-trend-long",
+      "version": 0,
+      "language": "pine",
+      "timeframe": "1h",
+      "from_ms": 1780272000000,
+      "to_ms": null,
+      "status": "pending",
+      "created_at_ms": 1780272000000,
+      "updated_at_ms": 1780272000000,
+      "error": null,
+      "settings": {
+        "limit": 500,
+        "initial_equity": 10000
+      },
+      "inputs": {},
+      "selection": {
+        "instrument_ids": [
+          "binance:spot:BTCUSDT"
+        ],
+        "group_ids": [],
+        "group_top_n": null,
+        "watchlist_ids": []
+      },
+      "resolution": null,
+      "periods_per_year": null,
+      "outcomes": [],
+      "aggregate": null,
+      "warnings": []
+    },
+    {
+      "run_id": "mrun_0123456789abcdef",
+      "script_id": "builtin:ema-trend-long",
+      "version": 0,
+      "language": "pine",
+      "timeframe": "1h",
+      "from_ms": 1780272000000,
+      "to_ms": null,
+      "status": "pending",
+      "created_at_ms": 1780272000000,
+      "updated_at_ms": 1780272000000,
+      "error": null,
+      "settings": {
+        "limit": 500,
+        "initial_equity": 10000
+      },
+      "inputs": {},
+      "selection": {
+        "instrument_ids": [
+          "binance:spot:BTCUSDT"
+        ],
+        "group_ids": [],
+        "group_top_n": null,
+        "watchlist_ids": []
+      },
+      "resolution": null,
+      "periods_per_year": null,
+      "aggregate": null,
+      "warnings": []
+    },
+    {
+      "run_id": "mrun_0123456789abcdef",
+      "script_id": "builtin:ema-trend-long",
+      "version": 0,
+      "language": "pine",
+      "timeframe": "1h",
+      "from_ms": 1780272000000,
+      "to_ms": null,
+      "status": "pending",
+      "created_at_ms": 1780272000000,
+      "updated_at_ms": 1780272000000,
+      "error": null,
+      "settings": {
+        "limit": 500,
+        "initial_equity": 10000
+      },
+      "inputs": {},
+      "selection": {
+        "instrument_ids": [
+          "binance:spot:BTCUSDT"
+        ],
+        "group_ids": [],
+        "group_top_n": null,
+        "watchlist_ids": []
+      },
+      "resolution": null,
+      "periods_per_year": null,
+      "outcomes": [],
+      "aggregate": null,
+      "warnings": [],
+      "report": {}
+    },
+    {
+      "run_id": "mrun_0123456789abcdef",
+      "script_id": "builtin:ema-trend-long",
+      "version": 0,
+      "language": "pine",
+      "timeframe": "1h",
+      "from_ms": 1780272000000,
+      "to_ms": null,
+      "status": "pending",
+      "created_at_ms": 1780272000000,
+      "updated_at_ms": 1780272000000,
+      "error": null,
+      "settings": {
+        "limit": 500,
+        "initial_equity": 10000
+      },
+      "inputs": {},
+      "selection": {
+        "instrument_ids": [
+          "binance:spot:BTCUSDT"
+        ],
+        "group_ids": [],
+        "group_top_n": null,
+        "watchlist_ids": []
+      },
+      "resolution": null,
+      "periods_per_year": null,
+      "outcomes": [
+        {
+          "instrument_id": "binance:spot:BTCUSDT"
+        }
+      ],
+      "aggregate": null,
+      "warnings": []
+    }
+  ]
+}

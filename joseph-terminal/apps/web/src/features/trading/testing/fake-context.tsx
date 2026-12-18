@@ -21,6 +21,7 @@ import {
   DEMO_PINE_SCREENER_SCRIPT,
   DemoExecutionClient,
   DemoMarketDataClient,
+  DemoMultiClient,
   DemoScreenerClient,
   DemoScriptsClient,
   DemoStrategyClient,
@@ -82,6 +83,8 @@ export interface FakeContext extends WebFeatureContext {
   readonly broker: DemoExecutionClient;
   /** DEMO strategy client behind `clients.strategy`. */
   readonly strategy: DemoStrategyClient;
+  /** DEMO multi client behind `clients.multi`. */
+  readonly multi: DemoMultiClient;
   /**
    * Returns contributions of a slot.
    * @param slot Slot.
@@ -212,6 +215,7 @@ export function createFakeContext(
   const market = fakeMarketClient();
   const studies = new DemoStudyClient(market);
   const watchlists = new DemoWatchlistsClient();
+  const multi = new DemoMultiClient({watchlists});
   const clients: BackendClients = {
     market,
     marketStream: silentStream(),
@@ -225,6 +229,7 @@ export function createFakeContext(
     studies,
     watchlists,
     screener: new DemoScreenerClient({market, studies, watchlists}),
+    multi,
     demo: true,
     ...options.clients,
   };
@@ -347,6 +352,7 @@ export function createFakeContext(
     layerProviders,
     broker,
     strategy,
+    multi,
     contributions: slot => slotStore(slot).get(),
   };
   return ctx;

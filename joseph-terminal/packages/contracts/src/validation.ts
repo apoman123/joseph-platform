@@ -10,11 +10,13 @@ import {
   workspaceValid,
   drawingValid,
   strategyReportValid,
+  multiBundleValid,
 } from './generated/validators.cjs';
 import type {
   WorkspaceDocument,
   DrawingDocument,
   StrategyReportOutput,
+  MultiBundle,
 } from './generated/contracts';
 
 /**
@@ -48,4 +50,15 @@ export function isStrategyReport(
   value: unknown
 ): value is StrategyReportOutput {
   return strategyReportValid(value);
+}
+
+/**
+ * Validates one multi-run's aggregate report bundle (the frozen
+ * `backtest-multi` JSON contract): all twelve sections, every
+ * non-finite metric as null.
+ * @param value Untrusted JSON value from a multi-run's `aggregate`.
+ * @return True only for a complete bundle.
+ */
+export function isMultiBundle(value: unknown): value is MultiBundle {
+  return multiBundleValid(value);
 }

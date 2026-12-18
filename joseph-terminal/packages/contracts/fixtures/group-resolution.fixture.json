@@ -1,0 +1,64 @@
+{
+  "schema": "backtest-multi.schema.json",
+  "definition": "ResolvedGroup",
+  "valid": [
+    {
+      "group_id": "crypto-majors",
+      "members": [
+        "binance:spot:BTCUSDT",
+        "binance:spot:ETHUSDT",
+        "binance:spot:SOLUSDT"
+      ],
+      "resolved_at_ms": 1780272000000,
+      "rule": {
+        "kind": "static_ids",
+        "ids": [
+          "binance:spot:BTCUSDT",
+          "binance:spot:ETHUSDT",
+          "binance:spot:SOLUSDT"
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "group_id": "crypto-majors",
+      "members": [
+        "binance:spot:BTCUSDT",
+        "binance:spot:ETHUSDT",
+        "binance:spot:SOLUSDT"
+      ],
+      "resolved_at_ms": -1,
+      "rule": {
+        "kind": "static_ids",
+        "ids": [
+          "binance:spot:BTCUSDT",
+          "binance:spot:ETHUSDT",
+          "binance:spot:SOLUSDT"
+        ]
+      }
+    },
+    {
+      "group_id": "crypto-majors",
+      "members": [
+        "bogus"
+      ],
+      "resolved_at_ms": 1780272000000,
+      "rule": {
+        "kind": "static_ids",
+        "ids": [
+          "bogus"
+        ]
+      }
+    },
+    {
+      "group_id": "crypto-majors",
+      "members": [
+        "binance:spot:BTCUSDT",
+        "binance:spot:ETHUSDT",
+        "binance:spot:SOLUSDT"
+      ],
+      "resolved_at_ms": 1780272000000
+    }
+  ]
+}

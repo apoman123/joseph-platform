@@ -263,6 +263,25 @@ export interface TerminalEventMap {
     orderType?: 'market' | 'limit' | 'stop_market';
     price?: string;
   };
+  /**
+   * Request to open one multi-run's aggregate report in the Multi
+   * Report panel; emitted by any surface listing multi-runs.
+   */
+  'multi-backtest.openReport': {
+    /** Multi-run id to open. */
+    runId: string;
+  };
+  /**
+   * Request to open a stored single-run Strategy Report from a
+   * multi-run's per-symbol row; the instrument supports the chart
+   * fallback.
+   */
+  'strategy.openSavedRun': {
+    /** Stored single-run id. */
+    runId: string;
+    /** Instrument of the stored run, for the chart fallback. */
+    instrumentId?: string;
+  };
 }
 
 /**

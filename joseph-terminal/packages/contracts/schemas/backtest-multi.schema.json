@@ -1,0 +1,2199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.joseph.local/v1/backtest-multi.schema.json",
+  "title": "JosephBacktestMulti",
+  "description": "Multi-instrument backtests (`/v1/backtests/multi`) and instrument groups (`/v1/instrument-groups`), plus the aggregate report bundle the Rust `backtest-multi` crate emits (`crates/backtest-multi/src/bundle.rs`). Every non-finite metric is emitted as JSON `null` — schema types are `number | null` throughout. Field names mirror the frozen Rust and engine contracts exactly (snake_case, as emitted).",
+  "$defs": {
+    "MultiMeta": {
+      "title": "MultiMeta",
+      "description": "Pass-through JSON object: `bundle.rs` echoes whatever `meta` the request carried, untouched. The engine fills it with its run header (`script_id`, `tf`, `from_ms`, `to_ms`, `account_currency`, `periods_per_year`, `rf`, `instruments`); the crate contract test carries `{\"run_id\": \"contract-test\"}`. Deliberately permissive so both shapes validate.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "python-scripts.schema.json#/$defs/JsonValue"
+      }
+    },
+    "MultiHeadline": {
+      "title": "MultiHeadline",
+      "description": "The pooled cross-instrument headline. `win_rate` is a fraction 0–1; the drawdown-family and return metrics are raw floats (annualised where noted); `net_pnl` and the trade P&Ls are in the account currency.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instruments",
+        "net_pnl",
+        "trades",
+        "wins",
+        "losses",
+        "win_rate",
+        "profit_factor",
+        "avg_win",
+        "avg_loss",
+        "best_trade",
+        "worst_trade",
+        "max_drawdown",
+        "sharpe",
+        "sortino",
+        "volatility",
+        "cagr"
+      ],
+      "properties": {
+        "instruments": {
+          "description": "Instruments the aggregate pooled.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "net_pnl": {
+          "description": "Sum of every supplied trade P&L; null without trades.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "trades": {
+          "description": "Total trades across all instruments.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "wins": {
+          "description": "Trades with positive P&L.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "losses": {
+          "description": "Trades with negative P&L.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "win_rate": {
+          "description": "Wins over trades, a fraction 0–1; null without trades.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "profit_factor": {
+          "description": "Gross win over gross loss; null when undefined.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "avg_win": {
+          "description": "Mean winning-trade P&L.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "avg_loss": {
+          "description": "Mean losing-trade P&L.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "best_trade": {
+          "description": "Largest single-trade P&L.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "worst_trade": {
+          "description": "Smallest single-trade P&L.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max_drawdown": {
+          "description": "Deepest pooled-equity drawdown, a fraction.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sharpe": {
+          "description": "Annualised Sharpe ratio of the pooled returns.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sortino": {
+          "description": "Annualised Sortino ratio of the pooled returns.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "volatility": {
+          "description": "Annualised volatility of the pooled returns.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cagr": {
+          "description": "Pooled compound annual growth rate.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MultiPooledEquity": {
+      "title": "MultiPooledEquity",
+      "description": "The pooled equity curve behind the headline: `[time_ms, equity]` pairs over the union timeline, oldest first, stride-sampled to at most 5000 points (first and last kept). `equity` is null where the pooled value is not finite.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "points",
+        "truncated"
+      ],
+      "properties": {
+        "points": {
+          "description": "[time_ms, equity] pairs, oldest first.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "truncated": {
+          "description": "Whether the curve was stride-sampled to the bundle cap.",
+          "type": "boolean"
+        }
+      }
+    },
+    "MultiPerSymbolRow": {
+      "title": "MultiPerSymbolRow",
+      "description": "One instrument's row of the per-symbol summary table, in request order. `win_rate` and `max_drawdown` are fractions; the sharpe-family and `cagr` are annualised raw floats.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instrument_id",
+        "venue",
+        "asset_class",
+        "market_type",
+        "net_pnl",
+        "trades",
+        "wins",
+        "losses",
+        "win_rate",
+        "profit_factor",
+        "avg_win",
+        "avg_loss",
+        "best_trade",
+        "worst_trade",
+        "max_consecutive_wins",
+        "max_consecutive_losses",
+        "max_drawdown",
+        "sharpe",
+        "sortino",
+        "volatility",
+        "cagr"
+      ],
+      "properties": {
+        "instrument_id": {
+          "description": "The venue-qualified instrument id.",
+          "type": "string"
+        },
+        "venue": {
+          "description": "Venue name.",
+          "type": "string"
+        },
+        "asset_class": {
+          "description": "Asset class value.",
+          "type": "string"
+        },
+        "market_type": {
+          "description": "Market type value.",
+          "type": "string"
+        },
+        "net_pnl": {
+          "description": "Sum of the instrument's trade P&Ls.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "trades": {
+          "description": "Trades in the run.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "wins": {
+          "description": "Trades with positive P&L.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "losses": {
+          "description": "Trades with negative P&L.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "win_rate": {
+          "description": "Wins over trades, a fraction 0–1; null without trades.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "profit_factor": {
+          "description": "Gross win over gross loss; null when undefined.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "avg_win": {
+          "description": "Mean winning-trade P&L.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "avg_loss": {
+          "description": "Mean losing-trade P&L.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "best_trade": {
+          "description": "Largest single-trade P&L.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "worst_trade": {
+          "description": "Smallest single-trade P&L.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max_consecutive_wins": {
+          "description": "Longest winning streak.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_consecutive_losses": {
+          "description": "Longest losing streak.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_drawdown": {
+          "description": "Deepest own-equity drawdown, a fraction.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sharpe": {
+          "description": "Annualised Sharpe ratio of the own returns.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sortino": {
+          "description": "Annualised Sortino ratio of the own returns.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "volatility": {
+          "description": "Annualised volatility of the own returns.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cagr": {
+          "description": "Own compound annual growth rate.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MultiRank": {
+      "title": "MultiRank",
+      "description": "One leaderboard ranking of one instrument.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instrument_id",
+        "value"
+      ],
+      "properties": {
+        "instrument_id": {
+          "description": "The instrument the rank refers to.",
+          "type": "string"
+        },
+        "value": {
+          "description": "The metric value that earned the rank; null when not finite.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MultiLeaderboardEntry": {
+      "title": "MultiLeaderboardEntry",
+      "description": "Best and worst instrument for one leaderboard metric. The crate ranks `net_pnl`, `profit_factor`, `sharpe` and `max_drawdown` (`summary.rs`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "metric",
+        "best",
+        "worst"
+      ],
+      "properties": {
+        "metric": {
+          "description": "Metric name, e.g. `net_pnl`.",
+          "type": "string"
+        },
+        "best": {
+          "description": "Highest-valued instrument; null when every value is null.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MultiRank"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "worst": {
+          "description": "Lowest-valued instrument; null when every value is null.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MultiRank"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MultiCorrelation": {
+      "title": "MultiCorrelation",
+      "description": "Cross-instrument return correlation. `labels[i]` labels row and column i of the symmetric Pearson `matrix`; entries are null where undefined.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "labels",
+        "matrix",
+        "average_pairwise",
+        "diversification_score"
+      ],
+      "properties": {
+        "labels": {
+          "description": "Instrument ids, index i labelling row and column i.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "matrix": {
+          "description": "Symmetric Pearson matrix; null where undefined.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "average_pairwise": {
+          "description": "Mean of the unique off-diagonal entries.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "diversification_score": {
+          "description": "Bounded linear diversification heuristic.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MultiContributionSymbol": {
+      "title": "MultiContributionSymbol",
+      "description": "One symbol's P&L contribution.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instrument_id",
+        "asset_class",
+        "venue",
+        "net_pnl"
+      ],
+      "properties": {
+        "instrument_id": {
+          "description": "The venue-qualified instrument id.",
+          "type": "string"
+        },
+        "asset_class": {
+          "description": "Asset class value.",
+          "type": "string"
+        },
+        "venue": {
+          "description": "Venue name.",
+          "type": "string"
+        },
+        "net_pnl": {
+          "description": "The symbol's summed trade P&L.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MultiGroupContribution": {
+      "title": "MultiGroupContribution",
+      "description": "One sector or venue's P&L contribution.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "instruments",
+        "net_pnl"
+      ],
+      "properties": {
+        "key": {
+          "description": "The group key, e.g. an asset class or venue name.",
+          "type": "string"
+        },
+        "instruments": {
+          "description": "Instruments in the group.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "net_pnl": {
+          "description": "The group's summed trade P&L.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MultiContributions": {
+      "title": "MultiContributions",
+      "description": "P&L attribution per symbol, sector and venue; both groupings sum to the headline `net_pnl`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "symbols",
+        "sectors",
+        "venues"
+      ],
+      "properties": {
+        "symbols": {
+          "description": "One row per instrument.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiContributionSymbol"
+          }
+        },
+        "sectors": {
+          "description": "One row per asset class.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiGroupContribution"
+          }
+        },
+        "venues": {
+          "description": "One row per venue.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiGroupContribution"
+          }
+        }
+      }
+    },
+    "MultiGroupRow": {
+      "title": "MultiGroupRow",
+      "description": "One group's breakdown row.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "instruments",
+        "net_pnl",
+        "trades",
+        "wins",
+        "losses"
+      ],
+      "properties": {
+        "key": {
+          "description": "The group key, the dimension value.",
+          "type": "string"
+        },
+        "instruments": {
+          "description": "Instruments in the group.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "net_pnl": {
+          "description": "The group's summed trade P&L.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "trades": {
+          "description": "Total trade count across the group.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "wins": {
+          "description": "Winning trades across the group.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "losses": {
+          "description": "Losing trades across the group.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "MultiTimeRow": {
+      "title": "MultiTimeRow",
+      "description": "One calendar bucket of pooled realised P&L. Keys: `YYYY-MM-DD` (daily), the ISO-Monday `YYYY-MM-DD` (weekly), `YYYY-MM` (monthly) or `YYYY` (yearly); the daily buckets sum to the pooled equity change.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "pnl"
+      ],
+      "properties": {
+        "key": {
+          "description": "The bucket key.",
+          "type": "string"
+        },
+        "pnl": {
+          "description": "P&L realised inside the bucket.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MultiBreakdown": {
+      "title": "MultiBreakdown",
+      "description": "Sector and time breakdowns of the run.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "by_asset_class",
+        "by_venue",
+        "by_market_type",
+        "daily_pnl",
+        "weekly_pnl",
+        "monthly_pnl",
+        "yearly_pnl"
+      ],
+      "properties": {
+        "by_asset_class": {
+          "description": "Group rows per asset class.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiGroupRow"
+          }
+        },
+        "by_venue": {
+          "description": "Group rows per venue.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiGroupRow"
+          }
+        },
+        "by_market_type": {
+          "description": "Group rows per market type.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiGroupRow"
+          }
+        },
+        "daily_pnl": {
+          "description": "Pooled P&L per calendar day.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiTimeRow"
+          }
+        },
+        "weekly_pnl": {
+          "description": "Pooled P&L per calendar week (ISO Monday keys).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiTimeRow"
+          }
+        },
+        "monthly_pnl": {
+          "description": "Pooled P&L per calendar month.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiTimeRow"
+          }
+        },
+        "yearly_pnl": {
+          "description": "Pooled P&L per calendar year.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiTimeRow"
+          }
+        }
+      }
+    },
+    "MultiTagStat": {
+      "title": "MultiTagStat",
+      "description": "Trade statistics for one tag. `win_rate` is a fraction 0–1.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tag",
+        "count",
+        "wins",
+        "losses",
+        "total_pnl",
+        "avg_pnl",
+        "win_rate"
+      ],
+      "properties": {
+        "tag": {
+          "description": "The tag: an exit reason, or `long`/`short`.",
+          "type": "string"
+        },
+        "count": {
+          "description": "Trades carrying the tag.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "wins": {
+          "description": "Trades with strictly positive P&L.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "losses": {
+          "description": "Trades with strictly negative P&L.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_pnl": {
+          "description": "Sum of the tagged trades' P&L.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "avg_pnl": {
+          "description": "Mean of the tagged trades' P&L.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "win_rate": {
+          "description": "Wins over count, a fraction 0–1.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MultiTags": {
+      "title": "MultiTags",
+      "description": "Entry/exit tag statistics over every trade; counts and P&L sum to the trade list.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "by_exit_reason",
+        "by_direction"
+      ],
+      "properties": {
+        "by_exit_reason": {
+          "description": "Statistics per exit-reason tag, sorted by tag.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiTagStat"
+          }
+        },
+        "by_direction": {
+          "description": "Statistics per direction, sorted by tag.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiTagStat"
+          }
+        }
+      }
+    },
+    "MultiInstrumentExposure": {
+      "title": "MultiInstrumentExposure",
+      "description": "One instrument's time-in-market exposure. `time_in_market_frac` is a fraction 0–1 of the window.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instrument_id",
+        "time_in_market_ms",
+        "time_in_market_frac"
+      ],
+      "properties": {
+        "instrument_id": {
+          "description": "The venue-qualified instrument id.",
+          "type": "string"
+        },
+        "time_in_market_ms": {
+          "description": "Milliseconds holding at least one position.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "time_in_market_frac": {
+          "description": "Exposure fraction of the window, 0–1.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MultiConcurrent": {
+      "title": "MultiConcurrent",
+      "description": "Concurrency of open positions across every instrument.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_concurrent",
+        "avg_concurrent",
+        "time_with_any_position_ms"
+      ],
+      "properties": {
+        "max_concurrent": {
+          "description": "Peak simultaneously open positions.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "avg_concurrent": {
+          "description": "Time-weighted average of that count.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "time_with_any_position_ms": {
+          "description": "Milliseconds with any position open.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "MultiExposure": {
+      "title": "MultiExposure",
+      "description": "Exposure and concurrent-position analysis.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "per_instrument",
+        "concurrent"
+      ],
+      "properties": {
+        "per_instrument": {
+          "description": "One exposure row per instrument.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiInstrumentExposure"
+          }
+        },
+        "concurrent": {
+          "description": "Cross-instrument concurrency statistics.",
+          "$ref": "#/$defs/MultiConcurrent"
+        }
+      }
+    },
+    "MultiOpenTrade": {
+      "title": "MultiOpenTrade",
+      "description": "One position still open at the window end.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instrument_id",
+        "direction",
+        "entry_time_ms",
+        "entry_price",
+        "quantity",
+        "pnl",
+        "exit_reason"
+      ],
+      "properties": {
+        "instrument_id": {
+          "description": "The venue-qualified instrument id.",
+          "type": "string"
+        },
+        "direction": {
+          "description": "`long` or `short`.",
+          "type": "string"
+        },
+        "entry_time_ms": {
+          "description": "Bar start of the entry, epoch milliseconds.",
+          "type": "integer"
+        },
+        "entry_price": {
+          "description": "Entry price, quote-currency units.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quantity": {
+          "description": "Positive base-asset quantity.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pnl": {
+          "description": "Current or unrealised P&L as supplied.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "exit_reason": {
+          "description": "Exit-reason tag carried by the trade record.",
+          "type": "string"
+        }
+      }
+    },
+    "MultiDrawdownEpisode": {
+      "title": "MultiDrawdownEpisode",
+      "description": "One pooled drawdown episode. `days` is inclusive of both endpoints; `max_drawdown` and `max_drawdown_99` are PERCENT (×100), unlike the fractional drawdowns elsewhere in the bundle.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "valley",
+        "end",
+        "days",
+        "max_drawdown",
+        "max_drawdown_99"
+      ],
+      "properties": {
+        "start": {
+          "description": "First bar of the episode (`YYYY-MM-DD`).",
+          "type": "string"
+        },
+        "valley": {
+          "description": "Bar of the deepest decline (`YYYY-MM-DD`).",
+          "type": "string"
+        },
+        "end": {
+          "description": "Last bar of the episode (`YYYY-MM-DD`).",
+          "type": "string"
+        },
+        "days": {
+          "description": "Duration in calendar days, inclusive of both endpoints.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max_drawdown": {
+          "description": "Deepest decline in the episode, in percent.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max_drawdown_99": {
+          "description": "Deepest decline excluding the extreme 1 percent, in percent.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MultiInstrumentDrawdown": {
+      "title": "MultiInstrumentDrawdown",
+      "description": "One instrument's own deepest drawdown, a fraction.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instrument_id",
+        "max_drawdown"
+      ],
+      "properties": {
+        "instrument_id": {
+          "description": "The venue-qualified instrument id.",
+          "type": "string"
+        },
+        "max_drawdown": {
+          "description": "Deepest point-to-trough decline, a fraction.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MultiDrawdown": {
+      "title": "MultiDrawdown",
+      "description": "Pooled and per-instrument drawdown analysis.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pooled_max_drawdown",
+        "pooled_episodes",
+        "per_instrument_max_drawdown"
+      ],
+      "properties": {
+        "pooled_max_drawdown": {
+          "description": "Deepest pooled-equity drawdown, a fraction.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pooled_episodes": {
+          "description": "Per-episode details of the pooled drawdown.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiDrawdownEpisode"
+          }
+        },
+        "per_instrument_max_drawdown": {
+          "description": "One row per instrument.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiInstrumentDrawdown"
+          }
+        }
+      }
+    },
+    "MultiBundle": {
+      "title": "MultiBundle",
+      "description": "One multi-run's aggregate report bundle: the frozen JSON-out contract of `crates/backtest-multi/src/bundle.rs`, pinned by its contract test. Twelve sections; every non-finite metric is null.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "meta",
+        "headline",
+        "pooled_equity",
+        "per_symbol",
+        "leaderboard",
+        "correlation",
+        "contributions",
+        "breakdown",
+        "tags",
+        "exposure",
+        "open_trades",
+        "drawdown"
+      ],
+      "properties": {
+        "meta": {
+          "description": "Pass-through request metadata (the engine's echoed run header).",
+          "$ref": "#/$defs/MultiMeta"
+        },
+        "headline": {
+          "description": "The pooled cross-instrument headline.",
+          "$ref": "#/$defs/MultiHeadline"
+        },
+        "pooled_equity": {
+          "description": "The pooled equity curve behind the headline.",
+          "$ref": "#/$defs/MultiPooledEquity"
+        },
+        "per_symbol": {
+          "description": "The per-symbol summary table, request order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiPerSymbolRow"
+          }
+        },
+        "leaderboard": {
+          "description": "Best/worst instrument per leaderboard metric.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiLeaderboardEntry"
+          }
+        },
+        "correlation": {
+          "description": "Cross-instrument return correlation.",
+          "$ref": "#/$defs/MultiCorrelation"
+        },
+        "contributions": {
+          "description": "P&L attribution per symbol, sector and venue.",
+          "$ref": "#/$defs/MultiContributions"
+        },
+        "breakdown": {
+          "description": "Sector and time breakdowns.",
+          "$ref": "#/$defs/MultiBreakdown"
+        },
+        "tags": {
+          "description": "Entry/exit tag statistics.",
+          "$ref": "#/$defs/MultiTags"
+        },
+        "exposure": {
+          "description": "Exposure and concurrent-position analysis.",
+          "$ref": "#/$defs/MultiExposure"
+        },
+        "open_trades": {
+          "description": "Positions still open at the window end.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiOpenTrade"
+          }
+        },
+        "drawdown": {
+          "description": "Pooled and per-instrument drawdown analysis.",
+          "$ref": "#/$defs/MultiDrawdown"
+        }
+      }
+    },
+    "MultiRunId": {
+      "title": "MultiRunId",
+      "description": "Engine-assigned multi-run id: `mrun_` and 16 lowercase hexadecimal digits.",
+      "type": "string",
+      "pattern": "^mrun_[0-9a-f]{16}$"
+    },
+    "MultiRunStatus": {
+      "title": "MultiRunStatus",
+      "description": "Multi-run job status. The engine runs long batches as jobs on the script-jobs pattern (`multi_runs.py`); unlike `ScreenJob` there is no `cancelled` state.",
+      "type": "string",
+      "enum": [
+        "pending",
+        "running",
+        "complete",
+        "failed"
+      ]
+    },
+    "MultiRunSelection": {
+      "title": "MultiRunSelection",
+      "description": "The instrument selection a multi-run asked for: explicit ids, preset-group expansions with their top-N cap, and watchlist expansions.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instrument_ids",
+        "group_ids",
+        "group_top_n",
+        "watchlist_ids"
+      ],
+      "properties": {
+        "instrument_ids": {
+          "description": "Explicitly selected instrument ids.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "group_ids": {
+          "description": "Group ids the run expands.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "group_top_n": {
+          "description": "Membership cap handed to every group, or null.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "watchlist_ids": {
+          "description": "Watchlist ids the run expands.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "MultiRunOutcomeItem": {
+      "title": "MultiRunOutcomeItem",
+      "description": "One instrument's slot: its kept run, its result or its failure. `run_id` deep-links the single-run the completed instrument was kept under in the backtest history; it is null when the instrument failed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instrument_id",
+        "run_id",
+        "result",
+        "error"
+      ],
+      "properties": {
+        "instrument_id": {
+          "description": "The instrument the run targeted.",
+          "type": "string"
+        },
+        "run_id": {
+          "description": "The single-run id the completed run was kept under; null on failure.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "description": "Its Strategy Report contract (`python-scripts.schema.json#/$defs/ScriptResult`); null when it failed. Deliberately permissive here: a `$ref` to `ScriptResult` from this file (which sorts first in the type bundle) perturbs the generator's alias assignment for existing contracts. The UI consumes per-instrument results through the `run_id` deep link and `StrategyClient.getBacktestRun`, never through this field.",
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "python-scripts.schema.json#/$defs/JsonValue"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "description": "Why it failed; null when it succeeded.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MultiGroupExpansion": {
+      "title": "MultiGroupExpansion",
+      "description": "One preset group's resolved membership, as the multi-run's resolution record keeps it (the engine names it `GroupExpansion`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group_id",
+        "top_n",
+        "instrument_ids",
+        "resolved_at_ms"
+      ],
+      "properties": {
+        "group_id": {
+          "description": "The group the resolver expanded.",
+          "type": "string"
+        },
+        "top_n": {
+          "description": "The membership cap the resolver was handed, or null.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "instrument_ids": {
+          "description": "Resolved member ids, resolver order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "resolved_at_ms": {
+          "description": "When the expansion resolved, epoch milliseconds.",
+          "$ref": "common.schema.json#/$defs/TimestampMs"
+        }
+      }
+    },
+    "MultiWatchlistExpansion": {
+      "title": "MultiWatchlistExpansion",
+      "description": "One watchlist's resolved membership, as the multi-run's resolution record keeps it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "watchlist_id",
+        "instrument_ids",
+        "resolved_at_ms"
+      ],
+      "properties": {
+        "watchlist_id": {
+          "description": "The list the resolver expanded.",
+          "type": "string"
+        },
+        "instrument_ids": {
+          "description": "Resolved member ids, list order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "resolved_at_ms": {
+          "description": "When the expansion resolved, epoch milliseconds.",
+          "$ref": "common.schema.json#/$defs/TimestampMs"
+        }
+      }
+    },
+    "MultiResolution": {
+      "title": "MultiResolution",
+      "description": "How a multi-run's selection expanded into instruments: the explicit selection, the group and watchlist expansions in request order, and the final de-duplicated list the runs used.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instrument_ids",
+        "groups",
+        "watchlists",
+        "selected"
+      ],
+      "properties": {
+        "instrument_ids": {
+          "description": "The explicit selection, as requested.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "groups": {
+          "description": "Preset-group expansions, in request order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiGroupExpansion"
+          }
+        },
+        "watchlists": {
+          "description": "Watchlist expansions, in request order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiWatchlistExpansion"
+          }
+        },
+        "selected": {
+          "description": "The final de-duplicated instrument list the runs used.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "MultiRun": {
+      "title": "MultiRun",
+      "description": "One persisted multi-run with its full record (`GET /v1/backtests/multi/{run_id}`). `aggregate` is null when no instrument completed; `resolution` is null before the runs resolved it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "script_id",
+        "version",
+        "language",
+        "timeframe",
+        "from_ms",
+        "to_ms",
+        "status",
+        "created_at_ms",
+        "updated_at_ms",
+        "error",
+        "settings",
+        "inputs",
+        "selection",
+        "resolution",
+        "periods_per_year",
+        "outcomes",
+        "aggregate",
+        "warnings"
+      ],
+      "properties": {
+        "run_id": {
+          "description": "Multi-run id.",
+          "$ref": "#/$defs/MultiRunId"
+        },
+        "script_id": {
+          "description": "The script every instrument ran.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Pinned script version, 0 for catalog scripts.",
+          "type": "integer"
+        },
+        "language": {
+          "description": "Language the script runs in.",
+          "type": "string"
+        },
+        "timeframe": {
+          "description": "The chart timeframe of the runs.",
+          "type": "string"
+        },
+        "from_ms": {
+          "description": "Requested window start, or null.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to_ms": {
+          "description": "Requested window end, or null.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "description": "Job status.",
+          "$ref": "#/$defs/MultiRunStatus"
+        },
+        "created_at_ms": {
+          "description": "Launch time, UTC epoch milliseconds.",
+          "$ref": "common.schema.json#/$defs/TimestampMs"
+        },
+        "updated_at_ms": {
+          "description": "Time of the last status change.",
+          "$ref": "common.schema.json#/$defs/TimestampMs"
+        },
+        "error": {
+          "description": "Job-level failure reason, otherwise null.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "settings": {
+          "description": "The per-instrument run settings: limit, initial equity, commission and slippage, account currency and rf.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "python-scripts.schema.json#/$defs/JsonValue"
+          }
+        },
+        "inputs": {
+          "description": "The script input values the runs used.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "python-scripts.schema.json#/$defs/JsonValue"
+          }
+        },
+        "selection": {
+          "description": "The selection as asked.",
+          "$ref": "#/$defs/MultiRunSelection"
+        },
+        "resolution": {
+          "description": "How the selection expanded; null before the runs resolved it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MultiResolution"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "periods_per_year": {
+          "description": "The aggregate's annualisation convention; null when no instrument completed.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outcomes": {
+          "description": "One entry per selected instrument, in run order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiRunOutcomeItem"
+          }
+        },
+        "aggregate": {
+          "description": "The aggregate report bundle; null when no instrument completed.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MultiBundle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "warnings": {
+          "description": "Pooling and convention warnings of the run.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "MultiRunItem": {
+      "title": "MultiRunItem",
+      "description": "One multi-run as the history list shows it (`GET /v1/backtests/multi`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "script_id",
+        "version",
+        "language",
+        "timeframe",
+        "from_ms",
+        "to_ms",
+        "status",
+        "instruments",
+        "completed",
+        "failed",
+        "created_at_ms",
+        "updated_at_ms",
+        "error"
+      ],
+      "properties": {
+        "run_id": {
+          "description": "Multi-run id.",
+          "$ref": "#/$defs/MultiRunId"
+        },
+        "script_id": {
+          "description": "The script every instrument ran.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Pinned script version, 0 for catalog scripts.",
+          "type": "integer"
+        },
+        "language": {
+          "description": "Language the script runs in.",
+          "type": "string"
+        },
+        "timeframe": {
+          "description": "The chart timeframe of the runs.",
+          "type": "string"
+        },
+        "from_ms": {
+          "description": "Requested window start, or null.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to_ms": {
+          "description": "Requested window end, or null.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "description": "Job status.",
+          "$ref": "#/$defs/MultiRunStatus"
+        },
+        "instruments": {
+          "description": "Instruments the selection resolved to; 0 before the resolution.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "completed": {
+          "description": "Instruments whose run completed.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "description": "Instruments captured as errors.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "created_at_ms": {
+          "description": "Launch time, UTC epoch milliseconds.",
+          "$ref": "common.schema.json#/$defs/TimestampMs"
+        },
+        "updated_at_ms": {
+          "description": "Time of the last status change.",
+          "$ref": "common.schema.json#/$defs/TimestampMs"
+        },
+        "error": {
+          "description": "Job-level failure reason, otherwise null.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MultiRunList": {
+      "title": "MultiRunList",
+      "description": "Answer of `GET /v1/backtests/multi`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runs"
+      ],
+      "properties": {
+        "runs": {
+          "description": "The tenant's persisted multi-runs, newest first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MultiRunItem"
+          }
+        }
+      }
+    },
+    "MultiRunLaunch": {
+      "title": "MultiRunLaunch",
+      "description": "Answer of `POST /v1/backtests/multi` (202): the new multi-run id to poll.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "script_id",
+        "version",
+        "status",
+        "created_at_ms"
+      ],
+      "properties": {
+        "run_id": {
+          "description": "The new multi-run id to poll.",
+          "$ref": "#/$defs/MultiRunId"
+        },
+        "script_id": {
+          "description": "The resolved script id.",
+          "type": "string"
+        },
+        "version": {
+          "description": "The pinned script version, 0 for catalog scripts.",
+          "type": "integer"
+        },
+        "status": {
+          "description": "Always `pending` at launch.",
+          "type": "string",
+          "enum": [
+            "pending"
+          ]
+        },
+        "created_at_ms": {
+          "description": "Launch time, UTC epoch milliseconds.",
+          "$ref": "common.schema.json#/$defs/TimestampMs"
+        }
+      }
+    },
+    "MultiRunRequest": {
+      "title": "MultiRunRequest",
+      "description": "Body of `POST /v1/backtests/multi`. The selection is the union of explicit ids, preset-group expansions and watchlist expansions, de-duplicated in that order; at least one source must be non-empty (a validator JSON Schema cannot express). Per-instrument runs reuse the single-run settings unchanged.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "script_id",
+        "tf"
+      ],
+      "properties": {
+        "script_id": {
+          "description": "Tenant slug, `builtin:<id>` or `plugin:<entry>:<id>`.",
+          "type": "string",
+          "pattern": "^(?:[a-z][a-z0-9-]{0,62}|builtin:[a-z][a-z0-9_-]{0,63}|plugin:[a-z0-9_.-]{1,64}:[a-z][a-z0-9_-]{0,63})$"
+        },
+        "version": {
+          "description": "Pinned script version, or latest when omitted.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tf": {
+          "description": "Chart timeframe of every instrument run.",
+          "$ref": "common.schema.json#/$defs/Timeframe"
+        },
+        "limit": {
+          "description": "Maximum closed bars per instrument run.",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 5000,
+          "default": 500
+        },
+        "from_ms": {
+          "description": "Optional inclusive UTC epoch millisecond window start.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "to_ms": {
+          "description": "Optional exclusive UTC epoch millisecond window end.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "inputs": {
+          "description": "JSON input values overriding the version's defaults.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "python-scripts.schema.json#/$defs/JsonValue"
+          },
+          "default": {}
+        },
+        "initial_equity": {
+          "description": "Positive initial simulated cash per instrument.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000000,
+          "default": 10000
+        },
+        "commission_bps": {
+          "description": "Commission in basis points per simulated fill.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "default": 0
+        },
+        "slippage_bps": {
+          "description": "Adverse slippage in basis points per fill.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "default": 0
+        },
+        "instrument_ids": {
+          "description": "Explicitly selected instrument ids.",
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/InstrumentId"
+          },
+          "default": []
+        },
+        "group_ids": {
+          "description": "Preset group ids to expand through the resolver.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "group_top_n": {
+          "description": "Optional membership cap handed to every group resolver call (top-N style groups).",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "watchlist_ids": {
+          "description": "Watchlist ids to expand through the resolver.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "account_currency": {
+          "description": "Currency code every equity curve is pooled in.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "default": "USD"
+        },
+        "rf": {
+          "description": "Annualised risk-free rate; zero disables the adjustment.",
+          "type": "number",
+          "default": 0
+        }
+      }
+    },
+    "UserGroupId": {
+      "title": "UserGroupId",
+      "description": "Engine-assigned user-group id: `ug_` and 16 lowercase hexadecimal digits.",
+      "type": "string",
+      "pattern": "^ug_[0-9a-f]{16}$"
+    },
+    "PresetSummary": {
+      "title": "PresetSummary",
+      "description": "One preset group as the catalogue lists it. `rule_kind` is how membership resolves: `static_ids`, `top_n_by_market_cap`, `index_constituents` or `asset_class_filter`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group_id",
+        "name",
+        "description",
+        "rule_kind"
+      ],
+      "properties": {
+        "group_id": {
+          "description": "Stable preset id such as `crypto-top-n`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Human-readable name.",
+          "type": "string"
+        },
+        "description": {
+          "description": "One line on what the group covers.",
+          "type": "string"
+        },
+        "rule_kind": {
+          "description": "How membership resolves.",
+          "type": "string"
+        }
+      }
+    },
+    "UserGroup": {
+      "title": "UserGroup",
+      "description": "A saved user group. `revision` grows by one on every change; `description` is empty when unset; `instrument_ids` is empty for a preset reference.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group_id",
+        "name",
+        "description",
+        "preset_id",
+        "instrument_ids",
+        "revision",
+        "created_at_ms",
+        "updated_at_ms"
+      ],
+      "properties": {
+        "group_id": {
+          "description": "User-group id.",
+          "$ref": "#/$defs/UserGroupId"
+        },
+        "name": {
+          "description": "Group name, 1 to 64 characters.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "description": {
+          "description": "Free text; empty when unset.",
+          "type": "string",
+          "maxLength": 200
+        },
+        "preset_id": {
+          "description": "Preset the group mirrors, or null.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "instrument_ids": {
+          "description": "Explicit members in order; empty for a preset reference.",
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "common.schema.json#/$defs/InstrumentId"
+          }
+        },
+        "revision": {
+          "description": "Grows by one on every change.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "created_at_ms": {
+          "description": "Creation time.",
+          "$ref": "common.schema.json#/$defs/TimestampMs"
+        },
+        "updated_at_ms": {
+          "description": "Time of the last change.",
+          "$ref": "common.schema.json#/$defs/TimestampMs"
+        }
+      }
+    },
+    "UserGroupInput": {
+      "title": "UserGroupInput",
+      "description": "Body of `POST /v1/instrument-groups` and its `PUT`. Exactly one of `instrument_ids` or `preset_id` is required; on `PUT` a `revision` newer than the stored one answers 409 `CONFLICT`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "description": "Group name, 1 to 64 characters.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "description": {
+          "description": "Free text; null keeps the stored one on a `PUT`.",
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "preset_id": {
+          "description": "Preset the group mirrors, or null for an explicit set.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "instrument_ids": {
+          "description": "Explicit member ids; null keeps the stored source on a `PUT`.",
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 1000,
+              "items": {
+                "$ref": "common.schema.json#/$defs/InstrumentId"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "revision": {
+          "description": "On `PUT`, the revision the change was made from; a newer stored revision answers 409.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      }
+    },
+    "InstrumentGroupList": {
+      "title": "InstrumentGroupList",
+      "description": "The group catalogue for one caller (`GET /v1/instrument-groups`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "presets",
+        "user_groups",
+        "as_of_ms"
+      ],
+      "properties": {
+        "presets": {
+          "description": "System presets in the crate's declaration order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PresetSummary"
+          }
+        },
+        "user_groups": {
+          "description": "The caller's own groups, oldest first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UserGroup"
+          }
+        },
+        "as_of_ms": {
+          "description": "Service time of the answer.",
+          "$ref": "common.schema.json#/$defs/TimestampMs"
+        }
+      }
+    },
+    "ResolvedGroup": {
+      "title": "ResolvedGroup",
+      "description": "One resolved group (`GET /v1/instrument-groups/{group_id}/instruments?top_n=`). `rule` is the rule snapshot as it resolved, straight from the Rust resolver: `{kind: static_ids, ids}`, `{kind: top_n_by_market_cap, default_n}`, `{kind: index_constituents}` or `{kind: asset_class_filter, asset_classes, market_types, venues}`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group_id",
+        "members",
+        "resolved_at_ms",
+        "rule"
+      ],
+      "properties": {
+        "group_id": {
+          "description": "The group the members were resolved for.",
+          "type": "string"
+        },
+        "members": {
+          "description": "Resolved instrument ids in the resolver's order.",
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/InstrumentId"
+          }
+        },
+        "resolved_at_ms": {
+          "description": "When the membership was resolved; a cached answer keeps its own stamp.",
+          "$ref": "common.schema.json#/$defs/TimestampMs"
+        },
+        "rule": {
+          "description": "The rule snapshot as it resolved.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "python-scripts.schema.json#/$defs/JsonValue"
+          }
+        }
+      }
+    }
+  }
+}

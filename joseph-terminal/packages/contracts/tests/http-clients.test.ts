@@ -16,6 +16,7 @@ import {
   ApiError,
   HttpExecutionClient,
   HttpMarketDataClient,
+  HttpMultiClient,
   HttpScreenerClient,
   HttpStrategyClient,
   HttpTransport,
@@ -28,6 +29,7 @@ import type {
   ClosePositionRequest,
   DeploymentRequest,
   KillSwitchRequest,
+  MultiRunRequest,
   OrderIntentRequest,
   ScreenerSetupInput,
   ScreenInput,
@@ -303,6 +305,45 @@ describe('HttpWatchlistsClient routes', () => {
       instrument_id: 'i',
     });
     expect(queryOf(calls[6] as Call).get('instrument_id')).toBe('i');
+  });
+});
+
+describe('HttpMultiClient routes', () => {
+  it('maps the multi-run and instrument-group routes', async () => {
+    const {fetchImpl, calls} = recordingFetch(() => json({}));
+    const client = new HttpMultiClient({
+      baseUrl: 'http://e.test',
+      fetchImpl,
+    });
+    const request = {
+      script_id: 'builtin:ema-trend-long',
+      tf: '1h',
+      instrument_ids: ['binance:spot:BTCUSDT'],
+    } as unknown as MultiRunRequest;
+    await client.listInstrumentGroups();
+    await client.resolveGroup('crypto-top-n', 25);
+    await client.launchMultiRun(request);
+    await client.multiRunStatus('m/1');
+    await client.listMultiRuns();
+    await client.deleteMultiRun('m/1');
+    expect(
+      calls.map(
+        call =>
+          `${call.init.method} ${new URL(call.url).pathname}${new URL(call.url).search}`
+      )
+    ).toEqual([
+      'GET /v1/instrument-groups',
+      'GET /v1/instrument-groups/crypto-top-n/instruments?top_n=25',
+      'POST /v1/backtests/multi',
+      'GET /v1/backtests/multi/m%2F1',
+      'GET /v1/backtests/multi',
+      'DELETE /v1/backtests/multi/m%2F1',
+    ]);
+    expect(JSON.parse(String(calls[2]?.init.body))).toEqual({
+      script_id: 'builtin:ema-trend-long',
+      tf: '1h',
+      instrument_ids: ['binance:spot:BTCUSDT'],
+    });
   });
 });
 

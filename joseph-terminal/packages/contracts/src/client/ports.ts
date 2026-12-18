@@ -42,6 +42,7 @@ import type {
   DeploymentList,
   DeploymentRequest,
   FillList,
+  InstrumentGroupList,
   InstrumentList,
   KillSwitchList,
   KillSwitchRequest,
@@ -49,6 +50,10 @@ import type {
   MarketSnapshot,
   MarketSnapshotList,
   MarketType,
+  MultiRun,
+  MultiRunLaunch,
+  MultiRunList,
+  MultiRunRequest,
   Order,
   OrderBook,
   OrderIntentRequest,
@@ -56,6 +61,7 @@ import type {
   OrderPreview,
   OrderState,
   PositionList,
+  ResolvedGroup,
   SessionList,
   SignalKind,
   ScriptResult,
@@ -777,6 +783,56 @@ export interface StudyClient {
   ): Promise<ScriptBatchResult>;
 }
 
+/**
+ * Multi-instrument backtests and instrument groups: launch one script
+ * over many instruments as a background job, poll its progress and
+ * outcomes, and resolve the preset/user groups a selection expands
+ * through.
+ */
+export interface MultiClient {
+  /**
+   * Lists the group catalogue (`GET /v1/instrument-groups`).
+   * @return The presets and the caller's user groups.
+   */
+  listInstrumentGroups(): Promise<InstrumentGroupList>;
+  /**
+   * Resolves one preset or user group (`GET
+   * /v1/instrument-groups/{group_id}/instruments`).
+   * @param groupId Preset or user-group id.
+   * @param topN Optional top-N membership cap.
+   * @return The resolved members with their stamp and rule snapshot.
+   */
+  resolveGroup(groupId: string, topN?: number): Promise<ResolvedGroup>;
+  /**
+   * Launches one script over the selection as a background job (`POST
+   * /v1/backtests/multi`, answered 202).
+   * @param request Script, window, selection and simulation settings.
+   * @return The pending multi-run to poll.
+   */
+  launchMultiRun(request: MultiRunRequest): Promise<MultiRunLaunch>;
+  /**
+   * Reads one multi-run with its outcomes and aggregate report (`GET
+   * /v1/backtests/multi/{run_id}`).
+   * @param runId Multi-run id.
+   * @return The stored run.
+   * @throws ApiError 404 for an unknown multi-run.
+   */
+  multiRunStatus(runId: string): Promise<MultiRun>;
+  /**
+   * Lists the tenant's multi-runs, newest first (`GET
+   * /v1/backtests/multi`).
+   * @return The history list.
+   */
+  listMultiRuns(): Promise<MultiRunList>;
+  /**
+   * Deletes one multi-run (`DELETE /v1/backtests/multi/{run_id}`).
+   * @param runId Multi-run id.
+   * @return Completion after deletion.
+   * @throws ApiError 404 for an unknown multi-run.
+   */
+  deleteMultiRun(runId: string): Promise<void>;
+}
+
 /** All backend clients injected into features. */
 export interface BackendClients {
   /** Public market data. */
@@ -797,6 +853,8 @@ export interface BackendClients {
   watchlists: WatchlistsClient;
   /** Screens, preset lists and saved screener setups. */
   screener: ScreenerClient;
+  /** Multi-instrument backtests and instrument groups. */
+  multi: MultiClient;
   /** Whether these clients serve synthetic DEMO data. */
   demo: boolean;
 }

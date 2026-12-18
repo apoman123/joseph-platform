@@ -12,6 +12,73 @@
 /* eslint-disable */
 
 /**
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "JsonValue".
+ */
+export type JsonValue = unknown;
+/**
+ * Engine-assigned multi-run id: `mrun_` and 16 lowercase hexadecimal digits.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiRunId".
+ */
+export type MultiRunId = string;
+/**
+ * Multi-run job status. The engine runs long batches as jobs on the script-jobs pattern (`multi_runs.py`); unlike `ScreenJob` there is no `cancelled` state.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiRunStatus".
+ */
+export type MultiRunStatus = 'pending' | 'running' | 'complete' | 'failed';
+/**
+ * UTC epoch milliseconds.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "TimestampMs".
+ */
+export type TimestampMs = number;
+/**
+ * Candle resolution. Boundaries are UTC-aligned half-open intervals [start_ms, end_ms). Case matters: 1m is one minute, 1M one calendar month (starts on the 1st 00:00 UTC, 28-31 days). Seconds bars are built by the engine from the venue's public trades.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "Timeframe".
+ */
+export type Timeframe =
+  | '1s'
+  | '5s'
+  | '15s'
+  | '30s'
+  | '1m'
+  | '3m'
+  | '5m'
+  | '10m'
+  | '15m'
+  | '30m'
+  | '45m'
+  | '1h'
+  | '2h'
+  | '4h'
+  | '6h'
+  | '8h'
+  | '12h'
+  | '1d'
+  | '1w'
+  | '1M';
+/**
+ * Canonical venue-scoped instrument id `{venue}:{market_type}:{venue_market_id}`, e.g. `binance:perp:BTCUSDT`, `hyperliquid:perp:BTC`, `hyperliquid:perp:xyz/TSLA`, `twse:stock:2330`, `tpex:etf:00679B`, `nasdaq:etf:TLT`, `cboe:etf:GOVT`, `nse:stock:RELIANCE` or `treasury:rate:UST10Y`. An NSE symbol's `&` is written `_` (`M&M` is `nse:stock:M_M`). A Hyperliquid builder-deployed (HIP-3) dex coin, native `{dex}:{COIN}` such as `xyz:TSLA`, uses `hyperliquid:perp:{dex}/{COIN}`; main-dex IDs never contain `/`. The same base asset on two venues is two instruments.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "InstrumentId".
+ */
+export type InstrumentId = string;
+/**
+ * Engine-assigned user-group id: `ug_` and 16 lowercase hexadecimal digits.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "UserGroupId".
+ */
+export type UserGroupId = string;
+/**
  * Exact decimal number encoded as a string. Never an IEEE-754 float.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
@@ -25,13 +92,6 @@ export type DecimalString = string;
  * via the `definition` "NonNegativeDecimalString".
  */
 export type NonNegativeDecimalString = string;
-/**
- * UTC epoch milliseconds.
- *
- * This interface was referenced by `JosephContracts`'s JSON-Schema
- * via the `definition` "TimestampMs".
- */
-export type TimestampMs = number;
 /**
  * Market venue identifier: a crypto venue, a securities exchange (`twse` Taiwan Stock Exchange, `tpex` Taipei Exchange mainboard, `nasdaq`, `nyse`, `cboe` Cboe BZX, `nse` National Stock Exchange of India; `nyse` also covers NYSE Arca and NYSE American listings, `cboe` lists GOVT and many other ETFs) or a rate publisher (`treasury`, US Treasury yield curves). `mock` is the synthetic DEMO venue and is never tradable live.
  *
@@ -94,40 +154,6 @@ export type CalendarId = '24x7' | 'XTAI' | 'XNYS' | 'USBOND' | 'XNSE';
  * via the `definition` "MarketType".
  */
 export type MarketType = 'perp' | 'spot' | 'future' | 'stock' | 'etf' | 'rate';
-/**
- * Canonical venue-scoped instrument id `{venue}:{market_type}:{venue_market_id}`, e.g. `binance:perp:BTCUSDT`, `hyperliquid:perp:BTC`, `hyperliquid:perp:xyz/TSLA`, `twse:stock:2330`, `tpex:etf:00679B`, `nasdaq:etf:TLT`, `cboe:etf:GOVT`, `nse:stock:RELIANCE` or `treasury:rate:UST10Y`. An NSE symbol's `&` is written `_` (`M&M` is `nse:stock:M_M`). A Hyperliquid builder-deployed (HIP-3) dex coin, native `{dex}:{COIN}` such as `xyz:TSLA`, uses `hyperliquid:perp:{dex}/{COIN}`; main-dex IDs never contain `/`. The same base asset on two venues is two instruments.
- *
- * This interface was referenced by `JosephContracts`'s JSON-Schema
- * via the `definition` "InstrumentId".
- */
-export type InstrumentId = string;
-/**
- * Candle resolution. Boundaries are UTC-aligned half-open intervals [start_ms, end_ms). Case matters: 1m is one minute, 1M one calendar month (starts on the 1st 00:00 UTC, 28-31 days). Seconds bars are built by the engine from the venue's public trades.
- *
- * This interface was referenced by `JosephContracts`'s JSON-Schema
- * via the `definition` "Timeframe".
- */
-export type Timeframe =
-  | '1s'
-  | '5s'
-  | '15s'
-  | '30s'
-  | '1m'
-  | '3m'
-  | '5m'
-  | '10m'
-  | '15m'
-  | '30m'
-  | '45m'
-  | '1h'
-  | '2h'
-  | '4h'
-  | '6h'
-  | '8h'
-  | '12h'
-  | '1d'
-  | '1w'
-  | '1M';
 /**
  * Requested market-data transport policy.
  *
@@ -389,11 +415,6 @@ export type FiredBarMs = number | null;
 export type Frequency =
   'only_once' | 'once_per_bar' | 'once_per_bar_close' | 'every_time';
 export type HistoryBars = number;
-/**
- * This interface was referenced by `JosephContracts`'s JSON-Schema
- * via the `definition` "JsonValue".
- */
-export type JsonValue = unknown;
 export type InstrumentId1 = string;
 export type JobId = string;
 export type LastCheckedMs = number | null;
@@ -2151,6 +2172,1108 @@ export type PriceScaleMode = 'linear' | 'log' | 'percent' | 'indexed';
  */
 export type LayoutId = '1' | '2h' | '2v' | '4' | '8';
 
+/**
+ * Pass-through JSON object: `bundle.rs` echoes whatever `meta` the request carried, untouched. The engine fills it with its run header (`script_id`, `tf`, `from_ms`, `to_ms`, `account_currency`, `periods_per_year`, `rf`, `instruments`); the crate contract test carries `{"run_id": "contract-test"}`. Deliberately permissive so both shapes validate.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiMeta".
+ */
+export interface MultiMeta {
+  [k: string]: JsonValue | undefined;
+}
+/**
+ * The pooled cross-instrument headline. `win_rate` is a fraction 0–1; the drawdown-family and return metrics are raw floats (annualised where noted); `net_pnl` and the trade P&Ls are in the account currency.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiHeadline".
+ */
+export interface MultiHeadline {
+  /**
+   * Instruments the aggregate pooled.
+   */
+  instruments: number;
+  /**
+   * Sum of every supplied trade P&L; null without trades.
+   */
+  net_pnl: number | null;
+  /**
+   * Total trades across all instruments.
+   */
+  trades: number;
+  /**
+   * Trades with positive P&L.
+   */
+  wins: number;
+  /**
+   * Trades with negative P&L.
+   */
+  losses: number;
+  /**
+   * Wins over trades, a fraction 0–1; null without trades.
+   */
+  win_rate: number | null;
+  /**
+   * Gross win over gross loss; null when undefined.
+   */
+  profit_factor: number | null;
+  /**
+   * Mean winning-trade P&L.
+   */
+  avg_win: number | null;
+  /**
+   * Mean losing-trade P&L.
+   */
+  avg_loss: number | null;
+  /**
+   * Largest single-trade P&L.
+   */
+  best_trade: number | null;
+  /**
+   * Smallest single-trade P&L.
+   */
+  worst_trade: number | null;
+  /**
+   * Deepest pooled-equity drawdown, a fraction.
+   */
+  max_drawdown: number | null;
+  /**
+   * Annualised Sharpe ratio of the pooled returns.
+   */
+  sharpe: number | null;
+  /**
+   * Annualised Sortino ratio of the pooled returns.
+   */
+  sortino: number | null;
+  /**
+   * Annualised volatility of the pooled returns.
+   */
+  volatility: number | null;
+  /**
+   * Pooled compound annual growth rate.
+   */
+  cagr: number | null;
+}
+/**
+ * The pooled equity curve behind the headline: `[time_ms, equity]` pairs over the union timeline, oldest first, stride-sampled to at most 5000 points (first and last kept). `equity` is null where the pooled value is not finite.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiPooledEquity".
+ */
+export interface MultiPooledEquity {
+  /**
+   * [time_ms, equity] pairs, oldest first.
+   */
+  points: [unknown, unknown][];
+  /**
+   * Whether the curve was stride-sampled to the bundle cap.
+   */
+  truncated: boolean;
+}
+/**
+ * One instrument's row of the per-symbol summary table, in request order. `win_rate` and `max_drawdown` are fractions; the sharpe-family and `cagr` are annualised raw floats.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiPerSymbolRow".
+ */
+export interface MultiPerSymbolRow {
+  /**
+   * The venue-qualified instrument id.
+   */
+  instrument_id: string;
+  /**
+   * Venue name.
+   */
+  venue: string;
+  /**
+   * Asset class value.
+   */
+  asset_class: string;
+  /**
+   * Market type value.
+   */
+  market_type: string;
+  /**
+   * Sum of the instrument's trade P&Ls.
+   */
+  net_pnl: number | null;
+  /**
+   * Trades in the run.
+   */
+  trades: number;
+  /**
+   * Trades with positive P&L.
+   */
+  wins: number;
+  /**
+   * Trades with negative P&L.
+   */
+  losses: number;
+  /**
+   * Wins over trades, a fraction 0–1; null without trades.
+   */
+  win_rate: number | null;
+  /**
+   * Gross win over gross loss; null when undefined.
+   */
+  profit_factor: number | null;
+  /**
+   * Mean winning-trade P&L.
+   */
+  avg_win: number | null;
+  /**
+   * Mean losing-trade P&L.
+   */
+  avg_loss: number | null;
+  /**
+   * Largest single-trade P&L.
+   */
+  best_trade: number | null;
+  /**
+   * Smallest single-trade P&L.
+   */
+  worst_trade: number | null;
+  /**
+   * Longest winning streak.
+   */
+  max_consecutive_wins: number;
+  /**
+   * Longest losing streak.
+   */
+  max_consecutive_losses: number;
+  /**
+   * Deepest own-equity drawdown, a fraction.
+   */
+  max_drawdown: number | null;
+  /**
+   * Annualised Sharpe ratio of the own returns.
+   */
+  sharpe: number | null;
+  /**
+   * Annualised Sortino ratio of the own returns.
+   */
+  sortino: number | null;
+  /**
+   * Annualised volatility of the own returns.
+   */
+  volatility: number | null;
+  /**
+   * Own compound annual growth rate.
+   */
+  cagr: number | null;
+}
+/**
+ * One leaderboard ranking of one instrument.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiRank".
+ */
+export interface MultiRank {
+  /**
+   * The instrument the rank refers to.
+   */
+  instrument_id: string;
+  /**
+   * The metric value that earned the rank; null when not finite.
+   */
+  value: number | null;
+}
+/**
+ * Best and worst instrument for one leaderboard metric. The crate ranks `net_pnl`, `profit_factor`, `sharpe` and `max_drawdown` (`summary.rs`).
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiLeaderboardEntry".
+ */
+export interface MultiLeaderboardEntry {
+  /**
+   * Metric name, e.g. `net_pnl`.
+   */
+  metric: string;
+  /**
+   * Highest-valued instrument; null when every value is null.
+   */
+  best: MultiRank | null;
+  /**
+   * Lowest-valued instrument; null when every value is null.
+   */
+  worst: MultiRank | null;
+}
+/**
+ * Cross-instrument return correlation. `labels[i]` labels row and column i of the symmetric Pearson `matrix`; entries are null where undefined.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiCorrelation".
+ */
+export interface MultiCorrelation {
+  /**
+   * Instrument ids, index i labelling row and column i.
+   */
+  labels: string[];
+  /**
+   * Symmetric Pearson matrix; null where undefined.
+   */
+  matrix: (number | null)[][];
+  /**
+   * Mean of the unique off-diagonal entries.
+   */
+  average_pairwise: number | null;
+  /**
+   * Bounded linear diversification heuristic.
+   */
+  diversification_score: number | null;
+}
+/**
+ * One symbol's P&L contribution.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiContributionSymbol".
+ */
+export interface MultiContributionSymbol {
+  /**
+   * The venue-qualified instrument id.
+   */
+  instrument_id: string;
+  /**
+   * Asset class value.
+   */
+  asset_class: string;
+  /**
+   * Venue name.
+   */
+  venue: string;
+  /**
+   * The symbol's summed trade P&L.
+   */
+  net_pnl: number | null;
+}
+/**
+ * One sector or venue's P&L contribution.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiGroupContribution".
+ */
+export interface MultiGroupContribution {
+  /**
+   * The group key, e.g. an asset class or venue name.
+   */
+  key: string;
+  /**
+   * Instruments in the group.
+   */
+  instruments: number;
+  /**
+   * The group's summed trade P&L.
+   */
+  net_pnl: number | null;
+}
+/**
+ * P&L attribution per symbol, sector and venue; both groupings sum to the headline `net_pnl`.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiContributions".
+ */
+export interface MultiContributions {
+  /**
+   * One row per instrument.
+   */
+  symbols: MultiContributionSymbol[];
+  /**
+   * One row per asset class.
+   */
+  sectors: MultiGroupContribution[];
+  /**
+   * One row per venue.
+   */
+  venues: MultiGroupContribution[];
+}
+/**
+ * One group's breakdown row.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiGroupRow".
+ */
+export interface MultiGroupRow {
+  /**
+   * The group key, the dimension value.
+   */
+  key: string;
+  /**
+   * Instruments in the group.
+   */
+  instruments: number;
+  /**
+   * The group's summed trade P&L.
+   */
+  net_pnl: number | null;
+  /**
+   * Total trade count across the group.
+   */
+  trades: number;
+  /**
+   * Winning trades across the group.
+   */
+  wins: number;
+  /**
+   * Losing trades across the group.
+   */
+  losses: number;
+}
+/**
+ * One calendar bucket of pooled realised P&L. Keys: `YYYY-MM-DD` (daily), the ISO-Monday `YYYY-MM-DD` (weekly), `YYYY-MM` (monthly) or `YYYY` (yearly); the daily buckets sum to the pooled equity change.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiTimeRow".
+ */
+export interface MultiTimeRow {
+  /**
+   * The bucket key.
+   */
+  key: string;
+  /**
+   * P&L realised inside the bucket.
+   */
+  pnl: number | null;
+}
+/**
+ * Sector and time breakdowns of the run.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiBreakdown".
+ */
+export interface MultiBreakdown {
+  /**
+   * Group rows per asset class.
+   */
+  by_asset_class: MultiGroupRow[];
+  /**
+   * Group rows per venue.
+   */
+  by_venue: MultiGroupRow[];
+  /**
+   * Group rows per market type.
+   */
+  by_market_type: MultiGroupRow[];
+  /**
+   * Pooled P&L per calendar day.
+   */
+  daily_pnl: MultiTimeRow[];
+  /**
+   * Pooled P&L per calendar week (ISO Monday keys).
+   */
+  weekly_pnl: MultiTimeRow[];
+  /**
+   * Pooled P&L per calendar month.
+   */
+  monthly_pnl: MultiTimeRow[];
+  /**
+   * Pooled P&L per calendar year.
+   */
+  yearly_pnl: MultiTimeRow[];
+}
+/**
+ * Trade statistics for one tag. `win_rate` is a fraction 0–1.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiTagStat".
+ */
+export interface MultiTagStat {
+  /**
+   * The tag: an exit reason, or `long`/`short`.
+   */
+  tag: string;
+  /**
+   * Trades carrying the tag.
+   */
+  count: number;
+  /**
+   * Trades with strictly positive P&L.
+   */
+  wins: number;
+  /**
+   * Trades with strictly negative P&L.
+   */
+  losses: number;
+  /**
+   * Sum of the tagged trades' P&L.
+   */
+  total_pnl: number | null;
+  /**
+   * Mean of the tagged trades' P&L.
+   */
+  avg_pnl: number | null;
+  /**
+   * Wins over count, a fraction 0–1.
+   */
+  win_rate: number | null;
+}
+/**
+ * Entry/exit tag statistics over every trade; counts and P&L sum to the trade list.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiTags".
+ */
+export interface MultiTags {
+  /**
+   * Statistics per exit-reason tag, sorted by tag.
+   */
+  by_exit_reason: MultiTagStat[];
+  /**
+   * Statistics per direction, sorted by tag.
+   */
+  by_direction: MultiTagStat[];
+}
+/**
+ * One instrument's time-in-market exposure. `time_in_market_frac` is a fraction 0–1 of the window.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiInstrumentExposure".
+ */
+export interface MultiInstrumentExposure {
+  /**
+   * The venue-qualified instrument id.
+   */
+  instrument_id: string;
+  /**
+   * Milliseconds holding at least one position.
+   */
+  time_in_market_ms: number;
+  /**
+   * Exposure fraction of the window, 0–1.
+   */
+  time_in_market_frac: number | null;
+}
+/**
+ * Concurrency of open positions across every instrument.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiConcurrent".
+ */
+export interface MultiConcurrent {
+  /**
+   * Peak simultaneously open positions.
+   */
+  max_concurrent: number;
+  /**
+   * Time-weighted average of that count.
+   */
+  avg_concurrent: number | null;
+  /**
+   * Milliseconds with any position open.
+   */
+  time_with_any_position_ms: number;
+}
+/**
+ * Exposure and concurrent-position analysis.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiExposure".
+ */
+export interface MultiExposure {
+  /**
+   * One exposure row per instrument.
+   */
+  per_instrument: MultiInstrumentExposure[];
+  concurrent: MultiConcurrent;
+}
+/**
+ * One position still open at the window end.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiOpenTrade".
+ */
+export interface MultiOpenTrade {
+  /**
+   * The venue-qualified instrument id.
+   */
+  instrument_id: string;
+  /**
+   * `long` or `short`.
+   */
+  direction: string;
+  /**
+   * Bar start of the entry, epoch milliseconds.
+   */
+  entry_time_ms: number;
+  /**
+   * Entry price, quote-currency units.
+   */
+  entry_price: number | null;
+  /**
+   * Positive base-asset quantity.
+   */
+  quantity: number | null;
+  /**
+   * Current or unrealised P&L as supplied.
+   */
+  pnl: number | null;
+  /**
+   * Exit-reason tag carried by the trade record.
+   */
+  exit_reason: string;
+}
+/**
+ * One pooled drawdown episode. `days` is inclusive of both endpoints; `max_drawdown` and `max_drawdown_99` are PERCENT (×100), unlike the fractional drawdowns elsewhere in the bundle.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiDrawdownEpisode".
+ */
+export interface MultiDrawdownEpisode {
+  /**
+   * First bar of the episode (`YYYY-MM-DD`).
+   */
+  start: string;
+  /**
+   * Bar of the deepest decline (`YYYY-MM-DD`).
+   */
+  valley: string;
+  /**
+   * Last bar of the episode (`YYYY-MM-DD`).
+   */
+  end: string;
+  /**
+   * Duration in calendar days, inclusive of both endpoints.
+   */
+  days: number | null;
+  /**
+   * Deepest decline in the episode, in percent.
+   */
+  max_drawdown: number | null;
+  /**
+   * Deepest decline excluding the extreme 1 percent, in percent.
+   */
+  max_drawdown_99: number | null;
+}
+/**
+ * One instrument's own deepest drawdown, a fraction.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiInstrumentDrawdown".
+ */
+export interface MultiInstrumentDrawdown {
+  /**
+   * The venue-qualified instrument id.
+   */
+  instrument_id: string;
+  /**
+   * Deepest point-to-trough decline, a fraction.
+   */
+  max_drawdown: number | null;
+}
+/**
+ * Pooled and per-instrument drawdown analysis.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiDrawdown".
+ */
+export interface MultiDrawdown {
+  /**
+   * Deepest pooled-equity drawdown, a fraction.
+   */
+  pooled_max_drawdown: number | null;
+  /**
+   * Per-episode details of the pooled drawdown.
+   */
+  pooled_episodes: MultiDrawdownEpisode[];
+  /**
+   * One row per instrument.
+   */
+  per_instrument_max_drawdown: MultiInstrumentDrawdown[];
+}
+/**
+ * One multi-run's aggregate report bundle: the frozen JSON-out contract of `crates/backtest-multi/src/bundle.rs`, pinned by its contract test. Twelve sections; every non-finite metric is null.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiBundle".
+ */
+export interface MultiBundle {
+  meta: MultiMeta;
+  headline: MultiHeadline;
+  pooled_equity: MultiPooledEquity;
+  /**
+   * The per-symbol summary table, request order.
+   */
+  per_symbol: MultiPerSymbolRow[];
+  /**
+   * Best/worst instrument per leaderboard metric.
+   */
+  leaderboard: MultiLeaderboardEntry[];
+  correlation: MultiCorrelation;
+  contributions: MultiContributions;
+  breakdown: MultiBreakdown;
+  tags: MultiTags;
+  exposure: MultiExposure;
+  /**
+   * Positions still open at the window end.
+   */
+  open_trades: MultiOpenTrade[];
+  drawdown: MultiDrawdown;
+}
+/**
+ * The instrument selection a multi-run asked for: explicit ids, preset-group expansions with their top-N cap, and watchlist expansions.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiRunSelection".
+ */
+export interface MultiRunSelection {
+  /**
+   * Explicitly selected instrument ids.
+   */
+  instrument_ids: string[];
+  /**
+   * Group ids the run expands.
+   */
+  group_ids: string[];
+  /**
+   * Membership cap handed to every group, or null.
+   */
+  group_top_n: number | null;
+  /**
+   * Watchlist ids the run expands.
+   */
+  watchlist_ids: string[];
+}
+/**
+ * One instrument's slot: its kept run, its result or its failure. `run_id` deep-links the single-run the completed instrument was kept under in the backtest history; it is null when the instrument failed.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiRunOutcomeItem".
+ */
+export interface MultiRunOutcomeItem {
+  /**
+   * The instrument the run targeted.
+   */
+  instrument_id: string;
+  /**
+   * The single-run id the completed run was kept under; null on failure.
+   */
+  run_id: string | null;
+  /**
+   * Its Strategy Report contract (`python-scripts.schema.json#/$defs/ScriptResult`); null when it failed. Deliberately permissive here: a `$ref` to `ScriptResult` from this file (which sorts first in the type bundle) perturbs the generator's alias assignment for existing contracts. The UI consumes per-instrument results through the `run_id` deep link and `StrategyClient.getBacktestRun`, never through this field.
+   */
+  result: {
+    [k: string]: JsonValue | undefined;
+  } | null;
+  /**
+   * Why it failed; null when it succeeded.
+   */
+  error: string | null;
+}
+/**
+ * One preset group's resolved membership, as the multi-run's resolution record keeps it (the engine names it `GroupExpansion`).
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiGroupExpansion".
+ */
+export interface MultiGroupExpansion {
+  /**
+   * The group the resolver expanded.
+   */
+  group_id: string;
+  /**
+   * The membership cap the resolver was handed, or null.
+   */
+  top_n: number | null;
+  /**
+   * Resolved member ids, resolver order.
+   */
+  instrument_ids: string[];
+  resolved_at_ms: TimestampMs;
+}
+/**
+ * One watchlist's resolved membership, as the multi-run's resolution record keeps it.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiWatchlistExpansion".
+ */
+export interface MultiWatchlistExpansion {
+  /**
+   * The list the resolver expanded.
+   */
+  watchlist_id: string;
+  /**
+   * Resolved member ids, list order.
+   */
+  instrument_ids: string[];
+  resolved_at_ms: TimestampMs;
+}
+/**
+ * How a multi-run's selection expanded into instruments: the explicit selection, the group and watchlist expansions in request order, and the final de-duplicated list the runs used.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiResolution".
+ */
+export interface MultiResolution {
+  /**
+   * The explicit selection, as requested.
+   */
+  instrument_ids: string[];
+  /**
+   * Preset-group expansions, in request order.
+   */
+  groups: MultiGroupExpansion[];
+  /**
+   * Watchlist expansions, in request order.
+   */
+  watchlists: MultiWatchlistExpansion[];
+  /**
+   * The final de-duplicated instrument list the runs used.
+   */
+  selected: string[];
+}
+/**
+ * One persisted multi-run with its full record (`GET /v1/backtests/multi/{run_id}`). `aggregate` is null when no instrument completed; `resolution` is null before the runs resolved it.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiRun".
+ */
+export interface MultiRun {
+  run_id: MultiRunId;
+  /**
+   * The script every instrument ran.
+   */
+  script_id: string;
+  /**
+   * Pinned script version, 0 for catalog scripts.
+   */
+  version: number;
+  /**
+   * Language the script runs in.
+   */
+  language: string;
+  /**
+   * The chart timeframe of the runs.
+   */
+  timeframe: string;
+  /**
+   * Requested window start, or null.
+   */
+  from_ms: number | null;
+  /**
+   * Requested window end, or null.
+   */
+  to_ms: number | null;
+  status: MultiRunStatus;
+  created_at_ms: TimestampMs;
+  updated_at_ms: TimestampMs;
+  /**
+   * Job-level failure reason, otherwise null.
+   */
+  error: string | null;
+  /**
+   * The per-instrument run settings: limit, initial equity, commission and slippage, account currency and rf.
+   */
+  settings: {
+    [k: string]: JsonValue | undefined;
+  };
+  /**
+   * The script input values the runs used.
+   */
+  inputs: {
+    [k: string]: JsonValue | undefined;
+  };
+  selection: MultiRunSelection;
+  /**
+   * How the selection expanded; null before the runs resolved it.
+   */
+  resolution: MultiResolution | null;
+  /**
+   * The aggregate's annualisation convention; null when no instrument completed.
+   */
+  periods_per_year: number | null;
+  /**
+   * One entry per selected instrument, in run order.
+   */
+  outcomes: MultiRunOutcomeItem[];
+  /**
+   * The aggregate report bundle; null when no instrument completed.
+   */
+  aggregate: MultiBundle | null;
+  /**
+   * Pooling and convention warnings of the run.
+   */
+  warnings: string[];
+}
+/**
+ * One multi-run as the history list shows it (`GET /v1/backtests/multi`).
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiRunItem".
+ */
+export interface MultiRunItem {
+  run_id: MultiRunId;
+  /**
+   * The script every instrument ran.
+   */
+  script_id: string;
+  /**
+   * Pinned script version, 0 for catalog scripts.
+   */
+  version: number;
+  /**
+   * Language the script runs in.
+   */
+  language: string;
+  /**
+   * The chart timeframe of the runs.
+   */
+  timeframe: string;
+  /**
+   * Requested window start, or null.
+   */
+  from_ms: number | null;
+  /**
+   * Requested window end, or null.
+   */
+  to_ms: number | null;
+  status: MultiRunStatus;
+  /**
+   * Instruments the selection resolved to; 0 before the resolution.
+   */
+  instruments: number;
+  /**
+   * Instruments whose run completed.
+   */
+  completed: number;
+  /**
+   * Instruments captured as errors.
+   */
+  failed: number;
+  created_at_ms: TimestampMs;
+  updated_at_ms: TimestampMs;
+  /**
+   * Job-level failure reason, otherwise null.
+   */
+  error: string | null;
+}
+/**
+ * Answer of `GET /v1/backtests/multi`.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiRunList".
+ */
+export interface MultiRunList {
+  /**
+   * The tenant's persisted multi-runs, newest first.
+   */
+  runs: MultiRunItem[];
+}
+/**
+ * Answer of `POST /v1/backtests/multi` (202): the new multi-run id to poll.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiRunLaunch".
+ */
+export interface MultiRunLaunch {
+  run_id: MultiRunId;
+  /**
+   * The resolved script id.
+   */
+  script_id: string;
+  /**
+   * The pinned script version, 0 for catalog scripts.
+   */
+  version: number;
+  /**
+   * Always `pending` at launch.
+   */
+  status: 'pending';
+  created_at_ms: TimestampMs;
+}
+/**
+ * Body of `POST /v1/backtests/multi`. The selection is the union of explicit ids, preset-group expansions and watchlist expansions, de-duplicated in that order; at least one source must be non-empty (a validator JSON Schema cannot express). Per-instrument runs reuse the single-run settings unchanged.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "MultiRunRequest".
+ */
+export interface MultiRunRequest {
+  /**
+   * Tenant slug, `builtin:<id>` or `plugin:<entry>:<id>`.
+   */
+  script_id: string;
+  /**
+   * Pinned script version, or latest when omitted.
+   */
+  version?: number | null;
+  tf: Timeframe;
+  /**
+   * Maximum closed bars per instrument run.
+   */
+  limit?: number;
+  /**
+   * Optional inclusive UTC epoch millisecond window start.
+   */
+  from_ms?: number | null;
+  /**
+   * Optional exclusive UTC epoch millisecond window end.
+   */
+  to_ms?: number | null;
+  /**
+   * JSON input values overriding the version's defaults.
+   */
+  inputs?: {
+    [k: string]: JsonValue | undefined;
+  };
+  /**
+   * Positive initial simulated cash per instrument.
+   */
+  initial_equity?: number;
+  /**
+   * Commission in basis points per simulated fill.
+   */
+  commission_bps?: number;
+  /**
+   * Adverse slippage in basis points per fill.
+   */
+  slippage_bps?: number;
+  /**
+   * Explicitly selected instrument ids.
+   */
+  instrument_ids?: InstrumentId[];
+  /**
+   * Preset group ids to expand through the resolver.
+   */
+  group_ids?: string[];
+  /**
+   * Optional membership cap handed to every group resolver call (top-N style groups).
+   */
+  group_top_n?: number | null;
+  /**
+   * Watchlist ids to expand through the resolver.
+   */
+  watchlist_ids?: string[];
+  /**
+   * Currency code every equity curve is pooled in.
+   */
+  account_currency?: string;
+  /**
+   * Annualised risk-free rate; zero disables the adjustment.
+   */
+  rf?: number;
+}
+/**
+ * One preset group as the catalogue lists it. `rule_kind` is how membership resolves: `static_ids`, `top_n_by_market_cap`, `index_constituents` or `asset_class_filter`.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "PresetSummary".
+ */
+export interface PresetSummary {
+  /**
+   * Stable preset id such as `crypto-top-n`.
+   */
+  group_id: string;
+  /**
+   * Human-readable name.
+   */
+  name: string;
+  /**
+   * One line on what the group covers.
+   */
+  description: string;
+  /**
+   * How membership resolves.
+   */
+  rule_kind: string;
+}
+/**
+ * A saved user group. `revision` grows by one on every change; `description` is empty when unset; `instrument_ids` is empty for a preset reference.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "UserGroup".
+ */
+export interface UserGroup {
+  group_id: UserGroupId;
+  /**
+   * Group name, 1 to 64 characters.
+   */
+  name: string;
+  /**
+   * Free text; empty when unset.
+   */
+  description: string;
+  /**
+   * Preset the group mirrors, or null.
+   */
+  preset_id: string | null;
+  /**
+   * Explicit members in order; empty for a preset reference.
+   *
+   * @maxItems 1000
+   */
+  instrument_ids: InstrumentId[];
+  /**
+   * Grows by one on every change.
+   */
+  revision: number;
+  created_at_ms: TimestampMs;
+  updated_at_ms: TimestampMs;
+}
+/**
+ * Body of `POST /v1/instrument-groups` and its `PUT`. Exactly one of `instrument_ids` or `preset_id` is required; on `PUT` a `revision` newer than the stored one answers 409 `CONFLICT`.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "UserGroupInput".
+ */
+export interface UserGroupInput {
+  /**
+   * Group name, 1 to 64 characters.
+   */
+  name: string;
+  /**
+   * Free text; null keeps the stored one on a `PUT`.
+   */
+  description?: string | null;
+  /**
+   * Preset the group mirrors, or null for an explicit set.
+   */
+  preset_id?: string | null;
+  /**
+   * Explicit member ids; null keeps the stored source on a `PUT`.
+   */
+  instrument_ids?: InstrumentId[] | null;
+  /**
+   * On `PUT`, the revision the change was made from; a newer stored revision answers 409.
+   */
+  revision?: number | null;
+}
+/**
+ * The group catalogue for one caller (`GET /v1/instrument-groups`).
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "InstrumentGroupList".
+ */
+export interface InstrumentGroupList {
+  /**
+   * System presets in the crate's declaration order.
+   */
+  presets: PresetSummary[];
+  /**
+   * The caller's own groups, oldest first.
+   */
+  user_groups: UserGroup[];
+  as_of_ms: TimestampMs;
+}
+/**
+ * One resolved group (`GET /v1/instrument-groups/{group_id}/instruments?top_n=`). `rule` is the rule snapshot as it resolved, straight from the Rust resolver: `{kind: static_ids, ids}`, `{kind: top_n_by_market_cap, default_n}`, `{kind: index_constituents}` or `{kind: asset_class_filter, asset_classes, market_types, venues}`.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "ResolvedGroup".
+ */
+export interface ResolvedGroup {
+  /**
+   * The group the members were resolved for.
+   */
+  group_id: string;
+  /**
+   * Resolved instrument ids in the resolver's order.
+   */
+  members: InstrumentId[];
+  resolved_at_ms: TimestampMs;
+  /**
+   * The rule snapshot as it resolved.
+   */
+  rule: {
+    [k: string]: JsonValue | undefined;
+  };
+}
 /**
  * One trading session [open_ms, close_ms).
  *

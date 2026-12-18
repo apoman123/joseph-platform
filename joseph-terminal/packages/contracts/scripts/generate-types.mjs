@@ -137,7 +137,13 @@ async function main() {
     allErrors: false,
     code: {source: true},
   });
-  for (const name of ['common', 'workspace', 'strategy-report']) {
+  for (const name of [
+    'common',
+    'python-scripts',
+    'workspace',
+    'strategy-report',
+    'backtest-multi',
+  ]) {
     validator.addSchema(
       JSON.parse(readFileSync(join(SCHEMA_DIR, `${name}.schema.json`), 'utf8'))
     );
@@ -160,7 +166,19 @@ async function main() {
     $id: 'strategy-report-validation',
     $ref: `${reportId}#/$defs/StrategyReportOutput`,
   });
-  const validationSource = `${BANNER}\n${standaloneCode(validator, {workspaceValid: 'workspace-validation', drawingValid: 'drawing-validation', strategyReportValid: 'strategy-report-validation'})}\n`;
+  const multiId = JSON.parse(
+    readFileSync(join(SCHEMA_DIR, 'backtest-multi.schema.json'), 'utf8')
+  ).$id;
+  validator.addSchema({
+    $id: 'multi-bundle-validation',
+    $ref: `${multiId}#/$defs/MultiBundle`,
+  });
+  const validationSource = `${BANNER}\n${standaloneCode(validator, {
+  workspaceValid: 'workspace-validation',
+  drawingValid: 'drawing-validation',
+  strategyReportValid: 'strategy-report-validation',
+  multiBundleValid: 'multi-bundle-validation',
+})}\n`;
   if (check) {
     const current = readFileSync(OUTPUT, 'utf8');
     if (

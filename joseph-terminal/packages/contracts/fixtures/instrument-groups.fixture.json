@@ -1,0 +1,256 @@
+{
+  "schema": "backtest-multi.schema.json",
+  "definition": "InstrumentGroupList",
+  "valid": [
+    {
+      "presets": [
+        {
+          "group_id": "crypto-majors",
+          "name": "Crypto majors",
+          "description": "BTC, ETH and SOL spot on Binance — the platform's fixed majors set.",
+          "rule_kind": "static_ids"
+        },
+        {
+          "group_id": "crypto-top-n",
+          "name": "Crypto top N",
+          "description": "The N largest crypto instruments by market cap; N defaults to 50 and can be overridden per request.",
+          "rule_kind": "top_n_by_market_cap"
+        },
+        {
+          "group_id": "sp500",
+          "name": "S&P 500",
+          "description": "The supplied S&P 500 constituent set, intersected with the live instrument list.",
+          "rule_kind": "index_constituents"
+        },
+        {
+          "group_id": "us-equities",
+          "name": "US equities",
+          "description": "Equities listed on the US exchanges (nasdaq, nyse, cboe).",
+          "rule_kind": "asset_class_filter"
+        },
+        {
+          "group_id": "tw-equities",
+          "name": "TW equities",
+          "description": "Equities listed on the TW exchanges (twse, tpex).",
+          "rule_kind": "asset_class_filter"
+        },
+        {
+          "group_id": "perps",
+          "name": "Perpetuals",
+          "description": "Every perpetual-future instrument across all crypto venues.",
+          "rule_kind": "asset_class_filter"
+        },
+        {
+          "group_id": "treasury-rates",
+          "name": "Treasury rates",
+          "description": "Published treasury rate series (non-tradable rate instruments).",
+          "rule_kind": "asset_class_filter"
+        }
+      ],
+      "user_groups": [
+        {
+          "group_id": "ug_0123456789abcdef",
+          "name": "My basket",
+          "description": "",
+          "preset_id": null,
+          "instrument_ids": [
+            "binance:spot:BTCUSDT",
+            "mock:perp:ETHUSD"
+          ],
+          "revision": 1,
+          "created_at_ms": 1780272000000,
+          "updated_at_ms": 1780272000000
+        }
+      ],
+      "as_of_ms": 1780272000000
+    }
+  ],
+  "invalid": [
+    {
+      "presets": [
+        {
+          "group_id": "crypto-majors",
+          "name": "Crypto majors",
+          "description": "BTC, ETH and SOL spot on Binance — the platform's fixed majors set.",
+          "rule_kind": "static_ids"
+        },
+        {
+          "group_id": "crypto-top-n",
+          "name": "Crypto top N",
+          "description": "The N largest crypto instruments by market cap; N defaults to 50 and can be overridden per request.",
+          "rule_kind": "top_n_by_market_cap"
+        },
+        {
+          "group_id": "sp500",
+          "name": "S&P 500",
+          "description": "The supplied S&P 500 constituent set, intersected with the live instrument list.",
+          "rule_kind": "index_constituents"
+        },
+        {
+          "group_id": "us-equities",
+          "name": "US equities",
+          "description": "Equities listed on the US exchanges (nasdaq, nyse, cboe).",
+          "rule_kind": "asset_class_filter"
+        },
+        {
+          "group_id": "tw-equities",
+          "name": "TW equities",
+          "description": "Equities listed on the TW exchanges (twse, tpex).",
+          "rule_kind": "asset_class_filter"
+        },
+        {
+          "group_id": "perps",
+          "name": "Perpetuals",
+          "description": "Every perpetual-future instrument across all crypto venues.",
+          "rule_kind": "asset_class_filter"
+        },
+        {
+          "group_id": "treasury-rates",
+          "name": "Treasury rates",
+          "description": "Published treasury rate series (non-tradable rate instruments).",
+          "rule_kind": "asset_class_filter"
+        }
+      ],
+      "user_groups": [
+        {
+          "group_id": "ug_ZZZ",
+          "name": "My basket",
+          "description": "",
+          "preset_id": null,
+          "instrument_ids": [
+            "binance:spot:BTCUSDT",
+            "mock:perp:ETHUSD"
+          ],
+          "revision": 1,
+          "created_at_ms": 1780272000000,
+          "updated_at_ms": 1780272000000
+        }
+      ],
+      "as_of_ms": 1780272000000
+    },
+    {
+      "presets": [
+        {
+          "group_id": "crypto-majors",
+          "name": "Crypto majors",
+          "description": "BTC, ETH and SOL spot on Binance — the platform's fixed majors set."
+        },
+        {
+          "group_id": "crypto-top-n",
+          "name": "Crypto top N",
+          "description": "The N largest crypto instruments by market cap; N defaults to 50 and can be overridden per request.",
+          "rule_kind": "top_n_by_market_cap"
+        },
+        {
+          "group_id": "sp500",
+          "name": "S&P 500",
+          "description": "The supplied S&P 500 constituent set, intersected with the live instrument list.",
+          "rule_kind": "index_constituents"
+        },
+        {
+          "group_id": "us-equities",
+          "name": "US equities",
+          "description": "Equities listed on the US exchanges (nasdaq, nyse, cboe).",
+          "rule_kind": "asset_class_filter"
+        },
+        {
+          "group_id": "tw-equities",
+          "name": "TW equities",
+          "description": "Equities listed on the TW exchanges (twse, tpex).",
+          "rule_kind": "asset_class_filter"
+        },
+        {
+          "group_id": "perps",
+          "name": "Perpetuals",
+          "description": "Every perpetual-future instrument across all crypto venues.",
+          "rule_kind": "asset_class_filter"
+        },
+        {
+          "group_id": "treasury-rates",
+          "name": "Treasury rates",
+          "description": "Published treasury rate series (non-tradable rate instruments).",
+          "rule_kind": "asset_class_filter"
+        }
+      ],
+      "user_groups": [
+        {
+          "group_id": "ug_0123456789abcdef",
+          "name": "My basket",
+          "description": "",
+          "preset_id": null,
+          "instrument_ids": [
+            "binance:spot:BTCUSDT",
+            "mock:perp:ETHUSD"
+          ],
+          "revision": 1,
+          "created_at_ms": 1780272000000,
+          "updated_at_ms": 1780272000000
+        }
+      ],
+      "as_of_ms": 1780272000000
+    },
+    {
+      "presets": [
+        {
+          "group_id": "crypto-majors",
+          "name": "Crypto majors",
+          "description": "BTC, ETH and SOL spot on Binance — the platform's fixed majors set.",
+          "rule_kind": "static_ids"
+        },
+        {
+          "group_id": "crypto-top-n",
+          "name": "Crypto top N",
+          "description": "The N largest crypto instruments by market cap; N defaults to 50 and can be overridden per request.",
+          "rule_kind": "top_n_by_market_cap"
+        },
+        {
+          "group_id": "sp500",
+          "name": "S&P 500",
+          "description": "The supplied S&P 500 constituent set, intersected with the live instrument list.",
+          "rule_kind": "index_constituents"
+        },
+        {
+          "group_id": "us-equities",
+          "name": "US equities",
+          "description": "Equities listed on the US exchanges (nasdaq, nyse, cboe).",
+          "rule_kind": "asset_class_filter"
+        },
+        {
+          "group_id": "tw-equities",
+          "name": "TW equities",
+          "description": "Equities listed on the TW exchanges (twse, tpex).",
+          "rule_kind": "asset_class_filter"
+        },
+        {
+          "group_id": "perps",
+          "name": "Perpetuals",
+          "description": "Every perpetual-future instrument across all crypto venues.",
+          "rule_kind": "asset_class_filter"
+        },
+        {
+          "group_id": "treasury-rates",
+          "name": "Treasury rates",
+          "description": "Published treasury rate series (non-tradable rate instruments).",
+          "rule_kind": "asset_class_filter"
+        }
+      ],
+      "user_groups": [
+        {
+          "group_id": "ug_0123456789abcdef",
+          "name": "My basket",
+          "description": "",
+          "preset_id": null,
+          "instrument_ids": [
+            "binance:spot:BTCUSDT",
+            "mock:perp:ETHUSD"
+          ],
+          "revision": 1,
+          "created_at_ms": 1780272000000,
+          "updated_at_ms": 1780272000000
+        }
+      ],
+      "as_of_ms": 1780272000000,
+      "groups": []
+    }
+  ]
+}

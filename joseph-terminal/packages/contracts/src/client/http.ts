@@ -67,6 +67,12 @@ import type {
   ScreenerSetup,
   ScreenerSetupInput,
   ScreenerSetupList,
+  InstrumentGroupList,
+  MultiRun,
+  MultiRunLaunch,
+  MultiRunList,
+  MultiRunRequest,
+  ResolvedGroup,
 } from '../generated/contracts';
 import type {
   CandleQuery,
@@ -81,6 +87,7 @@ import type {
   WatchlistsClient,
   WorkspaceSetClient,
   ScreenerClient,
+  MultiClient,
 } from './ports';
 
 /** Error raised for non-2xx responses, carrying the contract error body. */
@@ -1313,5 +1320,94 @@ export class HttpWorkspaceSetClient implements WorkspaceSetClient {
     return this.http.request('PUT', '/v1/terminal/workspaces', undefined, {
       workspace_set: set,
     });
+  }
+}
+
+/**
+ * HTTP implementation of `MultiClient`: the market engine's multi-run
+ * (`/v1/backtests/multi`) and instrument-group routes
+ * (`/v1/instrument-groups`).
+ */
+export class HttpMultiClient implements MultiClient {
+  private readonly http: HttpTransport;
+
+  /**
+   * Creates the client.
+   * @param options Transport options for the market engine.
+   */
+  constructor(options: HttpClientOptions) {
+    this.http = new HttpTransport(options);
+  }
+
+  /**
+   * Lists the group catalogue (`GET /v1/instrument-groups`).
+   * @return The presets and the caller's user groups.
+   */
+  listInstrumentGroups(): Promise<InstrumentGroupList> {
+    return this.http.request('GET', '/v1/instrument-groups');
+  }
+
+  /**
+   * Resolves one preset or user group (`GET
+   * /v1/instrument-groups/{group_id}/instruments`).
+   * @param groupId Preset or user-group id.
+   * @param topN Optional top-N membership cap.
+   * @return The resolved members with their stamp and rule snapshot.
+   */
+  resolveGroup(groupId: string, topN?: number): Promise<ResolvedGroup> {
+    return this.http.request(
+      'GET',
+      `/v1/instrument-groups/${encodeURIComponent(groupId)}/instruments`,
+      topN === undefined ? undefined : {top_n: topN}
+    );
+  }
+
+  /**
+   * Launches one script over the selection as a background job (`POST
+   * /v1/backtests/multi`, answered 202).
+   * @param request Script, window, selection and simulation settings.
+   * @return The pending multi-run to poll.
+   */
+  launchMultiRun(request: MultiRunRequest): Promise<MultiRunLaunch> {
+    return this.http.request(
+      'POST',
+      '/v1/backtests/multi',
+      undefined,
+      request
+    );
+  }
+
+  /**
+   * Reads one multi-run with its outcomes and aggregate report (`GET
+   * /v1/backtests/multi/{run_id}`).
+   * @param runId Multi-run id.
+   * @return The stored run.
+   */
+  multiRunStatus(runId: string): Promise<MultiRun> {
+    return this.http.request(
+      'GET',
+      `/v1/backtests/multi/${encodeURIComponent(runId)}`
+    );
+  }
+
+  /**
+   * Lists the tenant's multi-runs, newest first (`GET
+   * /v1/backtests/multi`).
+   * @return The history list.
+   */
+  listMultiRuns(): Promise<MultiRunList> {
+    return this.http.request('GET', '/v1/backtests/multi');
+  }
+
+  /**
+   * Deletes one multi-run (`DELETE /v1/backtests/multi/{run_id}`).
+   * @param runId Multi-run id.
+   * @return Completion after deletion.
+   */
+  async deleteMultiRun(runId: string): Promise<void> {
+    await this.http.request(
+      'DELETE',
+      `/v1/backtests/multi/${encodeURIComponent(runId)}`
+    );
   }
 }

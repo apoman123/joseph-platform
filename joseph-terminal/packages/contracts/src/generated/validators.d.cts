@@ -25,3 +25,11 @@ export function drawingValid(value: unknown): boolean;
  * @return Whether the report, its fills and its waiting orders are valid.
  */
 export function strategyReportValid(value: unknown): boolean;
+
+/**
+ * Validates one multi-run's aggregate report bundle (`MultiBundle`)
+ * using precompiled JSON Schema rules.
+ * @param value Untrusted JSON value.
+ * @return Whether all twelve sections and their constraints are valid.
+ */
+export function multiBundleValid(value: unknown): boolean;

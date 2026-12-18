@@ -18,6 +18,7 @@ import {
   toolFeatures,
 } from '../features/drawing/drawing-feature';
 import {marketInfoFeature} from '../features/market-info/market-info-feature';
+import {MULTI_BACKTEST_FEATURE} from '../features/multi-backtest';
 import {PORTFOLIO_FEATURE} from '../features/portfolio';
 import {SCREENER_FEATURE} from '../features/screener';
 import {
@@ -81,6 +82,7 @@ export function extensionFeatures(): WebFeature[] {
     WATCHLIST_FEATURE,
     SCREENER_FEATURE,
     STRATEGY_FEATURE,
+    MULTI_BACKTEST_FEATURE,
     TRADING_FEATURE,
     ALERTS_FEATURE,
     PORTFOLIO_FEATURE,
