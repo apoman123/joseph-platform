@@ -2042,6 +2042,15 @@ impl PineStudy {
         self.g.strategy.as_deref().map(|s| &s.broker)
     }
 
+    /// Sets the simulation start: order commands on bars starting before
+    /// `ms` are dropped so indicators warm up without trading, matching
+    /// TradingView's backtest date range. Risk rules and cancels apply.
+    pub fn set_sim_start(&mut self, ms: i64) {
+        if let Some(s) = self.g.strategy.as_deref_mut() {
+            s.broker.set_sim_start(ms);
+        }
+    }
+
     /// Returns a strategy's Strategy Report after running on `bars` (the
     /// series it ran on, oldest first) at interval `tf`, with its fills and
     /// waiting orders; `None` for an indicator.

@@ -47,6 +47,10 @@ pub struct Instance {
     done: usize,
     /// Other studies' plots the linked inputs read.
     links: Links,
+    /// Simulation start (epoch ms): order commands on bars starting before
+    /// this are dropped as indicator warmup. Kept on the instance because
+    /// `recompute_until` rebuilds the committed study (and its broker).
+    sim_start_ms: Option<i64>,
 }
 
 impl std::fmt::Debug for Instance {
@@ -77,6 +81,7 @@ impl Instance {
             loaded: 0,
             done: 0,
             links: Vec::new(),
+            sim_start_ms: None,
         }
     }
 
@@ -88,6 +93,15 @@ impl Instance {
     /// Returns the normalized input values.
     pub fn inputs(&self) -> &Inputs {
         &self.inputs
+    }
+
+    /// Sets the simulation start: order commands on bars starting before
+    /// `ms` are dropped as indicator warmup, matching TradingView's
+    /// backtest date range. Stored on the instance so it survives the
+    /// committed-study rebuild inside `recompute_until`.
+    pub fn set_sim_start(&mut self, ms: i64) {
+        self.sim_start_ms = Some(ms);
+        self.committed.set_sim_start(ms);
     }
 
     /// Returns the output columns, one entry per bar.
@@ -211,6 +225,9 @@ impl Instance {
         stop: &AtomicBool,
     ) -> bool {
         self.committed = self.script.study(&self.inputs);
+        if let Some(ms) = self.sim_start_ms {
+            self.committed.set_sim_start(ms);
+        }
         self.forming = None;
         self.last_closed = None;
         self.done = 0;

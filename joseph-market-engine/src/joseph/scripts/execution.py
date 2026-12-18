@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import bisect
+import dataclasses
 import json
 from collections.abc import Mapping
 from collections.abc import Sequence
@@ -519,6 +520,8 @@ class ExecutionOperations(
             bundle["benchmark"] = data["benchmark"]
         if data.get("provisional_alerts"):
             bundle["provisional_alerts"] = True
+        if data.get("sim_start_ms") is not None:
+            bundle["sim_start_ms"] = data["sim_start_ms"]
         # Compiled for this chart, so syminfo.tickerid names its symbol.
         declaration = pine.declaration_of(
             version, libraries, data["instrument"]
@@ -615,6 +618,79 @@ class ExecutionOperations(
             data["benchmark"] = benchmark
         return benchmark
 
+    async def _warmup_batch(
+        self,
+        request: models.ScriptRun,
+        batch: market_service.CandleBatchResult,
+        script: resolution.ResolvedScript,
+        *,
+        supplied: bool,
+    ) -> market_service.CandleBatchResult:
+        """Prepends indicator-warmup bars before a strategy window.
+
+        TradingView's backtest date range computes indicators (EMA, …) over
+        the history before the window and starts the trade simulation at the
+        window start. Fetch the warmup bars and prepend them; the broker
+        drops order commands before sim_start_ms, so indicators warm up
+        without trading. Returns the batch unchanged when warmup does not
+        apply — a caller-supplied batch, a non-strategy script, or no window
+        start — or when the warmup fetch yields no bars.
+        """
+        if supplied or script.kind != "strategy" or request.from_ms is None:
+            return batch
+        # 500 bars converge EMA(20)'s seed to ~1e-22, far beyond any
+        # indicator here; TradingView warms on its full history.
+        warmup_bars = 500
+        with http.background():
+            warmup = await self.market_data.get_batch(
+                request.instrument_id,
+                request.tf,
+                from_ms=request.from_ms - warmup_bars * request.tf.duration_ms,
+                to_ms=request.from_ms,
+                limit=warmup_bars,
+            )
+        if not warmup.candles:
+            return batch
+        return dataclasses.replace(
+            batch,
+            candles=warmup.candles + batch.candles,
+            gaps=warmup.gaps + batch.gaps,
+        )
+
+    async def _execute_windowed(
+        self,
+        principal: identity.Principal,
+        script: resolution.ResolvedScript,
+        data: dict[str, Any],
+        from_ms: int | None,
+    ) -> dict[str, Any]:
+        """Runs the script and scopes the per-bar outputs to the window.
+
+        Warmup bars run through the engine so indicators converge, but they
+        are not part of the requested window. The equity curve and plot
+        series carry one point per bar and are capped at 5,000 by the
+        ScriptResult contract, so the warmup+window series are trimmed to
+        the window here or output validation fails. A ``None`` ``from_ms``
+        (no window start) leaves the outputs untouched.
+        """
+        result = dict(await self.execute(principal.tenant_id, script, data))
+        if from_ms is None:
+            return result
+        curve = result.get("equity_curve")
+        if isinstance(curve, list):
+            result["equity_curve"] = [
+                point for point in curve if point.get("time_ms", 0) >= from_ms
+            ]
+        for series in result.get("plots") or []:
+            points = series.get("points")
+            if isinstance(points, list):
+                series["points"] = [
+                    point
+                    for point in points
+                    if point.get("time_ms", 0) >= from_ms
+                ]
+        return result
+
     async def run(
         self,
         principal: identity.Principal,
@@ -672,7 +748,12 @@ class ExecutionOperations(
         run_checks._check_provisional(script.kind, request, provisional_alerts)
         run_checks._check_backtest_settings(script.kind, request)
         run_checks._check_persist(script, request, self._runs)
-        batch = source or await self.fetch(request)
+        batch = await self._warmup_batch(
+            request,
+            source or await self.fetch(request),
+            script,
+            supplied=source is not None,
+        )
         prepared = (
             self._source_bars(batch, request)
             if source is not None
@@ -718,6 +799,7 @@ class ExecutionOperations(
                 "commission_bps": request.commission_bps,
                 "slippage_bps": request.slippage_bps,
                 "overlay": script.overlay,
+                "sim_start_ms": request.from_ms,
             }
         )
         data.update(
@@ -730,7 +812,9 @@ class ExecutionOperations(
         benchmark = await self._attach_benchmark(data, script, request, bars)
         if provisional_alerts:
             data["provisional_alerts"] = True
-        result = dict(await self.execute(principal.tenant_id, script, data))
+        result = await self._execute_windowed(
+            principal, script, data, request.from_ms
+        )
         record = result.pop("backtest", None)
         if script.kind != "strategy" and (
             result.get("fills") or result.get("orders")

@@ -451,6 +451,21 @@ pub enum Command {
 impl Broker {
     /// Applies `command`.
     pub fn apply(&mut self, command: &Command) {
+        // On warmup bars — before the simulation start — TradingView's
+        // strategy tester does not simulate: the script runs so indicators
+        // warm up, but order commands are dropped. Cancels and risk rules
+        // are harmless config, so they still apply.
+        let places_order = matches!(
+            command,
+            Command::Entry(_)
+                | Command::Order(_)
+                | Command::Exit(_)
+                | Command::Close(_)
+                | Command::CloseAll(_)
+        );
+        if places_order && self.sim_start_ms.is_some_and(|start| self.time_ms < start) {
+            return;
+        }
         match command {
             Command::Entry(args) => self.entry(args),
             Command::Order(args) => self.order(args),

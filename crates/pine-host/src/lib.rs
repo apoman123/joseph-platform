@@ -191,6 +191,12 @@ pub struct RunRequest {
     /// `provisional_alerts`); otherwise only confirmed bars alert.
     #[serde(default)]
     pub provisional_alerts: bool,
+    /// Simulation start (epoch ms): order commands placed on bars that
+    /// start before this time are dropped, so indicators warm up without
+    /// trading, as TradingView's backtest date range does. `None` simulates
+    /// from the first bar.
+    #[serde(default)]
+    pub sim_start_ms: Option<i64>,
 }
 
 /// Returns one error diagnostic at `line` and `column` (each at least 1).
@@ -547,6 +553,7 @@ pub fn run(request: &RunRequest) -> Value {
     let inputs = inputs::values(&script, &request.inputs);
     let stop = &AtomicBool::new(false);
     let (script_ref, inputs_ref, bars_ref) = (&script, &inputs, &bars);
+    let sim_start = request.sim_start_ms;
     let (done_tx, done_rx) = mpsc::channel::<()>();
     let outcome = std::thread::scope(|scope| {
         scope.spawn(move || {
@@ -559,6 +566,9 @@ pub fn run(request: &RunRequest) -> Value {
             .stack_size(RUN_STACK)
             .spawn_scoped(scope, move || {
                 let mut instance = script_ref.instance(inputs_ref);
+                if let Some(ms) = sim_start {
+                    instance.set_sim_start(ms);
+                }
                 let finished = instance.recompute_until(bars_ref, tf, forming, stop);
                 (instance, finished)
             });

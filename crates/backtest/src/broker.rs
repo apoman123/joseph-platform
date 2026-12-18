@@ -146,6 +146,12 @@ pub struct Broker {
     /// The resumable path of a bar that recalculates on fills.
     #[serde(skip)]
     pub(crate) execution: Option<BarExecution>,
+    /// Simulation start (epoch ms): order commands placed on bars that
+    /// start before this time are dropped, so indicators warm up without
+    /// trading, as TradingView's backtest date range does. `None` simulates
+    /// from the first bar.
+    #[serde(default)]
+    pub(crate) sim_start_ms: Option<i64>,
 }
 
 impl Default for Broker {
@@ -184,6 +190,7 @@ impl Broker {
             peak: None,
             trough: None,
             execution: None,
+            sim_start_ms: None,
         }
     }
 
@@ -199,6 +206,13 @@ impl Broker {
     /// Returns the units of account currency per unit of symbol currency.
     pub fn fx_rate(&self) -> f64 {
         self.fx
+    }
+
+    /// Sets the simulation start: order commands placed on bars that start
+    /// before `ms` are dropped (indicator warmup), as TradingView's backtest
+    /// date range does. Cancels and risk rules still apply.
+    pub fn set_sim_start(&mut self, ms: i64) {
+        self.sim_start_ms = Some(ms);
     }
 
     /// Returns `value` in the symbol's currency converted to the account's
@@ -480,7 +494,9 @@ impl Broker {
 
     /// Runs TradingView's margin call at `price`: when available funds go
     /// negative, it liquidates four times the quantity that covers the
-    /// shortfall (so the next bars don't call again), at that price.
+    /// shortfall (so the next bars don't call again), at that price. When
+    /// the covering quantity rounds below one `min_qty` step — no partial
+    /// cover can be placed — TradingView liquidates the whole position.
     pub(crate) fn margin_call(&mut self, price: f64) {
         let pos = self.position_size();
         if pos == 0.0 || !price.is_finite() || price <= 0.0 {
@@ -502,9 +518,12 @@ impl Broker {
         } else {
             cover
         };
-        let size = (cover * 4.0).min(pos.abs());
+        let mut size = (cover * 4.0).min(pos.abs());
         if size <= 0.0 {
-            return;
+            // TradingView closes everything when the fourfold cover
+            // rounds to nothing; leaving the position would only call
+            // again on the next bars.
+            size = pos.abs();
         }
         let closed = self.close_lots("", size, price, MARGIN_CALL, MARGIN_CALL);
         if closed > 0.0 {
@@ -769,7 +788,18 @@ impl Broker {
                 let close_index = self.fills.len();
                 let mut filled = 0.0;
                 if opposite {
-                    // Reverse: close everything first.
+                    // Reverse: TradingView checks the new position's
+                    // margin against the equity the close leaves behind
+                    // and rejects the whole reversal when it does not
+                    // fit — the position is kept as is instead of being
+                    // closed and left open.
+                    let qty = order.qty.unwrap_or_else(|| self.default_qty(price));
+                    let have = self.equity_at(price);
+                    let need = qty * price * self.fx * self.props.margin_ratio(order.long);
+                    if need > have + 1e-9 * have.abs().max(1.0) {
+                        return 0.0;
+                    }
+                    // Close everything first.
                     let open = self.open_qty("");
                     filled += self.close_lots("", open, price, &order.id, &order.comment);
                 } else if pos != 0.0 && self.lots.len() >= self.props.pyramiding.max(1) as usize {

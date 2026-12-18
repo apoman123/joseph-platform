@@ -465,6 +465,63 @@ fn a_leveraged_long_is_margin_called() {
     assert_eq!(b.position_size(), 11.0);
 }
 
+/// A margin call whose covering quantity rounds below one step liquidates
+/// the whole position, as TradingView does.
+#[test]
+fn a_margin_call_that_cannot_cover_one_step_closes_everything() {
+    // Short 10 at 100 on 1,000 with 100% margin: funds are exactly 0.
+    let props = Props {
+        initial_capital: 1000.0,
+        min_qty: 1.0,
+        ..Props::default()
+    };
+    let data = bars(&[(100.0, 100.0, 100.0, 100.0), (100.0, 100.01, 100.0, 100.01)]);
+    let b = drive(&data, props, |i, b| {
+        if i == 0 {
+            b.entry(&EntryArgs::new("S", Direction::Short).qty(10.0));
+        }
+    });
+    // At 100.01 funds are 999.9 - 1,000.1 = -0.2; cover 0.002 truncates
+    // to 0 at step 1, so the whole 10-contract position is liquidated.
+    assert_eq!(b.margin_calls, [10.0]);
+    assert_eq!(b.position_size(), 0.0);
+    let call = &b.trades[0];
+    assert_eq!(
+        (call.exit_id.as_str(), call.qty, call.exit_price),
+        (MARGIN_CALL, 10.0, 100.01)
+    );
+    assert!(close_to(call.pnl, -0.1));
+}
+
+/// A reversal whose new position's margin does not fit the equity left
+/// behind by the close is rejected whole, as TradingView does: the
+/// position is kept instead of being closed and left open.
+#[test]
+fn a_reversal_that_cannot_be_afforded_keeps_the_position() {
+    // Short 10 at 100 on 2,000: a rise to 105 leaves 1,950 equity and
+    // 900 available — no margin call — but a 20-long reversal needs
+    // 2,100, more than the 1,950 the close leaves behind.
+    let props = Props {
+        initial_capital: 2000.0,
+        min_qty: 0.0,
+        ..Props::default()
+    };
+    let data = bars(&[
+        (100.0, 100.0, 100.0, 100.0),
+        (100.0, 100.0, 100.0, 100.0),
+        (100.0, 105.0, 100.0, 105.0),
+        (105.0, 105.0, 100.0, 105.0),
+    ]);
+    let b = drive(&data, props, |i, b| match i {
+        0 => b.entry(&EntryArgs::new("S", Direction::Short).qty(10.0)),
+        2 => b.entry(&EntryArgs::new("L", Direction::Long).qty(20.0)),
+        _ => {}
+    });
+    assert_eq!(b.position_size(), -10.0);
+    assert!(b.trades.is_empty());
+    assert!(b.margin_calls.is_empty());
+}
+
 /// `max_drawdown` closes everything and stops trading for good, in money
 /// or percent of peak equity.
 #[test]
