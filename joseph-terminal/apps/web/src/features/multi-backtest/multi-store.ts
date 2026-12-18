@@ -8,8 +8,9 @@
  * @fileoverview State of the multi-backtest side panel: the instrument
  * selection, the group catalogue with the chips' resolution stamps, the
  * script bar and the properties settings, and the launch that starts a
- * multi-run the progress view polls. The report view and the history
- * list extend this store in later phases.
+ * multi-run the progress view polls. The Multi Report view reads the
+ * deep-linked run id from this store; the side-panel history list
+ * keeps its own state.
  */
 
 import {

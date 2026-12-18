@@ -144,3 +144,192 @@
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
+/* Multi Report bottom panel: tiles, tables, bars and charts. */
+.reportTab {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.tiles {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+}
+
+.tile {
+  background: var(--swell);
+  border: 1px solid var(--fathom-soft);
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2);
+}
+
+.section h3 {
+  font-size: var(--text-md);
+  margin: 0;
+}
+
+.tableScroll {
+  overflow-x: auto;
+}
+
+.sortButton {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+.barRow {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.barLabel {
+  flex: 0 0 34%;
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barTrack {
+  background: var(--fathom-soft);
+  flex: 1;
+  height: 8px;
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+}
+
+.barFill:global(.j-pos) {
+  background: var(--bid);
+}
+
+.barFill:global(.j-neg) {
+  background: var(--ask);
+}
+
+.chartCard {
+  background: var(--swell);
+  border: 1px solid var(--fathom-soft);
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+}
+
+.chartTitle {
+  color: var(--chalk);
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+
+.chartSvg {
+  background: var(--chart-bg);
+  border: 1px solid var(--fathom-soft);
+  display: block;
+  height: auto;
+  width: 100%;
+}
+
+.chartGrid {
+  stroke: var(--fathom-soft);
+  stroke-width: 1;
+}
+
+.chartTick {
+  fill: var(--chart-text);
+  font-size: 10px;
+}
+
+.equityLine {
+  fill: none;
+  stroke: var(--bid);
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.heatmapBlock {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.heatmapHead {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.heatmapScroll {
+  max-height: 480px;
+  overflow: auto;
+}
+
+.heatmapGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.heatmapHeadRow,
+.heatmapRow {
+  display: grid;
+  gap: 2px;
+  width: max-content;
+}
+
+.heatmapHeadRow {
+  background: var(--hull);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.heatmapCorner {
+  background: var(--hull);
+  left: 0;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.heatmapHeadCell {
+  color: var(--haze-dim);
+  font-size: var(--text-xs);
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.heatmapRowLabel {
+  background: var(--hull);
+  color: var(--haze-dim);
+  font-size: var(--text-xs);
+  left: 0;
+  overflow: hidden;
+  position: sticky;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  z-index: 1;
+}
+
+.heatmapCell {
+  align-items: center;
+  border-radius: 2px;
+  color: var(--chalk);
+  display: flex;
+  font-size: 10px;
+  justify-content: center;
+  min-height: 22px;
+  overflow: hidden;
+  white-space: nowrap;
+}

@@ -7,10 +7,9 @@
 /**
  * @fileoverview Multi-backtest feature: launch one Strategy script over
  * many instruments at once and read their pooled aggregate report. Phase
- * 2a ships the working side panel — the instrument picker, the launch
- * control and the progress view; the Multi Report view and the history
- * entry arrive in a later phase; the two typed deep-link events are
- * already registered.
+ * 2b completes the feature: the side panel's multi-run history list and
+ * the Multi Report bottom panel the `multi-backtest.openReport` deep
+ * link opens.
  */
 
 import {createElement, type ReactNode} from 'react';
@@ -69,11 +68,12 @@ export const MULTI_BACKTEST_FEATURE: WebFeature = {
       return createElement(MultiBacktestPanel, {ctx: props.ctx, store});
     }
     /**
-     * Renders the bottom-panel placeholder bound to the feature's store.
+     * Renders the Multi Report bottom panel bound to the feature's store.
+     * @param props Slot props.
      * @return Element.
      */
-    function ReportSlot(): ReactNode {
-      return createElement(MultiReportPanel, {store});
+    function ReportSlot(props: WebSlotProps): ReactNode {
+      return createElement(MultiReportPanel, {ctx: props.ctx, store});
     }
     const view: WebView = SideSlot;
     const report: WebView = ReportSlot;

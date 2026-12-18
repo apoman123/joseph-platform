@@ -8,8 +8,9 @@
  * @fileoverview Strategy feature: Strategy scripts (built-in, plugin or
  * owned) with declared inputs, closed-bar backtests and activation in
  * alert, paper or shadow mode, and the Strategy Report of the strategies
- * on the chart in the bottom dock. Automatic live trading cannot be
- * enabled from here.
+ * on the chart in the bottom dock. A `strategy.openSavedRun` deep link
+ * from the multi-backtest feature opens a stored run's Strategy Report
+ * here. Automatic live trading cannot be enabled from here.
  */
 
 import {createElement} from 'react';
@@ -59,6 +60,22 @@ export const STRATEGY_FEATURE: WebFeature = {
     function ReportSlot(props: WebSlotProps) {
       return createElement(StrategyReportPanel, {ctx: props.ctx, controller});
     }
+    /**
+     * Asks the shell to show the Strategy Report panel, when the host
+     * provides the command (embeds and bare test contexts may not).
+     */
+    function showReportPanel(): void {
+      const offered = ctx.commands
+        .list()
+        .some(command => command.id === 'shell.showPanel');
+      if (!offered) return;
+      void ctx.commands
+        .execute('shell.showPanel', {
+          slot: 'bottom-panel',
+          id: 'strategy.report',
+        })
+        .catch(() => undefined);
+    }
     const view: WebView = StrategySlot;
     const report: WebView = ReportSlot;
     const disposers = [
@@ -75,6 +92,10 @@ export const STRATEGY_FEATURE: WebFeature = {
         order: 50,
         icon: 'chart',
         view: report,
+      }),
+      ctx.events.on('strategy.openSavedRun', payload => {
+        void controller.openSaved(payload.runId);
+        showReportPanel();
       }),
     ];
     return () => {

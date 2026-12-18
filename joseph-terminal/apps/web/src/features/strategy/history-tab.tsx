@@ -7,12 +7,15 @@
 /**
  * @fileoverview The Strategy panel's History tab: the tenant's stored
  * backtest runs, opening one in the Strategy Report, deleting one, and
- * selecting up to four for a side-by-side comparison.
+ * selecting up to four for a side-by-side comparison — plus the stored
+ * multi-runs, each deep-linking its aggregate report into the Multi
+ * Report bottom panel.
  */
 
 import type {
   BacktestRun,
   BacktestRunItem,
+  MultiRunItem,
   StrategyScript,
 } from '@joseph/contracts';
 import {formatFixed, formatUtcDateTime} from '@joseph/chart-trading';
@@ -58,6 +61,10 @@ export function HistoryTab({
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compare, setCompare] = useState<BacktestRun[] | null>(null);
   const [compareBusy, setCompareBusy] = useState(false);
+  const [multiRuns, setMultiRuns] = useState<MultiRunItem[]>([]);
+  const [multiLoaded, setMultiLoaded] = useState(false);
+  const [multiBusy, setMultiBusy] = useState(false);
+  const [multiError, setMultiError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -131,6 +138,24 @@ export function HistoryTab({
       setCompareBusy(false);
     }
   };
+
+  const loadMulti = useCallback(async () => {
+    setMultiBusy(true);
+    setMultiError(null);
+    try {
+      const list = await ctx.clients.multi.listMultiRuns();
+      setMultiRuns(list.runs);
+    } catch (err) {
+      setMultiError(errorMessage(err));
+    } finally {
+      setMultiBusy(false);
+      setMultiLoaded(true);
+    }
+  }, [ctx]);
+
+  useEffect(() => {
+    void loadMulti();
+  }, [loadMulti]);
 
   const titleOf = (scriptId: string) =>
     scripts.find(row => row.script_id === scriptId)?.title ?? scriptId;
@@ -229,6 +254,74 @@ export function HistoryTab({
           </tbody>
         </table>
       )}
+      <section
+        aria-label="Multi runs"
+        className={styles.historyMulti}
+        data-testid="multi-runs"
+      >
+        <div className={styles.historyMultiHead}>
+          <h3>Multi runs</h3>
+          {multiLoaded && multiRuns.length > 0 && (
+            <span className="j-muted">{multiRuns.length} stored</span>
+          )}
+        </div>
+        {multiError !== null && <Notice tone="danger">{multiError}</Notice>}
+        {multiBusy && !multiLoaded ? (
+          <p className="j-muted">Loading multi-runs…</p>
+        ) : multiLoaded && multiRuns.length === 0 ? (
+          <EmptyState title="No multi-runs">
+            Multi-instrument backtests you launch land here.
+          </EmptyState>
+        ) : (
+          multiRuns.length > 0 && (
+            <div className={styles.historyTableScroll}>
+              <table className="j-table" aria-label="Multi backtest runs">
+                <thead>
+                  <tr>
+                    <th scope="col">Created</th>
+                    <th scope="col">Script</th>
+                    <th scope="col">Instruments</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {multiRuns.map(run => (
+                    <tr
+                      key={run.run_id}
+                      data-testid={`multi-run-row-${run.run_id}`}
+                    >
+                      <td className="j-tabular">
+                        {formatUtcDateTime(run.created_at_ms)}
+                      </td>
+                      <td>{run.script_id}</td>
+                      <td className="j-tabular">
+                        {run.completed}/{run.instruments}
+                        {run.failed > 0 ? ` (${run.failed} failed)` : ''}
+                      </td>
+                      <td>{run.status}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="j-btn j-btn--sm"
+                          data-testid={`multi-run-open-${run.run_id}`}
+                          onClick={() =>
+                            void ctx.events.emit('multi-backtest.openReport', {
+                              runId: run.run_id,
+                            })
+                          }
+                        >
+                          Open report
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        )}
+      </section>
       {compare && compare.length >= 2 && (
         <ComparisonView
           runs={compare}

@@ -6,15 +6,16 @@
 
 /**
  * @fileoverview The multi-backtest side panel: the launch control (script
- * bar, properties, run), the instrument picker and the progress view of
- * the active multi-run. The history list and the report views arrive in
- * later phases.
+ * bar, properties, run), the instrument picker, the progress view of
+ * the active multi-run and the multi-run history list whose rows deep
+ * link into the Multi Report bottom panel.
  */
 
 'use client';
 import type {ReactNode} from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {InstrumentPicker} from './instrument-picker';
+import {MultiHistoryList} from './multi-history';
 import {MultiLaunch} from './multi-launch';
 import {MultiProgress} from './multi-progress';
 import type {MultiStore} from './multi-store';
@@ -55,6 +56,7 @@ export function MultiBacktestPanel({
         <MultiLaunch ctx={ctx} store={store} />
         <InstrumentPicker ctx={ctx} store={store} />
         <MultiProgress ctx={ctx} store={store} />
+        <MultiHistoryList ctx={ctx} />
         {state.requestedRunId !== null && (
           <p data-testid="multi-backtest.requested">
             Requested run: {state.requestedRunId}
