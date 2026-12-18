@@ -266,6 +266,16 @@ async def test_unmatched_caps_report_missing_data() -> None:
         await _service(coins=coins).resolve("crypto-top-n")
 
 
+async def test_binding_refusal_without_a_marker_stays_internal() -> None:
+    """A refusal naming no missing data is internal, not 422."""
+    groups = _service()
+    with pytest.raises(errors.JosephError) as caught:
+        # 2**64 overflows the binding's u64 top_n parameter.
+        await groups.resolve("crypto-top-n", top_n=2**64)
+    assert not isinstance(caught.value, errors.MissingDataError)
+    assert caught.value.code == "INTERNAL"
+
+
 async def test_sp500_joins_constituents_on_venue_market_id() -> None:
     """Constituent symbols join the registry rows by venue market id."""
     members = _Members(["BTCUSD", "ETHUSD"])

@@ -6,9 +6,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable
 from collections.abc import Sequence
 from typing import Any
+from typing import cast
 
 import pytest
 import sqlalchemy as sa
@@ -18,6 +20,7 @@ from joseph.domain import identity
 from joseph.domain import timeframes
 from joseph.platform import db
 from joseph.scripts import models
+from joseph.scripts import multi_backtest
 from joseph.scripts import multi_models
 from joseph.scripts import multi_runs
 from joseph.scripts import resolution
@@ -493,3 +496,72 @@ async def test_a_non_strategy_script_is_refused_at_launch() -> None:
     with pytest.raises(errors.ValidationFailedError):
         jobs.submit(TENANT, _request())
     assert jobs.list_runs(TENANT).runs == []
+
+
+class _HangingRunner(_FakeRunner):
+    """Multi-run stub blocking inside ``run`` until released.
+
+    Attributes:
+        entered: Set once the batch task is in flight.
+        release: Set by the test to let the batch finish.
+    """
+
+    def __init__(self) -> None:
+        """Starts with both control gates unset."""
+        super().__init__()
+        self.entered = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def run(
+        self,
+        principal: identity.Principal,
+        request: multi_models.MultiRunRequest,
+    ) -> multi_models.MultiRunResult:
+        """Signals entry, then waits for the release gate.
+
+        Args:
+            principal: The owner the batch would run for (unused).
+            request: The multi-run request (unused).
+
+        Returns:
+            An empty batch result once the gate opens.
+        """
+        self.entered.set()
+        await self.release.wait()
+        return _run_result([])
+
+
+async def test_cancelling_an_in_flight_batch_leaves_it_unfailed() -> None:
+    """Cancellation unwinds the task without marking the run failed."""
+    engine = _engine()
+    runner = _HangingRunner()
+    jobs = _jobs(engine, runner, ["mrun_a"])
+    jobs.submit(TENANT, _request())
+    await runner.entered.wait()
+    task = jobs._tasks["mrun_a"]
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    stored = jobs.get(TENANT, "mrun_a")
+    assert stored.status == "running"
+    assert stored.error is None
+
+
+def test_default_service_degrades_without_the_wheel(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Without the wheel the factory warns and returns None."""
+    monkeypatch.setattr(multi_backtest, "_MULTI_MODULE", "no_such_multi_wheel")
+    caplog.set_level(logging.WARNING)
+
+    made = multi_runs.default_service(
+        cast("Any", None),
+        cast("Any", None),
+        cast("Any", None),
+    )
+
+    assert made is None
+    assert "multi backtests disabled" in caplog.text

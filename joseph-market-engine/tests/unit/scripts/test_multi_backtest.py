@@ -795,3 +795,366 @@ def test_selection_cannot_be_empty() -> None:
         multi_models.MultiRunRequest(
             script_id="demo-strategy", tf=timeframes.Timeframe.H1
         )
+
+
+def _nonsense(_raw: str) -> str:
+    """Answers every bundle request with a JSON list.
+
+    Args:
+        _raw: The binding's JSON payload (unused).
+
+    Returns:
+        The binding's non-object reply.
+    """
+    return "[1, 2]"
+
+
+async def _boom_executor(
+    principal: identity.Principal,
+    script_id: str,
+    request: models.ScriptRun,
+) -> models.ScriptResult:
+    """Fails the named instrument with a plain runtime error.
+
+    Args:
+        principal: The owner (unused).
+        script_id: The script slug (unused).
+        request: The single-run request.
+
+    Returns:
+        A finished result for every instrument but the failing one.
+
+    Raises:
+        RuntimeError: For ``binance:perp:ETHUSDT``.
+    """
+    if request.instrument_id == "binance:perp:ETHUSDT":
+        raise RuntimeError("venue socket exploded " * 40)
+    curve = _curve([10000.0 + index for index in range(6)])
+    return _result(request.instrument_id, curve=curve)
+
+
+def test_missing_bundle_wheel_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Without the wheel and no injected binding, the service refuses."""
+    monkeypatch.setattr(multi_backtest, "_MULTI_MODULE", "no_such_wheel")
+    with pytest.raises(
+        ImportError, match="joseph_backtest_multi_py wheel is not installed"
+    ):
+        _service(_ok_executor)
+
+
+@pytest.mark.asyncio
+async def test_empty_group_expansion_is_refused() -> None:
+    """A group that resolves to nobody fails the run."""
+    request = multi_models.MultiRunRequest(
+        script_id="demo-strategy",
+        tf=timeframes.Timeframe.H1,
+        group_ids=["empty-group"],
+        account_currency="USDT",
+    )
+    service = _service(_ok_executor, groups=_StubGroups({}))
+
+    with pytest.raises(
+        errors.ValidationFailedError, match="resolved to no instruments"
+    ):
+        await service.run(PRINCIPAL, request)
+
+
+@pytest.mark.asyncio
+async def test_unwired_watchlist_resolver_is_refused() -> None:
+    """Citing watchlists without a resolver is an unsupported error."""
+    request = multi_models.MultiRunRequest(
+        script_id="demo-strategy",
+        tf=timeframes.Timeframe.H1,
+        watchlist_ids=["fx-majors"],
+        account_currency="USDT",
+    )
+    service = _service(_ok_executor)
+
+    with pytest.raises(errors.UnsupportedError):
+        await service.run(PRINCIPAL, request)
+
+
+@pytest.mark.asyncio
+async def test_non_object_bundle_reply_fails_loudly() -> None:
+    """A bundle reply that is not an object surfaces as a ValueError."""
+    request = multi_models.MultiRunRequest(
+        script_id="demo-strategy",
+        tf=timeframes.Timeframe.H1,
+        instrument_ids=["binance:spot:BTCUSDT"],
+        account_currency="USDT",
+    )
+    service = _service(_ok_executor, bundle=_nonsense)
+
+    with pytest.raises(ValueError, match="unexpected JSON"):
+        await service.run(PRINCIPAL, request)
+
+
+@pytest.mark.asyncio
+async def test_plain_instrument_failure_is_type_qualified() -> None:
+    """A non-Joseph failure is recorded as type-qualified text."""
+    request = multi_models.MultiRunRequest(
+        script_id="demo-strategy",
+        tf=timeframes.Timeframe.H1,
+        instrument_ids=["binance:spot:BTCUSDT", "binance:perp:ETHUSDT"],
+        account_currency="USDT",
+    )
+    service = _service(_boom_executor, quotes=QUOTES)
+
+    outcome = await service.run(PRINCIPAL, request)
+
+    by_id = {entry.instrument_id: entry for entry in outcome.outcomes}
+    failed = by_id["binance:perp:ETHUSDT"]
+    assert failed.error is not None
+    assert failed.error.startswith("RuntimeError:")
+    assert len(failed.error) == 500
+    assert by_id["binance:spot:BTCUSDT"].result is not None
+
+
+def test_currency_warnings_skip_metadataless_slots() -> None:
+    """A slot without metadata contributes no currency warning."""
+    request = multi_models.MultiRunRequest(
+        script_id="demo-strategy",
+        tf=timeframes.Timeframe.H1,
+        instrument_ids=["binance:spot:BTCUSDT"],
+        account_currency="USD",
+    )
+    bare = multi_backtest._InstrumentRun(
+        outcome=multi_models.MultiInstrumentOutcome(
+            instrument_id="binance:spot:BTCUSDT",
+            result=_result(
+                "binance:spot:BTCUSDT", curve=_curve([10000.0, 10010.0])
+            ),
+        ),
+        meta=None,
+    )
+    quoted = multi_backtest._InstrumentRun(
+        outcome=multi_models.MultiInstrumentOutcome(
+            instrument_id="binance:perp:ETHUSDT",
+            result=_result(
+                "binance:perp:ETHUSDT", curve=_curve([10000.0, 10020.0])
+            ),
+        ),
+        meta=multi_backtest.InstrumentMeta(
+            venue="binance",
+            asset_class="CRYPTO",
+            market_type="perp",
+            quote="USDT",
+        ),
+    )
+
+    warnings = multi_backtest._currency_warnings(request, [bare, quoted])
+
+    assert len(warnings) == 1
+    assert "binance:perp:ETHUSDT" in warnings[0]
+    assert "USDT" in warnings[0]
+
+
+@pytest.mark.asyncio
+async def test_window_ignores_curveless_completions() -> None:
+    """The window anchors on the curves that do exist."""
+    results = {
+        "binance:spot:BTCUSDT": _result(
+            "binance:spot:BTCUSDT",
+            curve=_curve([10000.0 + index * 10 for index in range(6)]),
+        ),
+        "binance:perp:ETHUSDT": _result("binance:perp:ETHUSDT"),
+    }
+    request = multi_models.MultiRunRequest(
+        script_id="demo-strategy",
+        tf=timeframes.Timeframe.H1,
+        instrument_ids=["binance:spot:BTCUSDT", "binance:perp:ETHUSDT"],
+        account_currency="USDT",
+    )
+    service = _service(_FixedExecutor(results), quotes=QUOTES)
+
+    outcome = await service.run(PRINCIPAL, request)
+
+    assert outcome.aggregate is not None
+    assert outcome.aggregate.meta.from_ms == BASE_MS
+    assert outcome.aggregate.meta.to_ms == BASE_MS + 5 * HOUR_MS
+    assert outcome.aggregate.meta.instruments == 2
+
+
+@pytest.mark.asyncio
+async def test_curveless_batch_cannot_anchor_the_window() -> None:
+    """Completed runs without curves cannot anchor the window."""
+    results = {"binance:spot:BTCUSDT": _result("binance:spot:BTCUSDT")}
+    request = multi_models.MultiRunRequest(
+        script_id="demo-strategy",
+        tf=timeframes.Timeframe.H1,
+        instrument_ids=["binance:spot:BTCUSDT"],
+        account_currency="USDT",
+    )
+    service = _service(_FixedExecutor(results), quotes=QUOTES)
+
+    with pytest.raises(
+        errors.ValidationFailedError, match="carry no equity curve"
+    ):
+        await service.run(PRINCIPAL, request)
+
+
+def test_periods_skip_resultless_slots() -> None:
+    """The annualisation loop skips slots whose run failed."""
+    request = multi_models.MultiRunRequest(
+        script_id="demo-strategy",
+        tf=timeframes.Timeframe.H1,
+        instrument_ids=["binance:spot:BTCUSDT"],
+        account_currency="USDT",
+    )
+    failed = multi_backtest._InstrumentRun(
+        outcome=multi_models.MultiInstrumentOutcome(
+            instrument_id="binance:perp:ETHUSDT", error="no closed candles"
+        ),
+        meta=None,
+    )
+    done = multi_backtest._InstrumentRun(
+        outcome=multi_models.MultiInstrumentOutcome(
+            instrument_id="binance:spot:BTCUSDT",
+            result=_result(
+                "binance:spot:BTCUSDT",
+                curve=_curve([10000.0 + index for index in range(6)]),
+            ),
+        ),
+        meta=multi_backtest.InstrumentMeta(
+            venue="binance",
+            asset_class="CRYPTO",
+            market_type="spot",
+            quote="USDT",
+        ),
+    )
+
+    periods, warning = multi_backtest._periods_per_year(
+        request, [failed, done], BASE_MS + 5 * HOUR_MS
+    )
+
+    assert periods == pytest.approx(8760.0)
+    assert warning is None
+
+
+def test_payload_drops_incomplete_slots() -> None:
+    """Slots missing a result or metadata never reach the bundle."""
+    request = multi_models.MultiRunRequest(
+        script_id="demo-strategy",
+        tf=timeframes.Timeframe.H1,
+        instrument_ids=["binance:spot:BTCUSDT"],
+        account_currency="USDT",
+    )
+    meta = multi_backtest.InstrumentMeta(
+        venue="binance",
+        asset_class="CRYPTO",
+        market_type="spot",
+        quote="USDT",
+    )
+    resultless = multi_backtest._InstrumentRun(
+        outcome=multi_models.MultiInstrumentOutcome(
+            instrument_id="binance:perp:ETHUSDT", error="no closed candles"
+        ),
+        meta=meta,
+    )
+    metaless = multi_backtest._InstrumentRun(
+        outcome=multi_models.MultiInstrumentOutcome(
+            instrument_id="binance:spot:BTCUSDT",
+            result=_result(
+                "binance:spot:BTCUSDT", curve=_curve([10000.0, 10010.0])
+            ),
+        ),
+        meta=None,
+    )
+
+    payload = multi_backtest._bundle_payload(
+        request, [resultless, metaless], BASE_MS, BASE_MS + HOUR_MS, 8760.0
+    )
+
+    assert payload["instruments"] == []
+    assert payload["meta"]["instruments"] == 0
+
+
+def test_starting_equity_falls_back_to_the_request() -> None:
+    """Without the metric, the row starts from the request's equity."""
+    request = multi_models.MultiRunRequest(
+        script_id="demo-strategy",
+        tf=timeframes.Timeframe.H1,
+        instrument_ids=["binance:spot:BTCUSDT"],
+        initial_equity=20000.0,
+        account_currency="USDT",
+    )
+    bare = _result(
+        "binance:spot:BTCUSDT",
+        curve=_curve([20000.0 + index * 10 for index in range(6)]),
+    ).model_copy(update={"metrics": {"final_equity": 20005.0}})
+    meta = multi_backtest.InstrumentMeta(
+        venue="binance",
+        asset_class="CRYPTO",
+        market_type="spot",
+        quote="USDT",
+    )
+
+    row = multi_backtest._instrument_payload(request, bare, meta)
+
+    assert row["initial_equity"] == 20000.0
+
+
+@pytest.mark.asyncio
+async def test_malformed_reports_fall_back_to_plain_trades() -> None:
+    """Report shapes the parser rejects leave trades on fallbacks."""
+    trades = [
+        _trade(BASE_MS, exit_ms=BASE_MS + HOUR_MS, pnl=120.0),
+        _trade(BASE_MS + HOUR_MS, pnl=None),
+    ]
+    curve = _curve([10000.0 + index * 10 for index in range(6)])
+    results = {
+        "binance:spot:BTCUSDT": _result(
+            "binance:spot:BTCUSDT",
+            trades=trades,
+            curve=curve,
+            strategy={"report": "not-a-dict"},
+        ),
+        "binance:perp:ETHUSDT": _result(
+            "binance:perp:ETHUSDT",
+            trades=trades,
+            curve=curve,
+            strategy={"report": {"trades": "not-a-list"}},
+        ),
+        "binance:spot:SOLUSDT": _result(
+            "binance:spot:SOLUSDT",
+            trades=trades,
+            curve=curve,
+            strategy={"report": {"trades": ["not-a-dict"]}},
+        ),
+    }
+    request = multi_models.MultiRunRequest(
+        script_id="demo-strategy",
+        tf=timeframes.Timeframe.H1,
+        instrument_ids=[
+            "binance:spot:BTCUSDT",
+            "binance:perp:ETHUSDT",
+            "binance:spot:SOLUSDT",
+        ],
+        account_currency="USDT",
+    )
+    service = _service(_FixedExecutor(results), quotes=QUOTES)
+
+    outcome = await service.run(PRINCIPAL, request)
+
+    assert outcome.aggregate is not None
+    tags = {stat.tag: stat for stat in outcome.aggregate.tags.by_exit_reason}
+    assert tags["signal"].count == 3
+    assert tags[""].count == 3
+    assert len(outcome.aggregate.open_trades) == 3
+    assert all(
+        row.pnl == pytest.approx(0.0) for row in outcome.aggregate.open_trades
+    )
+
+
+def test_profit_guard_rejects_unusable_values() -> None:
+    """Only finite numeric profits reach the crate."""
+    trade = _trade(BASE_MS, pnl=None)
+    guard = multi_backtest._trade_pnl
+
+    assert guard(trade, {"profit": True}, True) == 0.0
+    assert guard(trade, {"profit": "lots"}, True) == 0.0
+    assert guard(trade, {"profit": float("inf")}, True) == 0.0
+    assert guard(trade, {"profit": float("nan")}, True) == 0.0
+    assert guard(trade, {"profit": 12.5}, True) == 12.5
