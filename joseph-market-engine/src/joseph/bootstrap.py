@@ -46,6 +46,7 @@ from joseph.api.routers import alerts as alerts_router
 from joseph.api.routers import backtests as backtests_router
 from joseph.api.routers import heatmap as heatmap_router
 from joseph.api.routers import instrument_groups as instrument_groups_router
+from joseph.api.routers import multi_backtests as multi_backtests_router
 from joseph.api.routers import screening as screening_router
 from joseph.api.routers import script_jobs as script_jobs_router
 from joseph.api.routers import scripts as scripts_router
@@ -112,6 +113,7 @@ from joseph.scripts import catalog as script_catalog
 from joseph.scripts import compare as compare_module
 from joseph.scripts import jobs as script_jobs
 from joseph.scripts import live_alerts
+from joseph.scripts import multi_runs
 from joseph.scripts import repository as script_repository
 from joseph.scripts import runner as script_runner
 from joseph.scripts import runs as run_history
@@ -1013,6 +1015,26 @@ def create_application(  # noqa: PLR0915 - composition root wires linearly
             groups, user_groups, deps.get_principal
         )
     )
+    # Multi-instrument backtests launch as background jobs over the
+    # same script service; a deployment without the multi bundle wheel
+    # degrades to no routes, the way analytics degrades without its
+    # provider.
+    multi_service = multi_runs.default_service(
+        scripts,
+        multi_runs.GroupResolverAdapter(groups),
+        multi_runs.WatchlistResolverAdapter(watchlists),
+    )
+    if multi_service is not None:
+        multi_jobs = multi_runs.MultiRunJobs(
+            multi=multi_service,
+            store=multi_runs.MultiRunStore(built.engine, built.clock.now_ms),
+            history=backtest_history,
+            resolve=scripts.resolve,
+            now_ms=built.clock.now_ms,
+        )
+        routers.append(
+            multi_backtests_router.build_router(multi_jobs, deps.get_principal)
+        )
     routers.append(
         backtests_router.build_router(backtest_history, deps.get_principal)
     )

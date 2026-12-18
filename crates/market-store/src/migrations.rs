@@ -84,6 +84,16 @@ const MIGRATIONS: &[Migration] = &[
             "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0007_backtest_runs.sql"
         ),
     },
+    Migration {
+        version: 8,
+        name: "multi_backtest_runs",
+        sqlite: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/sqlite/0008_multi_backtest_runs.sql"
+        ),
+        postgres: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0008_multi_backtest_runs.sql"
+        ),
+    },
 ];
 
 /// The Market database's migration catalog.
