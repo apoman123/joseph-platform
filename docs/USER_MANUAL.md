@@ -21,8 +21,8 @@ DEMO instruments: `mock:perp:BTCUSD`, `ETHUSD`, `SOLUSD`; `mock:stock:ACME` (NYS
 | Top bar | Instrument, timeframes, style, scale, *Indicators*, *Layout*, compare, templates, replay, screenshot, data badge, order mode, theme, ⌘K |
 | Left toolbar | Pointer, eraser, drawing tools, measure, zoom, undo/redo, magnet, stay in drawing mode, lock all, hide all, remove drawings |
 | Centre | 1, 2, 4 or 8 charts |
-| Side panel | Market, Watchlist, Screener, Strategy, Objects, Order ticket |
-| Bottom panel | Positions, Orders, Executions, Order history, Alerts, Notifications, Strategy Report, Audit, Risk controls, Accounts, Data health |
+| Side panel | Market, Watchlist, Screener, Strategy, Multi backtest, Objects, Order ticket |
+| Bottom panel | Positions, Orders, Executions, Order history, Alerts, Notifications, Strategy Report, Multi Report, Audit, Risk controls, Accounts, Data health |
 | Status bar | Venue feed health, UTC clock, chart attribution, licences |
 
 Pane headers show instrument, timeframe, bar-close countdown, market status, link group (*Link A–D*: linked charts follow each other), feed menu (*Auto feed*, *WebSocket*, *REST polling*), OHLC and data badge. Panels collapse; drag edges and chart gaps to resize.
@@ -342,6 +342,29 @@ The currency and *%* buttons show money metrics as amounts, percentages or both.
 **Strategy properties.** *Strategy properties* opens the strategy's properties, each starting at the value the strategy runs with (its `strategy()` declaration unless you changed it): initial capital, base currency, order size (contracts, cash or % of equity), pyramiding, commission (%, per contract or per order), slippage in ticks, margin for long and short positions, recalculation (*After order is filled*, *On every tick*), fills (*Use bar magnifier*, *On bar close*; runs always use standard OHLC bars) and a backtest range in UTC, which runs the strategy on the bars inside it only. *Style* sets the execution marks: *Trades on chart*, *Signal labels*, *Quantity* and the long, short and exit colours. *OK* reruns the strategy; *Reset to script values* drops every change. Python and Rust strategies refuse *After order is filled*, *On every tick*, *Use bar magnifier* and another base currency, which only Pine strategies support yet. A strategy on a chart saves its properties with the chart in the workspace; the Strategy panel's backtest keeps them per strategy in this browser.
 
 **Execution marks.** A strategy on the chart marks each fill with an arrow at its price: buys below pointing up in the long colour, sells above pointing down in the short colour, exits in the exit colour. Labels give the signal name and the signed quantity; a reversal is one arrow with the total quantity and both signals. Marks follow bar replay.
+
+### Multi-backtest
+
+*Multi backtest* (side panel) runs one Strategy script over many instruments in a single operation — preset groups, watchlists or an explicit selection — and returns every instrument's own Strategy Report plus one pooled aggregate report. Each instrument runs through the unchanged single-instrument path, so its report is identical to running that instrument alone; the engine computes the aggregate in Rust and reuses the pinned metric conventions ([contract, group semantics and the aggregate's sections](MULTI_BACKTEST.md)).
+
+**Launch.** Pick the *Strategy script* (built-ins, plugins and your own scripts), the *Timeframe* and the *Closed bars* per instrument (50–2000, default 500). *Properties…* opens the same strategy-properties dialog as the single-instrument backtest and the panel labels the applied settings; only the initial capital, a percent commission, the base currency and the UTC backtest range reach a multi-run yet — the other property fields and the script's inputs have no multi-run channel, so runs use the script's declared defaults. *Run multi-backtest* stays disabled until a script and at least one instrument are selected; the launch call returns at once with the new run id while the batch works in the background. The engine runs at most two multi-runs at once and refuses a further launch until one finishes.
+
+**Instrument picker.** Market-group tabs (*All*, *Crypto*, *FX, commodities & RWA*, *Taiwan stocks*, *US stocks*, *India stocks*, *Bonds & rates*) and a *Venue* filter narrow a search over every connected venue; each result is one venue's contract with a checkbox. Group chips list the presets (*Crypto majors*, *Crypto top N*, *S&P 500*, *US equities*, *TW equities*, *Perpetuals*, *Treasury rates*) next to your own groups; clicking a chip resolves it and folds its members into the selection, labelling the count and the resolution time in UTC — *Crypto top N* carries a membership-cap field, and a group whose rule needs runtime data the deployment lacks is refused with the reason, never a silent empty group. *Import from watchlist* appends a saved list's instruments. The selection is de-duplicated across every source; *Selected N* removes rows one by one or *Clear all*.
+
+**Progress.** While the run works, the panel polls once per second: a done/total line and one row per instrument — *pending*, *complete* or *failed* with its error entry, since a failing instrument never aborts the batch. Completed rows carry the stored single-run id and an *Open report* button into that instrument's Strategy Report; *Open aggregate report* opens the Multi Report once the run completes. A running batch cannot be cancelled, and a server restart marks every in-flight run failed.
+
+**Multi Report.** The *Multi Report* bottom panel opens from the progress view, either history list or the Strategy panel's *History* tab, and keeps two tabs:
+
+| Tab | Contents |
+|---|---|
+| *Summary* | Headline tiles (instruments, net P&L, trades, wins, losses, win rate, profit factor, average win and loss, best and worst trade, max drawdown, Sharpe, Sortino, volatility, CAGR), the pooled-equity chart, the leaderboard (best and worst instrument per metric), contributions by symbol, sector and venue, breakdowns by asset class, venue and market type plus daily to yearly P&L bars, the correlation heatmap with the average pairwise correlation and diversification score (capped at 100 instruments), tag statistics by exit reason and direction, exposure, open trades and drawdowns |
+| *Per symbol* | One row per instrument — id, venue, asset class, net P&L, trades, win rate, profit factor, max drawdown, Sharpe, the metric columns sortable; *Open report* opens the instrument's stored Strategy Report, *Show on chart* selects it, and a failed instrument shows its error |
+
+**Pooled equity.** The pooled curve sums each instrument's equity: every instrument keeps its own initial capital and no cash moves between instruments, so the pool describes a sum of independent runs, not a simulated shared-cash portfolio, and its risk metrics (drawdown, Sharpe, Sortino, volatility, CAGR) belong to that summed curve. Equity is pooled raw in the account currency — an instrument quoted in another currency is summed as-is and flagged with a warning on the run, never converted — and a curve longer than the bundle cap is stride-sampled to 5,000 points with a note.
+
+**History.** *Multi-run history* (side panel) lists the tenant's stored multi-runs newest first — created, script, completed/total instruments with the failed count and status — where *Open report* opens the Multi Report and *Delete* removes the stored run; the Strategy panel's *History* tab lists the same runs under *Multi runs*. The groups behind the chips and the runs themselves are served over REST (`/v1/instrument-groups` for group membership, `/v1/backtests/multi` for launching, listing, reading and deleting runs); [Multi-instrument backtests](MULTI_BACKTEST.md) documents the contract.
+
+**DEMO.** In DEMO the panel lists the preset groups with synthetic memberships, seeds a small multi-run history and runs launches as synthetic background jobs; nothing survives the session.
 
 ## Trading
 

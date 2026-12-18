@@ -255,5 +255,6 @@ timestamps (`multi_runs.py:4-14`). The table is added by migration
 - A deployment without the `joseph_backtest_multi_py` wheel degrades to no
   multi routes at all, the way analytics degrades without its provider
   (`joseph-market-engine/src/joseph/bootstrap.py:1019-1027`).
-- The terminal picker and Multi Report views are Joseph Terminal work tracked
-  in the plan (task 10); this document covers the engine and REST surface.
+- The Joseph Terminal ships the picker, launch control, progress view, Multi
+  Report and multi-run history (feature `MULTI_BACKTEST`); this document
+  covers the engine and REST surface.
