@@ -1,7 +1,7 @@
 [package]
 name = "joseph-backtest-multi"
 version = "0.1.0"
-description = "Cross-instrument backtest aggregation: pooled equity, per-symbol tables, rankings, P&L contributions, return correlation, sector and time breakdowns, entry/exit tag statistics, exposure and drawdown analysis over per-instrument strategy runs. Pure closed-form f64 over a JSON contract, fixture-driven like joseph-backtest-analytics."
+description = "Cross-instrument backtest aggregation: pooled equity, per-symbol tables, rankings, P&L contributions, return-correlation, sector and time breakdowns, entry/exit tag statistics, exposure and drawdown analysis over per-instrument strategy runs. Pure closed-form f64 over a JSON contract, fixture-driven like joseph-backtest-analytics."
 edition.workspace = true
 rust-version.workspace = true
 license = "MIT"
@@ -10,3 +10,7 @@ license = "MIT"
 # JSON in (multi-run requests) and JSON out (the aggregate report contract).
 # Every statistic is a documented closed form; no stats libraries.
 serde_json.workspace = true
+# Shared metric primitives (sharpe/sortino/profit_factor/win_rate/drawdown/
+# volatility/cagr) and the Timestamp/DrawdownDetail series helpers, so the
+# aggregate report never re-derives a convention the analytics crate pins.
+joseph-backtest-analytics = { path = "../backtest-analytics" }

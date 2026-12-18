@@ -14,17 +14,22 @@
 //!
 //! The design follows [`joseph_backtest_analytics`]: pure closed-form `f64`
 //! functions over a JSON contract, validated by committed fixtures, with no
-//! statistics libraries. Inputs are simple returns derived from the supplied
-//! equity curves, never prices.
+//! statistics libraries. Risk metrics delegate to the analytics crate's
+//! primitives (sharpe/sortino/profit_factor/win_rate/drawdown/volatility/
+//! cagr) so the aggregate report never re-derives a pinned convention.
+//! Inputs are simple returns derived from the supplied equity curves, never
+//! prices.
 //!
 //! # Layout
 //!
 //! * [`request`] — the input contract: one [`request::MultiRequest`] per
 //!   multi-instrument aggregation.
+//! * [`transforms`] — time/series primitives: epoch-ms to [`Timestamp`],
+//!   equity to simple returns, the pooled equity curve, calendar bucket keys.
 //!
-//! More modules (the aggregate report bundle and its sections) land on top
-//! of this contract.
+//! The aggregate report bundle and its sections build on these two.
 
 pub mod request;
+pub mod transforms;
 
 pub use request::MultiRequest;

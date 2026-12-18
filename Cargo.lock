@@ -3283,6 +3283,7 @@ dependencies = [
 name = "joseph-backtest-multi"
 version = "0.1.0"
 dependencies = [
+ "joseph-backtest-analytics",
  "serde_json",
 ]
 
