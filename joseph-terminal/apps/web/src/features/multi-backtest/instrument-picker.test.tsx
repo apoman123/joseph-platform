@@ -9,8 +9,8 @@
  * picker: the debounced cross-venue search with its venue filter and
  * failure message, the market-group tabs, the preset and user-group
  * chips resolving into the selection with their timestamp, the top-N cap
- * control, the watchlist import (de-duplicated, with its list failure)
- * and the selection list.
+ * control, the watchlist import (de-duplicated, with its list failure and
+ * retry) and the selection list.
  */
 
 import {fireEvent, screen, waitFor, within} from '@testing-library/react';
@@ -287,18 +287,78 @@ describe('InstrumentPicker', () => {
     ).toBeInTheDocument();
   });
 
-  it('handles a failed watchlist list without dropping the menu', async () => {
+  it('surfaces a failed watchlist list with a retry', async () => {
     const ctx = await renderPicker();
     vi.spyOn(ctx.clients.watchlists, 'list').mockRejectedValue(
       new Error('lists down')
     );
     fireEvent.click(screen.getByTestId('watchlist-import-toggle'));
     const menu = screen.getByTestId('watchlist-import-menu');
-    // The rejection lands in the list-error state; the menu keeps its
-    // loading entry because the list itself never arrived.
-    await waitFor(
-      () => void expect(within(menu).getByText('Loading…')).toBeInTheDocument()
-    );
+    // The rejection replaces the loading entry with the error message and
+    // a retry button instead of loading forever.
+    expect(
+      await within(menu).findByTestId('watchlist-import-error')
+    ).toHaveTextContent('lists down');
+    expect(
+      within(menu).getByTestId('watchlist-import-retry')
+    ).toBeInTheDocument();
+    expect(within(menu).queryByText('Loading…')).not.toBeInTheDocument();
     expect(screen.getByTestId('multi-picker')).toBeInTheDocument();
+  });
+
+  it('retries a failed watchlist list and recovers', async () => {
+    const ctx = await renderPicker();
+    const listSpy = vi
+      .spyOn(ctx.clients.watchlists, 'list')
+      .mockRejectedValueOnce(new Error('lists down'));
+    fireEvent.click(screen.getByTestId('watchlist-import-toggle'));
+    const menu = screen.getByTestId('watchlist-import-menu');
+    await within(menu).findByTestId('watchlist-import-error');
+    // The retry re-calls the listing; this time it answers and the menu
+    // shows the saved lists.
+    fireEvent.click(within(menu).getByTestId('watchlist-import-retry'));
+    expect(listSpy).toHaveBeenCalledTimes(2);
+    await waitFor(
+      () =>
+        void expect(
+          within(menu).queryByTestId('watchlist-import-error')
+        ).not.toBeInTheDocument()
+    );
+    await waitFor(
+      () =>
+        void expect(
+          within(menu).getByText('No saved watchlists.')
+        ).toBeInTheDocument()
+    );
+  });
+
+  it('lists the saved watchlists after an earlier failure', async () => {
+    const ctx = await renderPicker();
+    await ctx.clients.watchlists.create({
+      name: 'Core',
+      sections: [
+        {
+          title: 'Core',
+          instrument_ids: ['mock:perp:BTCUSD'],
+        },
+      ],
+    });
+    vi.spyOn(ctx.clients.watchlists, 'list').mockRejectedValueOnce(
+      new Error('lists down')
+    );
+    fireEvent.click(screen.getByTestId('watchlist-import-toggle'));
+    const menu = screen.getByTestId('watchlist-import-menu');
+    await within(menu).findByTestId('watchlist-import-error');
+    // Closing and reopening re-calls the listing, which now succeeds; the
+    // menu renders the saved lists, not the stale error.
+    fireEvent.click(screen.getByTestId('watchlist-import-toggle'));
+    fireEvent.click(screen.getByTestId('watchlist-import-toggle'));
+    const reopened = screen.getByTestId('watchlist-import-menu');
+    await waitFor(
+      () => void expect(within(reopened).getByText(/Core/)).toBeInTheDocument()
+    );
+    expect(
+      within(reopened).queryByTestId('watchlist-import-error')
+    ).not.toBeInTheDocument();
   });
 });

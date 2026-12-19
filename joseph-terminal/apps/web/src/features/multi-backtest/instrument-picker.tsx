@@ -137,14 +137,25 @@ export function InstrumentPicker({
             topNRule: false,
           })),
         ];
+  // Loads the saved watchlists behind the import menu. Every load clears
+  // the previous error first; a rejection is a visible error state with a
+  // retry button, never an eternal loading entry.
+  const loadLists = () => {
+    setListsError(null);
+    ctx.clients.watchlists.list().then(
+      list => {
+        setLists(list.watchlists);
+      },
+      (err: unknown) => {
+        setListsError(errorMessage(err));
+      }
+    );
+  };
   const openImport = () => {
     const next = !importOpen;
     setImportOpen(next);
     if (next && lists === null) {
-      ctx.clients.watchlists.list().then(
-        list => void setLists(list.watchlists),
-        (err: unknown) => void setListsError(errorMessage(err))
-      );
+      loadLists();
     }
   };
   return (
@@ -321,10 +332,26 @@ export function InstrumentPicker({
         </button>
         {importOpen && (
           <ul className={styles.importMenu} data-testid="watchlist-import-menu">
-            {lists === null ? (
+            {listsError !== null ? (
+              <li>
+                <p
+                  className="j-field__error"
+                  role="alert"
+                  data-testid="watchlist-import-error"
+                >
+                  {listsError}
+                </p>
+                <button
+                  type="button"
+                  className="j-btn j-btn--ghost j-btn--sm"
+                  data-testid="watchlist-import-retry"
+                  onClick={loadLists}
+                >
+                  Retry
+                </button>
+              </li>
+            ) : lists === null ? (
               <li className="j-muted">Loading…</li>
-            ) : listsError !== null ? (
-              <li className="j-field__error">{listsError}</li>
             ) : lists.length === 0 ? (
               <li className="j-muted">No saved watchlists.</li>
             ) : (
