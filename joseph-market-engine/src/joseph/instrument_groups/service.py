@@ -14,13 +14,13 @@ and a binding error naming missing runtime data becomes a
 
 from __future__ import annotations
 
+import importlib
 import json
 import threading
+import types
 from collections.abc import Callable
 from typing import Any
 from typing import Protocol
-
-import joseph_instrument_groups_py
 
 from joseph.domain import errors
 from joseph.domain import identity
@@ -37,6 +37,27 @@ TTL_S = 300.0
 
 _MISSING_DATA = ("market-cap", "constituent", "matched none")
 """Binding error texts naming these report missing runtime data."""
+
+_GROUPS_MODULE = "joseph_instrument_groups_py"
+"""The native extension module (built from crates/instrument-groups-py)."""
+
+
+def _binding() -> types.ModuleType:
+    """Imports the native group resolver binding.
+
+    Returns:
+        The loaded binding module.
+
+    Raises:
+        ImportError: When the wheel is not installed.
+    """
+    try:
+        return importlib.import_module(_GROUPS_MODULE)
+    except ImportError:
+        raise ImportError(
+            "the joseph_instrument_groups_py wheel is not installed; "
+            "build it from crates/instrument-groups-py"
+        ) from None
 
 
 class CoinMarkets(Protocol):
@@ -132,9 +153,7 @@ class InstrumentGroupService:
         Returns:
             Raw preset objects in declaration order.
         """
-        raw: list[dict[str, Any]] = json.loads(
-            joseph_instrument_groups_py.presets()
-        )
+        raw: list[dict[str, Any]] = json.loads(_binding().presets())
         return raw
 
     def _preset(self, group_id: str) -> dict[str, Any] | None:
@@ -415,7 +434,7 @@ class InstrumentGroupService:
             definition, top_n=top_n, resolved_at_ms=resolved_at_ms
         )
         reply: dict[str, Any] = json.loads(
-            joseph_instrument_groups_py.resolve_group(json.dumps(request))
+            _binding().resolve_group(json.dumps(request))
         )
         if "error" in reply:
             raise _binding_error(str(reply["error"]))

@@ -393,3 +393,14 @@ def test_catalogue_lists_presets_and_the_callers_groups() -> None:
     assert [group.name for group in catalogue.user_groups] == ["Mine"]
     assert catalogue.as_of_ms == _NOW
     assert groups.catalogue(_OTHER).user_groups == []
+
+
+def test_binding_absence_names_the_wheel_and_crate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A missing binding wheel is reported with its build location."""
+    monkeypatch.setattr(
+        service, "_GROUPS_MODULE", "joseph_no_such_binding_module"
+    )
+    with pytest.raises(ImportError, match="crates/instrument-groups-py"):
+        service._binding()
