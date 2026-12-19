@@ -9,8 +9,8 @@
  * the 1 s poll of the launched run under fake timers, the per-instrument
  * rows with their statuses and error entries, the completed rows' run-id
  * deep links (`strategy.openSavedRun`) and the aggregate-report deep
- * link (`multi-backtest.openReport`), plus the failed job and the
- * refused poll.
+ * link (`multi-backtest.openReport`), the cancel control that stops the
+ * working run, plus the failed job and the refused poll.
  */
 
 import type {
@@ -91,6 +91,8 @@ class StubMultiClient implements MultiClient {
   calls = 0;
   /** Launch requests it received. */
   readonly launches: MultiRunRequest[] = [];
+  /** Cancel requests it received. */
+  readonly cancels: string[] = [];
 
   /**
    * Answers the catalogue with no groups.
@@ -165,6 +167,21 @@ class StubMultiClient implements MultiClient {
       sequence[index] ?? scriptedRun(runId, 'pending', [], selected);
     this.calls += 1;
     return status;
+  }
+
+  /**
+   * Cancels the tracked run.
+   * @param runId The run id.
+   * @return The cancelled run.
+   */
+  async cancelMultiRun(runId: string): Promise<MultiRun> {
+    this.cancels.push(runId);
+    return scriptedRun(
+      runId,
+      'cancelled',
+      [],
+      ['mock:perp:BTCUSD', 'mock:perp:ETHUSD']
+    );
   }
 
   /**
@@ -355,5 +372,89 @@ describe('MultiProgress', () => {
     // The refused poll did not schedule another one.
     await advance(5000);
     expect(calls).toBe(2);
+  });
+
+  it('cancels the working run and stops polling at cancelled', async () => {
+    vi.useFakeTimers();
+    const stub = new StubMultiClient();
+    const original = stub.multiRunStatus.bind(stub);
+    let cancelled = false;
+    vi.spyOn(stub, 'multiRunStatus').mockImplementation(async runId => {
+      const status = await original(runId);
+      return cancelled
+        ? scriptedRun(
+            runId,
+            'cancelled',
+            [],
+            ['mock:perp:BTCUSD', 'mock:perp:ETHUSD']
+          )
+        : status;
+    });
+    vi.spyOn(stub, 'cancelMultiRun').mockImplementation(async runId => {
+      stub.cancels.push(runId);
+      cancelled = true;
+      return scriptedRun(
+        runId,
+        'cancelled',
+        [],
+        ['mock:perp:BTCUSD', 'mock:perp:ETHUSD']
+      );
+    });
+    await renderProgress(stub);
+    fireEvent.change(screen.getByLabelText('Search instruments'), {
+      target: {value: 'USD'},
+    });
+    await advance(150);
+    fireEvent.click(screen.getByTestId('picker-check-mock:perp:BTCUSD'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('multi-run'));
+    });
+    await advance(0);
+    await advance(0);
+    // The cancel control appears while the run works.
+    expect(screen.getByTestId('multi-progress-cancel')).toBeEnabled();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('multi-progress-cancel'));
+    });
+    expect(stub.cancels).toEqual(['mrun_progress_stub0001']);
+    // The next poll answers cancelled: the headline flips, the control
+    // goes away and polling stops.
+    await advance(1000);
+    expect(screen.getByTestId('multi-progress-status').textContent).toContain(
+      'cancelled'
+    );
+    expect(screen.queryByTestId('multi-progress-cancel')).toBeNull();
+    await advance(5000);
+    expect(stub.calls).toBe(2);
+  });
+
+  it('surfaces a failed cancel and keeps the run working', async () => {
+    vi.useFakeTimers();
+    const stub = new StubMultiClient();
+    vi.spyOn(stub, 'cancelMultiRun').mockRejectedValue(
+      new Error('cancel refused')
+    );
+    await renderProgress(stub);
+    fireEvent.change(screen.getByLabelText('Search instruments'), {
+      target: {value: 'USD'},
+    });
+    await advance(150);
+    fireEvent.click(screen.getByTestId('picker-check-mock:perp:BTCUSD'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('multi-run'));
+    });
+    await advance(0);
+    await advance(0);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('multi-progress-cancel'));
+    });
+    expect(screen.getByTestId('multi-progress-cancel-error')).toHaveTextContent(
+      'cancel refused'
+    );
+    // The run keeps working and the control comes back.
+    expect(screen.getByTestId('multi-progress-cancel')).toBeEnabled();
+    expect(screen.getByTestId('multi-progress-status').textContent).toContain(
+      'pending'
+    );
   });
 });

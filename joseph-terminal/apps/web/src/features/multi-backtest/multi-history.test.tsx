@@ -76,6 +76,14 @@ class EmptyMultiClient implements MultiClient {
   }
 
   /**
+   * Cancels nothing; the view never cancels.
+   * @return Never resolves with a run.
+   */
+  async cancelMultiRun(): Promise<never> {
+    throw new Error('unknown multi backtest run');
+  }
+
+  /**
    * Lists nothing.
    * @return The empty list.
    */
@@ -152,6 +160,14 @@ class RefusingMultiClient implements MultiClient {
    * @return Never resolves with a run.
    */
   async multiRunStatus(): Promise<never> {
+    throw new Error('unknown multi backtest run');
+  }
+
+  /**
+   * Cancels nothing; the view never cancels.
+   * @return Never resolves with a run.
+   */
+  async cancelMultiRun(): Promise<never> {
     throw new Error('unknown multi backtest run');
   }
 

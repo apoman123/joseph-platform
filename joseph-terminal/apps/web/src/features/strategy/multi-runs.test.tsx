@@ -86,6 +86,14 @@ class DownMultiClient implements MultiClient {
   }
 
   /**
+   * Cancels nothing; the view never cancels.
+   * @return Never resolves with a run.
+   */
+  async cancelMultiRun(): Promise<never> {
+    throw new Error('unknown multi backtest run');
+  }
+
+  /**
    * Refuses every list.
    * @return Never resolves with a list.
    */

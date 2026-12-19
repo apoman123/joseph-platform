@@ -1386,6 +1386,19 @@ export class HttpMultiClient implements MultiClient {
   }
 
   /**
+   * Cancels a multi-run, abandoning the instruments still working
+   * (`POST /v1/backtests/multi/{run_id}/cancel`).
+   * @param runId Multi-run id.
+   * @return The cancelled or already finished run.
+   */
+  cancelMultiRun(runId: string): Promise<MultiRun> {
+    return this.http.request(
+      'POST',
+      `/v1/backtests/multi/${encodeURIComponent(runId)}/cancel`
+    );
+  }
+
+  /**
    * Lists the tenant's multi-runs, newest first (`GET
    * /v1/backtests/multi`).
    * @return The history list.

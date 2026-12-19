@@ -819,6 +819,14 @@ export interface MultiClient {
    */
   multiRunStatus(runId: string): Promise<MultiRun>;
   /**
+   * Cancels a multi-run, abandoning the instruments still working
+   * (`POST /v1/backtests/multi/{run_id}/cancel`).
+   * @param runId Multi-run id.
+   * @return The cancelled or already finished run.
+   * @throws ApiError 404 for an unknown multi-run.
+   */
+  cancelMultiRun(runId: string): Promise<MultiRun>;
+  /**
    * Lists the tenant's multi-runs, newest first (`GET
    * /v1/backtests/multi`).
    * @return The history list.

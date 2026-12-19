@@ -324,6 +324,7 @@ describe('HttpMultiClient routes', () => {
     await client.resolveGroup('crypto-top-n', 25);
     await client.launchMultiRun(request);
     await client.multiRunStatus('m/1');
+    await client.cancelMultiRun('m/1');
     await client.listMultiRuns();
     await client.deleteMultiRun('m/1');
     expect(
@@ -336,6 +337,7 @@ describe('HttpMultiClient routes', () => {
       'GET /v1/instrument-groups/crypto-top-n/instruments?top_n=25',
       'POST /v1/backtests/multi',
       'GET /v1/backtests/multi/m%2F1',
+      'POST /v1/backtests/multi/m%2F1/cancel',
       'GET /v1/backtests/multi',
       'DELETE /v1/backtests/multi/m%2F1',
     ]);

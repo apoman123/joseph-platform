@@ -147,6 +147,15 @@ class StubReportClient implements MultiClient {
   }
 
   /**
+   * Cancels nothing; the report panel never cancels.
+   * @return The scripted run.
+   */
+  async cancelMultiRun(): Promise<MultiRun> {
+    if (this.run === null) throw new Error('engine offline');
+    return this.run;
+  }
+
+  /**
    * Lists nothing.
    * @return The empty list.
    */

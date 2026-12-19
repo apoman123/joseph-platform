@@ -24,12 +24,13 @@ export type JsonValue = unknown;
  */
 export type MultiRunId = string;
 /**
- * Multi-run job status. The engine runs long batches as jobs on the script-jobs pattern (`multi_runs.py`); unlike `ScreenJob` there is no `cancelled` state.
+ * Multi-run job status. The engine runs long batches as jobs on the script-jobs pattern (`multi_runs.py`); `POST /v1/backtests/multi/{run_id}/cancel` moves a `pending` or `running` run to `cancelled` and abandons its batch, like `ScreenJob` and the scan jobs.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "MultiRunStatus".
  */
-export type MultiRunStatus = 'pending' | 'running' | 'complete' | 'failed';
+export type MultiRunStatus =
+  'pending' | 'running' | 'complete' | 'failed' | 'cancelled';
 /**
  * UTC epoch milliseconds.
  *
@@ -2959,7 +2960,7 @@ export interface MultiRun {
    */
   error: string | null;
   /**
-   * The per-instrument run settings: limit, initial equity, commission and slippage, account currency and rf.
+   * The per-instrument run settings: limit, initial equity, commission and slippage, account currency, rf and, when the request carried them, the strategy properties every run used.
    */
   settings: {
     [k: string]: JsonValue | undefined;

@@ -7,10 +7,10 @@
 /**
  * @fileoverview State of the multi-backtest side panel: the instrument
  * selection, the group catalogue with the chips' resolution stamps, the
- * script bar and the properties settings, and the launch that starts a
- * multi-run the progress view polls. The Multi Report view reads the
- * deep-linked run id from this store; the side-panel history list
- * keeps its own state.
+ * script bar and the properties settings, the launch that starts a
+ * multi-run the progress view polls and its cancel control. The Multi
+ * Report view reads the deep-linked run id from this store; the
+ * side-panel history list keeps its own state.
  */
 
 import {
@@ -67,6 +67,10 @@ export interface MultiStoreState {
   launching: boolean;
   /** Message of the last refused or failed launch, or null. */
   launchError: string | null;
+  /** Whether a cancel of the tracked run is in flight. */
+  cancelling: boolean;
+  /** Message of the last failed cancel, or null. */
+  cancelError: string | null;
   /** Multi-run id the progress view polls, or null. */
   activeRunId: string | null;
 }
@@ -109,6 +113,8 @@ export interface MultiStore {
   applySettings(settings: StudyStrategySettings | null): void;
   /** Launches the selection as a multi-run and starts polling it. */
   launch(): Promise<void>;
+  /** Cancels the tracked multi-run while it works. */
+  cancelRun(): Promise<void>;
 }
 
 /**
@@ -232,6 +238,8 @@ export function createMultiStore(clients: BackendClients): MultiStore {
     dialogOpen: false,
     launching: false,
     launchError: null,
+    cancelling: false,
+    cancelError: null,
     activeRunId: null,
   });
   const patch = (next: Partial<MultiStoreState>) =>
@@ -370,6 +378,19 @@ export function createMultiStore(clients: BackendClients): MultiStore {
         patch({launching: false, activeRunId: launch.run_id});
       } catch (err) {
         patch({launching: false, launchError: launchErrorText(err)});
+      }
+    },
+    async cancelRun(): Promise<void> {
+      const current = state.get();
+      if (current.activeRunId === null || current.cancelling) {
+        return;
+      }
+      patch({cancelling: true, cancelError: null});
+      try {
+        await clients.multi.cancelMultiRun(current.activeRunId);
+        patch({cancelling: false});
+      } catch (err) {
+        patch({cancelling: false, cancelError: errorMessage(err)});
       }
     },
   };

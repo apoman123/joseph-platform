@@ -9,8 +9,9 @@
  * groups with synthetic memberships, a small seeded multi-run history and
  * launches that run as background jobs on the script-jobs pattern — the
  * launch answers pending, polling shows the run complete with one outcome
- * per instrument and a synthetic aggregate bundle. Nothing survives the
- * session; DEMO has no Python runtime and runs no strategy.
+ * per instrument and a synthetic aggregate bundle. Cancelling a working
+ * run marks it cancelled and its job stops at its next step. Nothing
+ * survives the session; DEMO has no Python runtime and runs no strategy.
  */
 
 import {
@@ -374,6 +375,15 @@ export class DemoMultiClient implements MultiClient {
   }
 
   /**
+   * Tells whether a multi-run is still working.
+   * @param run The stored run.
+   * @return True while pending or running.
+   */
+  private isWorking(run: MultiRun): boolean {
+    return run.status === 'pending' || run.status === 'running';
+  }
+
+  /**
    * Expands the requested group ids through the DEMO preset table.
    * @param groupIds Group ids in request order.
    * @param topN The membership cap handed to every group, or null.
@@ -444,11 +454,13 @@ export class DemoMultiClient implements MultiClient {
     await new Promise<void>(resolve => {
       setTimeout(resolve, 0);
     });
+    if (!this.isWorking(run)) return;
     run.status = 'running';
     run.updated_at_ms = this.now();
     await new Promise<void>(resolve => {
       setTimeout(resolve, 0);
     });
+    if (!this.isWorking(run)) return;
     const selected = run.resolution?.selected ?? [];
     run.outcomes = selected.map(instrumentId => ({
       instrument_id: instrumentId,
@@ -480,6 +492,23 @@ export class DemoMultiClient implements MultiClient {
   async multiRunStatus(runId: string): Promise<MultiRun> {
     this.seedRuns();
     return copy(this.run(runId));
+  }
+
+  /**
+   * Cancels a multi-run, abandoning the instruments still working
+   * (`POST /v1/backtests/multi/{run_id}/cancel`).
+   * @param runId Multi-run id.
+   * @return The cancelled or already finished run.
+   * @throws ApiError 404 for an unknown multi-run.
+   */
+  async cancelMultiRun(runId: string): Promise<MultiRun> {
+    this.seedRuns();
+    const run = this.run(runId);
+    if (this.isWorking(run)) {
+      run.status = 'cancelled';
+      run.updated_at_ms = this.now();
+    }
+    return copy(run);
   }
 
   /**

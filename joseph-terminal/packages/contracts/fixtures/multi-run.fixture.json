@@ -474,6 +474,40 @@
         }
       },
       "warnings": []
+    },
+    {
+      "run_id": "mrun_0000000000000003",
+      "script_id": "builtin:ema-trend-long",
+      "version": 0,
+      "language": "pine",
+      "timeframe": "1h",
+      "from_ms": 1780272000000,
+      "to_ms": null,
+      "status": "cancelled",
+      "created_at_ms": 1780272000000,
+      "updated_at_ms": 1780272000001,
+      "error": null,
+      "settings": {
+        "limit": 500,
+        "initial_equity": 10000,
+        "strategy_properties": {
+          "pyramiding": 2
+        }
+      },
+      "inputs": {},
+      "selection": {
+        "instrument_ids": [
+          "binance:spot:BTCUSDT"
+        ],
+        "group_ids": [],
+        "group_top_n": null,
+        "watchlist_ids": []
+      },
+      "resolution": null,
+      "periods_per_year": null,
+      "outcomes": [],
+      "aggregate": null,
+      "warnings": []
     }
   ],
   "invalid": [
@@ -485,7 +519,7 @@
       "timeframe": "1h",
       "from_ms": 1780272000000,
       "to_ms": null,
-      "status": "cancelled",
+      "status": "canceled",
       "created_at_ms": 1780272000000,
       "updated_at_ms": 1780272000000,
       "error": null,

@@ -1272,13 +1272,14 @@
     },
     "MultiRunStatus": {
       "title": "MultiRunStatus",
-      "description": "Multi-run job status. The engine runs long batches as jobs on the script-jobs pattern (`multi_runs.py`); unlike `ScreenJob` there is no `cancelled` state.",
+      "description": "Multi-run job status. The engine runs long batches as jobs on the script-jobs pattern (`multi_runs.py`); `POST /v1/backtests/multi/{run_id}/cancel` moves a `pending` or `running` run to `cancelled` and abandons its batch, like `ScreenJob` and the scan jobs.",
       "type": "string",
       "enum": [
         "pending",
         "running",
         "complete",
-        "failed"
+        "failed",
+        "cancelled"
       ]
     },
     "MultiRunSelection": {
@@ -1586,7 +1587,7 @@
           ]
         },
         "settings": {
-          "description": "The per-instrument run settings: limit, initial equity, commission and slippage, account currency and rf.",
+          "description": "The per-instrument run settings: limit, initial equity, commission and slippage, account currency, rf and, when the request carried them, the strategy properties every run used.",
           "type": "object",
           "additionalProperties": {
             "$ref": "python-scripts.schema.json#/$defs/JsonValue"

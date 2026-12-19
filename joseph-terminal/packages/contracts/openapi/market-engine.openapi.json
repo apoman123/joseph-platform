@@ -3881,7 +3881,7 @@
       },
       "MultiRun": {
         "additionalProperties": false,
-        "description": "One persisted multi-run with its full record.\n\nAttributes:\n    run_id: ``mrun_`` and 16 hexadecimal digits.\n    script_id: The script every instrument ran.\n    version: Pinned script version, 0 for catalog scripts.\n    language: Language the script runs in.\n    timeframe: The chart timeframe of the runs.\n    from_ms: Requested window start, or None.\n    to_ms: Requested window end, or None.\n    status: pending, running, complete or failed.\n    created_at_ms: Launch time, UTC epoch milliseconds.\n    updated_at_ms: Time of the last status change.\n    error: Job-level failure reason, otherwise None.\n    settings: The per-instrument run settings: limit, initial\n        equity, commission and slippage, account currency and rf.\n    inputs: The script input values the runs used.\n    selection: The selection as asked.\n    resolution: How the selection expanded; None before the runs\n        resolved it.\n    periods_per_year: The aggregate's annualisation convention;\n        None when no instrument completed.\n    outcomes: One entry per selected instrument, in run order.\n    aggregate: The aggregate report bundle; None when no\n        instrument completed.\n    warnings: Pooling and convention warnings of the run.",
+        "description": "One persisted multi-run with its full record.\n\nAttributes:\n    run_id: ``mrun_`` and 16 hexadecimal digits.\n    script_id: The script every instrument ran.\n    version: Pinned script version, 0 for catalog scripts.\n    language: Language the script runs in.\n    timeframe: The chart timeframe of the runs.\n    from_ms: Requested window start, or None.\n    to_ms: Requested window end, or None.\n    status: pending, running, complete, failed or cancelled.\n    created_at_ms: Launch time, UTC epoch milliseconds.\n    updated_at_ms: Time of the last status change.\n    error: Job-level failure reason, otherwise None.\n    settings: The per-instrument run settings: limit, initial\n        equity, commission and slippage, account currency, rf and,\n        when the request carried them, the strategy properties\n        every run used.\n    inputs: The script input values the runs used.\n    selection: The selection as asked.\n    resolution: How the selection expanded; None before the runs\n        resolved it.\n    periods_per_year: The aggregate's annualisation convention;\n        None when no instrument completed.\n    outcomes: One entry per selected instrument, in run order.\n    aggregate: The aggregate report bundle; None when no\n        instrument completed.\n    warnings: Pooling and convention warnings of the run.",
         "properties": {
           "aggregate": {
             "anyOf": [
@@ -3977,7 +3977,8 @@
               "pending",
               "running",
               "complete",
-              "failed"
+              "failed",
+              "cancelled"
             ],
             "title": "Status",
             "type": "string"
@@ -4031,7 +4032,7 @@
       },
       "MultiRunItem": {
         "additionalProperties": false,
-        "description": "One multi-run as the history list shows it.\n\nAttributes:\n    run_id: ``mrun_`` and 16 hexadecimal digits.\n    script_id: The script every instrument ran.\n    version: Pinned script version, 0 for catalog scripts.\n    language: Language the script runs in.\n    timeframe: The chart timeframe of the runs.\n    from_ms: Requested window start, or None.\n    to_ms: Requested window end, or None.\n    status: pending, running, complete or failed.\n    instruments: Instruments the selection resolved to; 0 before\n        the resolution.\n    completed: Instruments whose run completed.\n    failed: Instruments captured as errors.\n    created_at_ms: Launch time, UTC epoch milliseconds.\n    updated_at_ms: Time of the last status change.\n    error: Job-level failure reason, otherwise None.",
+        "description": "One multi-run as the history list shows it.\n\nAttributes:\n    run_id: ``mrun_`` and 16 hexadecimal digits.\n    script_id: The script every instrument ran.\n    version: Pinned script version, 0 for catalog scripts.\n    language: Language the script runs in.\n    timeframe: The chart timeframe of the runs.\n    from_ms: Requested window start, or None.\n    to_ms: Requested window end, or None.\n    status: pending, running, complete, failed or cancelled.\n    instruments: Instruments the selection resolved to; 0 before\n        the resolution.\n    completed: Instruments whose run completed.\n    failed: Instruments captured as errors.\n    created_at_ms: Launch time, UTC epoch milliseconds.\n    updated_at_ms: Time of the last status change.\n    error: Job-level failure reason, otherwise None.",
         "properties": {
           "completed": {
             "default": 0,
@@ -4091,7 +4092,8 @@
               "pending",
               "running",
               "complete",
-              "failed"
+              "failed",
+              "cancelled"
             ],
             "title": "Status",
             "type": "string"
@@ -10995,6 +10997,49 @@
           }
         },
         "summary": "Get Multi Run",
+        "tags": [
+          "backtests"
+        ]
+      }
+    },
+    "/v1/backtests/multi/{run_id}/cancel": {
+      "post": {
+        "description": "Cancels a multi-run, abandoning the instruments still working.\n\nThe in-flight batch stops at its next suspension point and the\nrun keeps its record: the history shows it ``cancelled``, with\nno outcome entry, because the batch keeps its outcomes only\nwhen every instrument finishes. A run that already finished\nanswers unchanged.\n\nArgs:\n    run_id: Multi-run id.\n    principal: Authenticated owner.\n\nReturns:\n    The cancelled, or already finished, multi-run.",
+        "operationId": "cancel_multi_run_v1_backtests_multi__run_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MultiRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Multi Run",
         "tags": [
           "backtests"
         ]

@@ -8,9 +8,10 @@
  * @fileoverview Tests for the DEMO multi client: the group catalogue,
  * resolution, launch → progress → complete against the contract schemas,
  * the error semantics the engine's multi routes answer with, the group
- * and watchlist expansions of a launch and the background-job failure
- * path. Named after the feature so the scoped `multi-backtest` test run
- * picks it up alongside the web feature tests.
+ * and watchlist expansions of a launch, the cancel semantics of a
+ * working run and the background-job failure path. Named after the
+ * feature so the scoped `multi-backtest` test run picks it up
+ * alongside the web feature tests.
  */
 
 import {readFileSync, readdirSync} from 'node:fs';
@@ -395,6 +396,66 @@ describe('DemoMultiClient', () => {
         tf: '1h',
         watchlist_ids: ['wl_missing'],
       }),
+      404,
+      'NOT_FOUND'
+    );
+  });
+
+  it('cancels a pending run and its job stops at the next step', async () => {
+    const client = new DemoMultiClient();
+    const launch = await client.launchMultiRun({
+      script_id: 'builtin:ema-trend-long',
+      tf: '1h',
+      instrument_ids: ['mock:perp:BTCUSD', 'mock:perp:ETHUSD'],
+    });
+    // The job has not stepped yet: the cancel lands on the pending run.
+    const cancelled = await client.cancelMultiRun(launch.run_id);
+    expect(cancelled.status).toBe('cancelled');
+    expect(validator(SCHEMA, 'MultiRun')(cancelled)).toBe('');
+    await settle();
+    const after = await client.multiRunStatus(launch.run_id);
+    expect(after.status).toBe('cancelled');
+    expect(after.outcomes).toEqual([]);
+    expect(after.aggregate).toBeNull();
+    const list = await client.listMultiRuns();
+    const row = list.runs.find(item => item.run_id === launch.run_id);
+    expect(row).toMatchObject({
+      status: 'cancelled',
+      completed: 0,
+      failed: 0,
+    });
+  });
+
+  it('cancels a running run mid-flight', async () => {
+    const client = new DemoMultiClient();
+    const launch = await client.launchMultiRun({
+      script_id: 'builtin:ema-trend-long',
+      tf: '1h',
+      instrument_ids: ['mock:perp:BTCUSD'],
+    });
+    // One tick: the job moved the run to running.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const mid = await client.multiRunStatus(launch.run_id);
+    expect(mid.status).toBe('running');
+    const cancelled = await client.cancelMultiRun(launch.run_id);
+    expect(cancelled.status).toBe('cancelled');
+    await settle();
+    const after = await client.multiRunStatus(launch.run_id);
+    expect(after.status).toBe('cancelled');
+    // The abandoned instruments keep no outcome.
+    expect(after.outcomes).toEqual([]);
+    expect(after.aggregate).toBeNull();
+  });
+
+  it('answers a finished run unchanged and 404s unknown ids', async () => {
+    const client = new DemoMultiClient();
+    const list = await client.listMultiRuns();
+    const seeded = list.runs[0];
+    if (!seeded) throw new Error('expected a seeded run');
+    const finished = await client.cancelMultiRun(seeded.run_id);
+    expect(finished.status).toBe('complete');
+    await expectApiError(
+      client.cancelMultiRun('mrun_deadbeefdeadbeef'),
       404,
       'NOT_FOUND'
     );

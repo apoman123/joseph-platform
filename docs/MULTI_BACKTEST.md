@@ -46,32 +46,46 @@ as a run id (`multi_backtests.py:4-11`).
 | `POST` | `/v1/backtests/multi` | `202` — `MultiRunLaunch`: `run_id`, `script_id`, `version`, `status` (always `pending` at launch), `created_at_ms` |
 | `GET` | `/v1/backtests/multi` | `MultiRunList` — the tenant's persisted multi-runs, newest first |
 | `GET` | `/v1/backtests/multi/{run_id}` | `MultiRun` — the full record with outcomes and aggregate report |
+| `POST` | `/v1/backtests/multi/{run_id}/cancel` | `200` — `MultiRun`: the cancelled, or already finished, run; `404` for an unknown or foreign run |
 | `DELETE` | `/v1/backtests/multi/{run_id}` | `204` — deletes the multi-run |
 
-Route definitions: `multi_backtests.py:39-93`; contracts:
-`multi_runs.py:114-250`.
+Route definitions: `multi_backtests.py:42-116`; contracts:
+`multi_runs.py:115-252`.
 
 ### Job semantics
 
-- Statuses: `pending` → `running` → `complete` or `failed`
-  (`multi_runs.py:161,207`).
+- Statuses: `pending` → `running` → `complete`, `failed` or `cancelled`
+  (`multi_runs.py:163,211`).
 - A multi-run id is `mrun_` followed by 16 hexadecimal digits
-  (`multi_runs.py:139`).
+  (`multi_runs.py:138`).
+- `POST /v1/backtests/multi/{run_id}/cancel` cancels a `pending` or
+  `running` run, mirroring the scan and screen job cancels: the guarded
+  store write marks it `cancelled` (`multi_runs.py:591-615`) — a batch
+  that finished in the meantime keeps its outcome, since the write only
+  touches live statuses — and the batch task is cancelled at its next
+  suspension point (`multi_runs.py:909-936`). The instruments still
+  working keep no outcome, because the batch keeps its outcomes only
+  when every instrument finishes; the history shows the run `cancelled`
+  with zero completed, and the cancelled run frees its slot of the
+  running cap. A run that already finished answers unchanged (the cancel
+  is idempotent), and an unknown or foreign id answers `404`.
 - Long batches run as background jobs so the HTTP call returns promptly; a
   server restart marks every run that was still `pending` or `running` as
-  `failed` (`multi_runs.py:12-14,411-413`).
+  `failed` (`multi_runs.py:12-17,411-420`); a `cancelled` run is
+  terminal and survives a restart.
 - `MultiRun` carries: `settings` (limit, initial equity, commission, slippage,
-  account currency, rf), `inputs`, `selection` (as asked), `resolution` (how
-  the selection expanded: `GroupExpansion` with `group_id`, `top_n`,
+  account currency, rf and, when the request carried them, the strategy
+  properties every run used), `inputs`, `selection` (as asked), `resolution`
+  (how the selection expanded: `GroupExpansion` with `group_id`, `top_n`,
   `instrument_ids` and a `resolved_at_ms` stamp; `WatchlistExpansion`; and the
   final de-duplicated `selected` list — `multi_models.py:101-147`),
   `periods_per_year` (the annualisation convention), `outcomes`, `aggregate`
-  and `warnings` (`multi_runs.py:174-215`).
+  and `warnings` (`multi_runs.py:172-222`).
 - Each outcome entry is one instrument's slot: `instrument_id`, `run_id` (the
   single-run id the completed run was kept under in the backtest history,
   readable at `GET /v1/backtests/{run_id}` — `None` when the instrument
   failed), `result` (its Strategy Report contract) and `error`
-  (`multi_runs.py:114-127`).
+  (`multi_runs.py:115-131`).
 
 ### Launch request
 
@@ -147,7 +161,7 @@ instrument ids (`instrument_groups.py:4-10`). They are expandable like
 presets in a multi-run selection: the resolver adapter reads the owner of the
 multi-run whose task is in flight, so `ug_` user groups resolve within the
 tenant; outside a multi-run task it resolves with no principal, which serves
-presets but not user groups (`multi_runs.py:665-675`).
+presets but not user groups (`multi_runs.py:697-707`).
 
 ## The aggregate report bundle
 
@@ -241,7 +255,10 @@ window, the settings, inputs and selection, the status, the resolution
 record, one outcome entry per instrument (its Strategy Report or its error,
 plus the single-run id the completed run was kept under for deep links), the
 aggregate report, the annualisation convention, the run's warnings and its
-timestamps (`multi_runs.py:4-14`). The table is added by migration
+timestamps (`multi_runs.py:4-17`). The settings record carries the request's
+`strategy_properties` when it carried any, and every completed instrument's
+kept single run records them the same way, so the history reflects what a run
+actually used. The table is added by migration
 `0008_multi_backtest_runs.sql` ([DATABASE_MIGRATIONS](DATABASE_MIGRATIONS.md)).
 
 ## Limitations (v1 scope)

@@ -9,10 +9,10 @@
  * selection mutators, the clamped closed-bars limit, the script, group,
  * chip and watchlist failure messages, the dialog toggles and the
  * launch guards, in-flight cap, error wording and the launch
- * request the dialog's properties shape.
+ * request the dialog's properties shape, plus the cancel guards.
  */
 
-import type {MultiRunLaunch} from '@joseph/contracts';
+import type {MultiRun, MultiRunLaunch} from '@joseph/contracts';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {DEFAULT_MARKS} from '../strategy/strategy-properties';
 import {
@@ -32,6 +32,60 @@ afterEach(() => {
 function buildStore(): {ctx: FakeContext; store: MultiStore} {
   const ctx = createFakeContext();
   return {ctx, store: createMultiStore(ctx.clients)};
+}
+
+/**
+ * Builds one stored multi-run.
+ * @param runId The run id.
+ * @param status The run status.
+ * @return The stored run.
+ */
+function storedRun(runId: string, status: MultiRun['status']): MultiRun {
+  return {
+    run_id: runId,
+    script_id: 'builtin:ema-trend-long',
+    version: 0,
+    language: 'pine',
+    timeframe: '1h',
+    from_ms: null,
+    to_ms: null,
+    status,
+    created_at_ms: 1,
+    updated_at_ms: 1,
+    error: null,
+    settings: {},
+    inputs: {},
+    selection: {
+      instrument_ids: [],
+      group_ids: [],
+      group_top_n: null,
+      watchlist_ids: [],
+    },
+    resolution: null,
+    periods_per_year: null,
+    outcomes: [],
+    aggregate: null,
+    warnings: [],
+  };
+}
+
+/**
+ * Launches and tracks one multi-run in the store.
+ * @param ctx The fake context.
+ * @param store The store.
+ * @return Nothing once the run is tracked.
+ */
+async function trackRun(ctx: FakeContext, store: MultiStore): Promise<void> {
+  vi.spyOn(ctx.multi, 'launchMultiRun').mockResolvedValue({
+    run_id: 'mrun_00000000000000dd',
+    script_id: 'builtin:ema-trend-long',
+    version: 0,
+    status: 'pending',
+    created_at_ms: 1,
+  });
+  store.selectScript('builtin:ema-trend-long');
+  store.toggleInstrument('mock:perp:BTCUSD');
+  await store.launch();
 }
 
 describe('createMultiStore', () => {
@@ -220,5 +274,50 @@ describe('createMultiStore', () => {
     await store.launch();
     expect(store.state.get().launchError).toBe('engine exploded');
     expect(store.state.get().launching).toBe(false);
+  });
+
+  it('cancels the tracked run', async () => {
+    const {ctx, store} = buildStore();
+    const cancel = vi
+      .spyOn(ctx.multi, 'cancelMultiRun')
+      .mockResolvedValue(storedRun('mrun_00000000000000dd', 'cancelled'));
+    // No run is tracked yet: there is nothing to cancel.
+    await store.cancelRun();
+    expect(cancel).not.toHaveBeenCalled();
+    await trackRun(ctx, store);
+    await store.cancelRun();
+    expect(cancel).toHaveBeenCalledWith('mrun_00000000000000dd');
+    expect(store.state.get().cancelling).toBe(false);
+    expect(store.state.get().cancelError).toBeNull();
+  });
+
+  it('ignores a second cancel while one is in flight', async () => {
+    const {ctx, store} = buildStore();
+    await trackRun(ctx, store);
+    let settle: (run: MultiRun) => void = () => undefined;
+    vi.spyOn(ctx.multi, 'cancelMultiRun').mockImplementation(
+      () =>
+        new Promise<MultiRun>(resolve => {
+          settle = resolve;
+        })
+    );
+    const first = store.cancelRun();
+    expect(store.state.get().cancelling).toBe(true);
+    void store.cancelRun();
+    settle(storedRun('mrun_00000000000000dd', 'cancelled'));
+    await first;
+    expect(store.state.get().cancelling).toBe(false);
+    expect(store.state.get().cancelError).toBeNull();
+  });
+
+  it('surfaces a failed cancel', async () => {
+    const {ctx, store} = buildStore();
+    await trackRun(ctx, store);
+    vi.spyOn(ctx.multi, 'cancelMultiRun').mockRejectedValue(
+      new Error('cancel refused')
+    );
+    await store.cancelRun();
+    expect(store.state.get().cancelError).toBe('cancel refused');
+    expect(store.state.get().cancelling).toBe(false);
   });
 });

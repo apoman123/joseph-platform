@@ -9,7 +9,9 @@
  * multi-run once per second like the screener's screen job, shows the
  * done/total line, one row per instrument (pending, complete or failed
  * with its error entry) and the deep-link buttons the completed rows
- * carry. Opening the reports themselves is a later phase.
+ * carry. A cancel control stops the working run through the store; the
+ * next poll shows it cancelled. Opening the reports themselves is a
+ * later phase.
  */
 
 'use client';
@@ -117,6 +119,7 @@ export function useMultiRun(
  */
 export function MultiProgress({ctx, store}: MultiProgressProps): ReactNode {
   const state = useStore(store.state);
+  const {cancelling, cancelError} = state;
   const {run, error, working} = useMultiRun(
     ctx.clients.multi,
     state.activeRunId
@@ -154,6 +157,17 @@ export function MultiProgress({ctx, store}: MultiProgressProps): ReactNode {
             Open aggregate report
           </button>
         )}
+        {working && (
+          <button
+            type="button"
+            className="j-btn j-btn--sm j-btn--ghost"
+            data-testid="multi-progress-cancel"
+            disabled={cancelling}
+            onClick={() => void store.cancelRun()}
+          >
+            {cancelling ? 'Cancelling…' : 'Cancel run'}
+          </button>
+        )}
       </div>
       {run !== null && run.error !== null && (
         <p
@@ -162,6 +176,15 @@ export function MultiProgress({ctx, store}: MultiProgressProps): ReactNode {
           data-testid="multi-progress-run-error"
         >
           {run.error}
+        </p>
+      )}
+      {cancelError !== null && (
+        <p
+          className="j-field__error"
+          role="alert"
+          data-testid="multi-progress-cancel-error"
+        >
+          {cancelError}
         </p>
       )}
       {error !== null && (
