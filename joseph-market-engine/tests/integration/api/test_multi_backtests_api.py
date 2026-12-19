@@ -278,3 +278,64 @@ def test_the_list_counts_every_outcome(
     assert item["failed"] == 1
     assert item["script_id"] == _SCRIPT
     assert item["version"] == 0
+
+
+def test_cancel_an_in_flight_run(
+    demo_client: testclient.TestClient, tokens: tuple[str, str]
+) -> None:
+    """The cancel route answers the run; a finished batch stays finished."""
+    token, _ = tokens
+    launch = _launch(
+        demo_client,
+        token,
+        {
+            "script_id": _SCRIPT,
+            **_SETTINGS,
+            "instrument_ids": [_BTC, _ETH],
+        },
+    )
+    cancelled = demo_client.post(
+        f"/v1/backtests/multi/{launch['run_id']}/cancel",
+        headers=_auth(token),
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    status = cancelled.json()["status"]
+    # The batch either stopped mid-flight or had already finished; the
+    # scan cancel test accepts the same race.
+    assert status in {"cancelled", "complete"}, status
+    final = _wait(demo_client, token, launch["run_id"])
+    assert final["status"] == status
+    # Cancelling the finished run answers it unchanged.
+    again = demo_client.post(
+        f"/v1/backtests/multi/{launch['run_id']}/cancel",
+        headers=_auth(token),
+    )
+    assert again.status_code == 200, again.text
+    assert again.json()["status"] == status
+    listed = demo_client.get(
+        "/v1/backtests/multi", headers=_auth(token)
+    ).json()["runs"]
+    row = next(entry for entry in listed if entry["run_id"] == launch["run_id"])
+    assert row["status"] == status
+
+
+def test_cancel_scopes_to_the_tenant(
+    demo_client: testclient.TestClient, tokens: tuple[str, str]
+) -> None:
+    """Only the owner cancels; unknown ids and anonymous callers are refused."""
+    token, other = tokens
+    launch = _launch(
+        demo_client,
+        token,
+        {"script_id": _SCRIPT, **_SETTINGS, "instrument_ids": [_BTC]},
+    )
+    path = f"/v1/backtests/multi/{launch['run_id']}/cancel"
+    refused = demo_client.post(path, headers=_auth(other))
+    assert refused.status_code == 404
+    anonymous = demo_client.post(path)
+    assert anonymous.status_code == 401
+    unknown = demo_client.post(
+        "/v1/backtests/multi/mrun_0000000000000000/cancel",
+        headers=_auth(token),
+    )
+    assert unknown.status_code == 404

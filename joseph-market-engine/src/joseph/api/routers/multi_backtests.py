@@ -79,6 +79,27 @@ def build_router(
         """
         return service.get(principal, run_id)
 
+    @router.post("/multi/{run_id}/cancel")
+    async def cancel_multi_run(
+        run_id: str, principal: owner
+    ) -> multi_runs.MultiRun:
+        """Cancels a multi-run, abandoning the instruments still working.
+
+        The in-flight batch stops at its next suspension point and the
+        run keeps its record: the history shows it ``cancelled``, with
+        no outcome entry, because the batch keeps its outcomes only
+        when every instrument finishes. A run that already finished
+        answers unchanged.
+
+        Args:
+            run_id: Multi-run id.
+            principal: Authenticated owner.
+
+        Returns:
+            The cancelled, or already finished, multi-run.
+        """
+        return service.cancel(principal, run_id)
+
     @router.delete("/multi/{run_id}", status_code=204)
     def delete_multi_run(run_id: str, principal: owner) -> fastapi.Response:
         """Deletes a multi-run.

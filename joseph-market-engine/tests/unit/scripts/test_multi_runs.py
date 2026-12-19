@@ -344,6 +344,22 @@ def test_create_keeps_the_pending_row() -> None:
     assert stored.resolution is None
 
 
+def test_create_keeps_the_strategy_properties() -> None:
+    """A request's strategy properties ride in the stored settings."""
+    store = _store(_engine(), ["mrun_a"])
+    _create(
+        store,
+        request=_request(
+            strategy_properties={"pyramiding": 2, "currency": "USD"}
+        ),
+    )
+    stored = store.get(TENANT, "mrun_a")
+    assert stored.settings["strategy_properties"] == {
+        "pyramiding": 2,
+        "currency": "USD",
+    }
+
+
 def test_runs_belong_to_their_tenant() -> None:
     """Another tenant sees no run, reads no run and deletes no run."""
     store = _store(_engine(), ["mrun_a"])
@@ -396,6 +412,27 @@ def test_fail_keeps_the_error_of_a_running_batch() -> None:
     assert stored.error == "no runtime data"
 
 
+def test_store_cancel_moves_only_a_live_run() -> None:
+    """The guarded store cancel leaves terminal runs untouched."""
+    store = _store(_engine(), ["mrun_a", "mrun_b"])
+    _create(store)
+    _create(store)
+    store.start(TENANT, "mrun_a")
+    store.cancel(TENANT, "mrun_a")
+    assert store.get(TENANT, "mrun_a").status == "cancelled"
+    store.complete(
+        TENANT,
+        "mrun_b",
+        resolution=_resolution([]),
+        outcomes=[],
+        aggregate=None,
+        periods_per_year=None,
+        warnings=[],
+    )
+    store.cancel(TENANT, "mrun_b")
+    assert store.get(TENANT, "mrun_b").status == "complete"
+
+
 def test_writes_after_delete_change_nothing() -> None:
     """A run deleted mid-flight absorbs the job's later writes."""
     store = _store(_engine(), ["mrun_a"])
@@ -425,6 +462,18 @@ def test_a_restart_marks_in_flight_runs_failed() -> None:
     stored = reopened.get(TENANT, "mrun_a")
     assert stored.status == "failed"
     assert stored.error == ABANDONED
+
+
+def test_a_restart_leaves_a_cancelled_run_alone() -> None:
+    """Cancelled is terminal: reopening the store keeps it cancelled."""
+    engine = _engine()
+    store = _store(engine, ["mrun_a"])
+    _create(store)
+    store.cancel(TENANT, "mrun_a")
+    reopened = _store(engine)
+    stored = reopened.get(TENANT, "mrun_a")
+    assert stored.status == "cancelled"
+    assert stored.error is None
 
 
 async def test_submit_runs_the_batch_and_keeps_every_completed_run() -> None:
@@ -460,6 +509,28 @@ async def test_submit_runs_the_batch_and_keeps_every_completed_run() -> None:
     assert single.script_id == SCRIPT
     assert single.timeframe == "5m"
     assert single.settings["limit"] == 500
+
+
+async def test_the_kept_single_runs_record_the_strategy_properties() -> None:
+    """The history's single runs carry the request's property overrides."""
+    engine = _engine()
+    runner = _FakeRunner(
+        result=_run_result(
+            [
+                multi_models.MultiInstrumentOutcome(
+                    instrument_id=BTC, result=_result(BTC)
+                )
+            ]
+        )
+    )
+    jobs = _jobs(engine, runner, ["mrun_a"])
+    jobs.submit(TENANT, _request(strategy_properties={"pyramiding": 2}))
+    await asyncio.gather(*list(jobs._tasks.values()))
+    stored = jobs.get(TENANT, "mrun_a")
+    kept_id = stored.outcomes[0].run_id
+    assert kept_id is not None
+    single = runs.BacktestRuns(engine, lambda: NOW).get(TENANT, kept_id)
+    assert single.settings["strategy_properties"] == {"pyramiding": 2}
 
 
 async def test_a_failing_batch_is_kept_failed_not_raised() -> None:
@@ -547,6 +618,54 @@ async def test_cancelling_an_in_flight_batch_leaves_it_unfailed() -> None:
     stored = jobs.get(TENANT, "mrun_a")
     assert stored.status == "running"
     assert stored.error is None
+
+
+async def test_cancel_marks_an_in_flight_run_cancelled() -> None:
+    """Cancelling stops the batch task and marks the run cancelled."""
+    engine = _engine()
+    runner = _HangingRunner()
+    jobs = _jobs(engine, runner, ["mrun_a"])
+    jobs.submit(TENANT, _request())
+    await runner.entered.wait()
+    task = jobs._tasks["mrun_a"]
+    cancelled = jobs.cancel(TENANT, "mrun_a")
+    assert cancelled.status == "cancelled"
+    assert cancelled.error is None
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    stored = jobs.get(TENANT, "mrun_a")
+    assert stored.status == "cancelled"
+    assert stored.error is None
+    # The cancelled run left the task registry: its cap slot is free.
+    assert jobs._tasks == {}
+
+
+async def test_cancel_of_a_finished_run_answers_it_unchanged() -> None:
+    """A terminal run's cancel answers the run unchanged (idempotent)."""
+    engine = _engine()
+    runner = _FakeRunner(result=_run_result([]))
+    jobs = _jobs(engine, runner, ["mrun_a"])
+    jobs.submit(TENANT, _request())
+    await asyncio.gather(*list(jobs._tasks.values()))
+    cancelled = jobs.cancel(TENANT, "mrun_a")
+    assert cancelled.status == "complete"
+    assert jobs.get(TENANT, "mrun_a").status == "complete"
+
+
+def test_cancel_scopes_to_the_tenant_and_404s_unknown_runs() -> None:
+    """Cancellation stays within the tenant and 404s unknown ids."""
+    engine = _engine()
+    # Both stores open before the run exists: opening one marks the
+    # in-flight rows of the others failed, the restart semantics.
+    jobs = _jobs(engine, _FakeRunner(result=_run_result([])))
+    store = _store(engine, ["mrun_a"])
+    _create(store)
+    with pytest.raises(errors.NotFoundError):
+        jobs.cancel(OTHER, "mrun_a")
+    with pytest.raises(errors.NotFoundError):
+        jobs.cancel(TENANT, "mrun_missing")
+    # The refusals left the run pending and untouched.
+    assert store.get(TENANT, "mrun_a").status == "pending"
 
 
 def test_default_service_degrades_without_the_wheel(

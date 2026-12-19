@@ -10,8 +10,10 @@ outcome entry per instrument -- its Strategy Report or its error, plus
 the single-run id the completed run was kept under for deep links -- the
 aggregate report, the annualisation convention, the run's warnings and
 its timestamps. Long batches run as background jobs on the script-jobs
-pattern so the launch call returns promptly; a restart marks every run
-that was still pending or running as failed.
+pattern so the launch call returns promptly; the cancel route marks an
+in-flight run ``cancelled`` and abandons its batch, the way the scan and
+screen jobs do; a restart marks every run that was still pending or
+running as failed.
 """
 
 from __future__ import annotations
@@ -140,7 +142,7 @@ class MultiRunItem(pydantic.BaseModel):
         timeframe: The chart timeframe of the runs.
         from_ms: Requested window start, or None.
         to_ms: Requested window end, or None.
-        status: pending, running, complete or failed.
+        status: pending, running, complete, failed or cancelled.
         instruments: Instruments the selection resolved to; 0 before
             the resolution.
         completed: Instruments whose run completed.
@@ -158,7 +160,7 @@ class MultiRunItem(pydantic.BaseModel):
     timeframe: str
     from_ms: int | None = None
     to_ms: int | None = None
-    status: Literal["pending", "running", "complete", "failed"]
+    status: Literal["pending", "running", "complete", "failed", "cancelled"]
     instruments: int = 0
     completed: int = 0
     failed: int = 0
@@ -178,12 +180,14 @@ class MultiRun(pydantic.BaseModel):
         timeframe: The chart timeframe of the runs.
         from_ms: Requested window start, or None.
         to_ms: Requested window end, or None.
-        status: pending, running, complete or failed.
+        status: pending, running, complete, failed or cancelled.
         created_at_ms: Launch time, UTC epoch milliseconds.
         updated_at_ms: Time of the last status change.
         error: Job-level failure reason, otherwise None.
         settings: The per-instrument run settings: limit, initial
-            equity, commission and slippage, account currency and rf.
+            equity, commission and slippage, account currency, rf and,
+            when the request carried them, the strategy properties
+            every run used.
         inputs: The script input values the runs used.
         selection: The selection as asked.
         resolution: How the selection expanded; None before the runs
@@ -204,7 +208,7 @@ class MultiRun(pydantic.BaseModel):
     timeframe: str
     from_ms: int | None = None
     to_ms: int | None = None
-    status: Literal["pending", "running", "complete", "failed"]
+    status: Literal["pending", "running", "complete", "failed", "cancelled"]
     created_at_ms: int
     updated_at_ms: int
     error: str | None = None
@@ -446,6 +450,8 @@ class MultiRunStore:
             "account_currency": request.account_currency,
             "rf": request.rf,
         }
+        if request.strategy_properties is not None:
+            settings["strategy_properties"] = request.strategy_properties
         selection = MultiRunSelection(
             instrument_ids=list(request.instrument_ids),
             group_ids=list(request.group_ids),
@@ -578,6 +584,32 @@ class MultiRunStore:
                 .values(
                     status="failed",
                     error=error[:400],
+                    updated_at_ms=self._now_ms(),
+                )
+            )
+
+    def cancel(self, principal: identity.Principal, run_id: str) -> None:
+        """Marks a pending or running multi-run cancelled.
+
+        A run that already reached a terminal state, one another tenant
+        owns, or one the tenant deleted changes nothing.
+
+        Args:
+            principal: Caller.
+            run_id: Multi-run id.
+
+        Returns:
+            None after the status change.
+        """
+        with self._engine.begin() as connection:
+            connection.execute(
+                MULTI_RUNS.update()
+                .where(
+                    _tenant(principal, run_id),
+                    MULTI_RUNS.c.status.in_(["pending", "running"]),
+                )
+                .values(
+                    status="cancelled",
                     updated_at_ms=self._now_ms(),
                 )
             )
@@ -874,6 +906,35 @@ class MultiRunJobs:
         """
         self._store.delete(principal, run_id)
 
+    def cancel(self, principal: identity.Principal, run_id: str) -> MultiRun:
+        """Cancels an owned multi-run, abandoning its in-flight batch.
+
+        The batch task is cancelled at its next suspension point: the
+        instruments still working keep no outcome, because the batch
+        keeps its outcomes only when every instrument finishes. A run
+        that already reached a terminal state answers unchanged, and a
+        cancelled run frees its slot of the running cap.
+
+        Args:
+            principal: Authenticated owner.
+            run_id: Multi-run id.
+
+        Returns:
+            The cancelled, or already finished, multi-run.
+
+        Raises:
+            errors.ForbiddenError: If the caller's scopes forbid authoring.
+            errors.NotFoundError: If the tenant has no such run.
+        """
+        authoring.require_write(principal)
+        run = self.get(principal, run_id)
+        if run.status in {"pending", "running"}:
+            self._store.cancel(principal, run_id)
+            task = self._tasks.pop(run_id, None)
+            if task is not None:
+                task.cancel()
+        return self.get(principal, run_id)
+
     async def _execute(
         self,
         principal: identity.Principal,
@@ -972,7 +1033,8 @@ def _instrument_run(
         instrument_id: The instrument the run targeted.
 
     Returns:
-        The ScriptRun whose settings and inputs the kept run records.
+        The ScriptRun whose settings, inputs and strategy properties the
+        kept run records.
     """
     return models.ScriptRun(
         version=request.version,
@@ -985,6 +1047,7 @@ def _instrument_run(
         initial_equity=request.initial_equity,
         commission_bps=request.commission_bps,
         slippage_bps=request.slippage_bps,
+        strategy_properties=request.strategy_properties,
     )
 
 
