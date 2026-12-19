@@ -3125,6 +3125,12 @@ export interface MultiRunRequest {
    */
   slippage_bps?: number;
   /**
+   * A strategy's `strategy()` properties to replace for every instrument run, as the Strategy Tester's Properties (initial capital, commission type and value, tick slippage, order size, pyramiding, margin, recalculation and fill overrides), over a Pine strategy's declaration or a Python strategy's `PROPERTIES`; ignored for other scripts. The single-run `ScriptRun.strategy_properties` field with the same JSON bounds; null keeps the script's values.
+   */
+  strategy_properties?: {
+    [k: string]: JsonValue | undefined;
+  } | null;
+  /**
    * Explicitly selected instrument ids.
    */
   instrument_ids?: InstrumentId[];

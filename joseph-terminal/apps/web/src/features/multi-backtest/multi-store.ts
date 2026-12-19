@@ -23,7 +23,7 @@ import {
   type Timeframe,
 } from '@joseph/contracts';
 import {createStore, type ReadableStore} from '@joseph/feature-registry';
-import {runFieldsOf} from '../strategy/strategy-properties';
+import {runFieldsOf, type StrategyArgs} from '../strategy/strategy-properties';
 import {errorMessage} from '../trading/ui/hooks';
 import {instrumentsOf} from '../watchlist/sections';
 
@@ -139,14 +139,40 @@ function launchErrorText(err: unknown): string {
 }
 
 /**
+ * Returns the dialog's property overrides for the multi-run request.
+ *
+ * A multi-run pools equity raw in its `account_currency` and carries no
+ * currency rate feeds, so the base currency does not ride along as a
+ * strategy `currency` property (the engine would try to convert at rates
+ * the request cannot carry); it reaches the runs as the request's
+ * `account_currency` instead. Every other override passes through to
+ * every instrument run.
+ * @param properties The overrides `runFieldsOf` gathered, or undefined.
+ * @return The overrides to send as `strategy_properties`, or undefined
+ *     when none are left.
+ */
+function strategyPropertiesOf(
+  properties: StrategyArgs | undefined
+): StrategyArgs | undefined {
+  const rest: StrategyArgs = {};
+  for (const [key, value] of Object.entries(properties ?? {})) {
+    if (key !== 'currency') rest[key] = value;
+  }
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
+/**
  * Builds the `POST /v1/backtests/multi` request of a launch.
  *
- * The range comes from the applied properties dialog through
- * `runFieldsOf`. The frozen request carries no `strategy_properties`, so
- * only the fields the engine accepts are sent: `initial_equity` from the
- * capital override, `commission_bps` from a percent commission (an
- * unchanged type is TradingView's percent default; 1% is exactly 100
- * bps) and `account_currency` from a set base currency.
+ * The range and the property overrides come from the applied properties
+ * dialog through `runFieldsOf`: the overrides ride into every instrument
+ * run as `strategy_properties` (`strategyPropertiesOf` holds the base
+ * currency back — it pools as `account_currency` instead), while the
+ * fields the multi-run request carries on its own reach it directly:
+ * `initial_equity` from the capital override, `commission_bps` from a
+ * percent commission (an unchanged type is TradingView's percent
+ * default; 1% is exactly 100 bps) and `account_currency` from a set
+ * base currency.
  * @param state State at launch time.
  * @param scriptId The selected script id.
  * @return The request.
@@ -159,6 +185,7 @@ function requestOf(state: MultiStoreState, scriptId: string): MultiRunRequest {
   const commission = properties.commission_value;
   const commissionType = properties.commission_type ?? 'percent';
   const currency = properties.currency;
+  const strategyProperties = strategyPropertiesOf(range.strategy_properties);
   return {
     script_id: scriptId,
     tf: state.tf,
@@ -166,6 +193,9 @@ function requestOf(state: MultiStoreState, scriptId: string): MultiRunRequest {
     instrument_ids: [...state.selection],
     ...(range.from_ms !== undefined ? {from_ms: range.from_ms} : {}),
     ...(range.to_ms !== undefined ? {to_ms: range.to_ms} : {}),
+    ...(strategyProperties !== undefined
+      ? {strategy_properties: strategyProperties}
+      : {}),
     ...(typeof capital === 'number' && capital > 0
       ? {initial_equity: capital}
       : {}),

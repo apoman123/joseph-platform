@@ -7,8 +7,9 @@
 /**
  * @fileoverview Component tests for the multi-backtest launch control:
  * the script catalog select, the reused Strategy Properties dialog
- * (range validation; capital, costs and range reaching the launch
- * request), the script, timeframe and closed-bars controls reaching the
+ * (range validation; capital, costs, the property overrides and the range
+ * reaching the launch request, the base currency pooling as the account
+ * currency), the script, timeframe and closed-bars controls reaching the
  * launch request and the engine's launch refusals (the 409 running cap
  * and the 422 empty selection) as user-facing errors.
  */
@@ -170,6 +171,12 @@ describe('MultiLaunch', () => {
     fireEvent.change(within(dialog).getByLabelText('Commission'), {
       target: {value: '0.5'},
     });
+    fireEvent.change(within(dialog).getByLabelText('Order size'), {
+      target: {value: '5'},
+    });
+    fireEvent.change(within(dialog).getByLabelText('Pyramiding (orders)'), {
+      target: {value: '2'},
+    });
     fireEvent.change(within(dialog).getByLabelText('Backtest from'), {
       target: {value: '2026-01-01T00:00'},
     });
@@ -191,6 +198,29 @@ describe('MultiLaunch', () => {
     });
     // A percent commission is exactly 100 bps per percent.
     expect(requests[0]?.commission_bps).toBeCloseTo(50, 6);
+    // The dialog's overrides ride into every instrument run.
+    expect(requests[0]?.strategy_properties).toEqual({
+      initial_capital: 25_000,
+      default_qty_value: 5,
+      pyramiding: 2,
+      commission_value: 0.5,
+    });
+  });
+
+  it('keeps the base currency out of the strategy properties', async () => {
+    const ctx = await renderLaunch();
+    const requests = recordLaunches(ctx);
+    fireEvent.click(screen.getByTestId('multi-properties'));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Base currency'), {
+      target: {value: 'USD'},
+    });
+    fireEvent.click(within(dialog).getByRole('button', {name: 'OK'}));
+    await selectBtc();
+    fireEvent.click(screen.getByTestId('multi-run'));
+    await waitFor(() => void expect(requests).toHaveLength(1));
+    expect(requests[0]?.account_currency).toBe('USD');
+    expect(requests[0]?.strategy_properties).toBeUndefined();
   });
 
   it('surfaces the running-cap refusal', async () => {

@@ -8,11 +8,13 @@
  * @fileoverview Unit tests for the multi-backtest side-panel store: the
  * selection mutators, the clamped closed-bars limit, the script, group,
  * chip and watchlist failure messages, the dialog toggles and the
- * launch guards, in-flight cap and error wording.
+ * launch guards, in-flight cap, error wording and the launch
+ * request the dialog's properties shape.
  */
 
 import type {MultiRunLaunch} from '@joseph/contracts';
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {DEFAULT_MARKS} from '../strategy/strategy-properties';
 import {
   createFakeContext,
   type FakeContext,
@@ -165,6 +167,47 @@ describe('createMultiStore', () => {
     await first;
     expect(store.state.get().launching).toBe(false);
     expect(store.state.get().activeRunId).toBe('mrun_00000000000000bb');
+  });
+
+  it('carries the dialog property overrides into the launch request', async () => {
+    const {ctx, store} = buildStore();
+    const launch = vi.spyOn(ctx.multi, 'launchMultiRun').mockResolvedValue({
+      run_id: 'mrun_00000000000000cc',
+      script_id: 'builtin:ema-trend-long',
+      version: 0,
+      status: 'pending',
+      created_at_ms: 1,
+    });
+    store.selectScript('builtin:ema-trend-long');
+    store.toggleInstrument('mock:perp:BTCUSD');
+    store.applySettings({
+      properties: {
+        default_qty_value: 5,
+        pyramiding: 2,
+        commission_type: 'cash_per_order',
+        commission_value: 2,
+        currency: 'USD',
+      },
+      from_ms: null,
+      to_ms: null,
+      marks: DEFAULT_MARKS,
+    });
+    await store.launch();
+    // The overrides ride as strategy_properties; the base currency pools
+    // as account_currency instead of overriding the strategy currency.
+    expect(launch).toHaveBeenCalledWith({
+      script_id: 'builtin:ema-trend-long',
+      tf: '1h',
+      limit: 500,
+      instrument_ids: ['mock:perp:BTCUSD'],
+      strategy_properties: {
+        default_qty_value: 5,
+        pyramiding: 2,
+        commission_type: 'cash_per_order',
+        commission_value: 2,
+      },
+      account_currency: 'USD',
+    });
   });
 
   it('surfaces a bare launch failure without the engine wording', async () => {

@@ -4236,7 +4236,7 @@
       },
       "MultiRunRequest": {
         "additionalProperties": false,
-        "description": "Requests one script over many instruments in one multi-run.\n\nThe selection is the union of explicit ids, preset-group expansions\nand watchlist expansions, de-duplicated in that order; at least one\nsource must be non-empty. Per-instrument runs reuse the single-run\nsettings below unchanged.\n\nAttributes:\n    script_id: Tenant slug, ``builtin:<id>`` or ``plugin:<entry>:<id>``.\n    version: Pinned script version, or latest when omitted.\n    tf: Chart timeframe of every instrument run.\n    limit: Maximum closed bars per instrument run.\n    from_ms: Optional inclusive UTC epoch millisecond window start.\n    to_ms: Optional exclusive UTC epoch millisecond window end.\n    inputs: JSON input values overriding the version's defaults.\n    initial_equity: Positive initial simulated cash per instrument.\n    commission_bps: Commission in basis points per simulated fill.\n    slippage_bps: Adverse slippage in basis points per fill.\n    instrument_ids: Explicitly selected instrument ids.\n    group_ids: Preset group ids to expand through the resolver.\n    group_top_n: Optional membership cap handed to every group\n        resolver call (top-N style groups).\n    watchlist_ids: Watchlist ids to expand through the resolver.\n    account_currency: Currency code every equity curve is pooled in.\n    rf: Annualised risk-free rate; zero disables the adjustment.",
+        "description": "Requests one script over many instruments in one multi-run.\n\nThe selection is the union of explicit ids, preset-group expansions\nand watchlist expansions, de-duplicated in that order; at least one\nsource must be non-empty. Per-instrument runs reuse the single-run\nsettings below unchanged.\n\nAttributes:\n    script_id: Tenant slug, ``builtin:<id>`` or ``plugin:<entry>:<id>``.\n    version: Pinned script version, or latest when omitted.\n    tf: Chart timeframe of every instrument run.\n    limit: Maximum closed bars per instrument run.\n    from_ms: Optional inclusive UTC epoch millisecond window start.\n    to_ms: Optional exclusive UTC epoch millisecond window end.\n    inputs: JSON input values overriding the version's defaults.\n    initial_equity: Positive initial simulated cash per instrument.\n    commission_bps: Commission in basis points per simulated fill.\n    slippage_bps: Adverse slippage in basis points per fill.\n    strategy_properties: A strategy's ``strategy()`` properties to\n        replace for every instrument run, as the Strategy Tester's\n        Properties (``initial_capital``, ``commission_type``,\n        ``commission_value``, ``slippage``, ``default_qty_type``,\n        ``default_qty_value``, ``pyramiding``, ``currency``,\n        ``margin_long``, ``margin_short``,\n        ``process_orders_on_close``, ``use_bar_magnifier`` and the\n        other ``strategy()`` arguments), over a Pine strategy's\n        declaration or a Python strategy's ``PROPERTIES``; ignored\n        for other scripts. The single-run ``ScriptRun`` field with\n        the same JSON bounds; null keeps the script's values.\n    instrument_ids: Explicitly selected instrument ids.\n    group_ids: Preset group ids to expand through the resolver.\n    group_top_n: Optional membership cap handed to every group\n        resolver call (top-N style groups).\n    watchlist_ids: Watchlist ids to expand through the resolver.\n    account_currency: Currency code every equity curve is pooled in.\n    rf: Annualised risk-free rate; zero disables the adjustment.",
         "properties": {
           "account_currency": {
             "default": "USD",
@@ -4328,6 +4328,20 @@
             "minimum": 0.0,
             "title": "Slippage Bps",
             "type": "number"
+          },
+          "strategy_properties": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Properties"
           },
           "tf": {
             "$ref": "#/components/schemas/Timeframe"
