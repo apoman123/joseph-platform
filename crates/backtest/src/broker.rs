@@ -793,6 +793,24 @@ impl Broker {
                     // and rejects the whole reversal when it does not
                     // fit — the position is kept as is instead of being
                     // closed and left open.
+                    //
+                    // The rejection asymmetry, pinned by the 2026-12 TV
+                    // parity diagnosis and the geometry tests in
+                    // tests/emulator.rs: `need` scales with the fill
+                    // price while `have` moves with the marked position,
+                    // so a gap-up between the signal close and the fill
+                    // open is what trips it. Fast crypto rejects at
+                    // tick scale — the ETH run's golden-cross reversal
+                    // filled one tick (0.01) above its 1997.07 signal
+                    // close, need 9794.479 against have 9794.457, a
+                    // +0.0218 gap over this epsilon (~1e-5) — while the
+                    // BTC record rejects once on a real multi-dollar
+                    // move: 2026-11-22 10:00 opened $2.99 above the
+                    // 61,119.99 signal close, a +0.688 gap, and the TV
+                    // fixture holds no entry there either. Both scales
+                    // are TV-faithful; do not loosen this epsilon or
+                    // the check without TV bar-level evidence — the BTC
+                    // 319/319 lock is the guard.
                     let qty = order.qty.unwrap_or_else(|| self.default_qty(price));
                     let have = self.equity_at(price);
                     let need = qty * price * self.fx * self.props.margin_ratio(order.long);

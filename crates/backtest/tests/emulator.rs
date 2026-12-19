@@ -522,6 +522,127 @@ fn a_reversal_that_cannot_be_afforded_keeps_the_position() {
     assert!(b.margin_calls.is_empty());
 }
 
+/// The ETH parity diagnosis' trade-2 geometry: a reversal sized at
+/// placement whose fill bar opens one tick above the signal close is
+/// rejected by the margin check and the position is kept — no fills on
+/// that bar, no trade, no margin call. The live ETH run rejected its
+/// golden-cross reversal exactly so: the 1997.08 fill was one tick
+/// above the 1997.07 signal close, need 9794.479 against have 9794.457,
+/// a +0.0218 gap over the ~1e-5 epsilon — and all 20 ETH rejections
+/// were such tick-scale knife-edges. TradingView flipped on its own
+/// K-lines there; the engine stayed TV-faithful and BTC-locked.
+#[test]
+fn a_reversal_filled_a_tick_above_the_signal_close_is_rejected() {
+    // Short 10 at 100 on 2,000: the short ties up 1,000, so a tick up
+    // triggers no margin call. At bar 1's close of 100 the reversal is
+    // sized now — TradingView sizes at placement, not at the fill —
+    // 100% of the 2,000 equity at 100 gives 20 contracts. Bar 2 opens
+    // one tick (0.01) above that close: need 20 * 100.01 = 2,000.20
+    // against have 2,000 - 10 * 0.01 = 1,999.90 (the short marked one
+    // tick up), a +0.30 gap over the ~2e-6 epsilon — rejected whole.
+    let props = Props {
+        initial_capital: 2000.0,
+        qty_type: QtyType::PercentOfEquity,
+        qty_value: 100.0,
+        min_qty: 0.0,
+        ..Props::default()
+    };
+    let data = bars(&[
+        (100.0, 100.0, 100.0, 100.0),
+        (100.0, 100.0, 100.0, 100.0),
+        (100.01, 100.01, 100.01, 100.01),
+    ]);
+    let b = drive(&data, props.clone(), |i, b| match i {
+        0 => b.entry(&EntryArgs::new("S", Direction::Short).qty(10.0)),
+        1 => b.entry(&EntryArgs::new("L", Direction::Long)),
+        _ => {}
+    });
+    // Only the short's fill at bar 1's open; bar 2 fills nothing and
+    // the position is kept.
+    assert_eq!(fills(&b), [(1, 100.0)]);
+    assert_eq!(b.position_size(), -10.0);
+    assert!(b.trades.is_empty());
+    assert!(b.margin_calls.is_empty());
+
+    // The same geometry with the reversal bar opening at the signal
+    // close — no tick — passes the check exactly (need 2,000 equals
+    // have 2,000) and reverses: the one tick is the only difference.
+    let flat = bars(&[
+        (100.0, 100.0, 100.0, 100.0),
+        (100.0, 100.0, 100.0, 100.0),
+        (100.0, 100.0, 100.0, 100.0),
+    ]);
+    let b = drive(&flat, props, |i, b| match i {
+        0 => b.entry(&EntryArgs::new("S", Direction::Short).qty(10.0)),
+        1 => b.entry(&EntryArgs::new("L", Direction::Long)),
+        _ => {}
+    });
+    assert_eq!(fills(&b), [(1, 100.0), (2, 100.0), (2, 100.0)]);
+    assert_eq!(b.position_size(), 20.0);
+    assert_eq!(b.trades.len(), 1);
+    assert!(b.margin_calls.is_empty());
+}
+
+/// The BTC parity diagnosis' 2026-11-22 geometry: a reversal riding a
+/// multi-dollar gap-up is rejected, matching the TradingView record —
+/// the fixture holds no entry at 10:00 because TV rejected the same
+/// reversal. The 09:00 bar closed 61,119.99 and the 10:00 bar opened
+/// 61,122.98, a $2.99 gap-up; the check there failed by +0.688 while
+/// the run's other 184 reversals passed. Unlike the ETH knife-edge,
+/// this gap is real money, not a tick — the engine is TV-faithful and
+/// locked 319/319, so do not loosen it without TV bar-level evidence.
+#[test]
+fn a_reversal_riding_a_dollar_gap_up_is_rejected() {
+    // Short 0.1 at 59,000 on 11,800: the short ties up 5,900, so the
+    // gap-up open triggers no margin call. At bar 1's close of 59,000
+    // the reversal is sized now: 100% of the 11,800 equity at 59,000
+    // gives 0.2 contracts. Bar 2 gaps up $2.99 to 59,002.99: need
+    // 0.2 * 59,002.99 = 11,800.598 against have 11,800 - 0.1 * 2.99
+    // = 11,799.701, a +0.897 gap over the ~1e-5 epsilon — rejected
+    // whole, the short kept.
+    let props = Props {
+        initial_capital: 11_800.0,
+        qty_type: QtyType::PercentOfEquity,
+        qty_value: 100.0,
+        min_qty: 0.0,
+        ..Props::default()
+    };
+    let data = bars(&[
+        (59_000.0, 59_000.0, 59_000.0, 59_000.0),
+        (59_000.0, 59_000.0, 59_000.0, 59_000.0),
+        (59_002.99, 59_002.99, 59_002.99, 59_002.99),
+    ]);
+    let b = drive(&data, props.clone(), |i, b| match i {
+        0 => b.entry(&EntryArgs::new("S", Direction::Short).qty(0.1)),
+        1 => b.entry(&EntryArgs::new("L", Direction::Long)),
+        _ => {}
+    });
+    // Only the short's fill at bar 1's open; the gap-up bar fills
+    // nothing and the position is kept.
+    assert_eq!(fills(&b), [(1, 59_000.0)]);
+    assert_eq!(b.position_size(), -0.1);
+    assert!(b.trades.is_empty());
+    assert!(b.margin_calls.is_empty());
+
+    // The same bars without the gap — the reversal bar opening at the
+    // signal close — passes exactly and reverses: the $2.99 gap-up is
+    // the only difference.
+    let flat = bars(&[
+        (59_000.0, 59_000.0, 59_000.0, 59_000.0),
+        (59_000.0, 59_000.0, 59_000.0, 59_000.0),
+        (59_000.0, 59_000.0, 59_000.0, 59_000.0),
+    ]);
+    let b = drive(&flat, props, |i, b| match i {
+        0 => b.entry(&EntryArgs::new("S", Direction::Short).qty(0.1)),
+        1 => b.entry(&EntryArgs::new("L", Direction::Long)),
+        _ => {}
+    });
+    assert_eq!(fills(&b), [(1, 59_000.0), (2, 59_000.0), (2, 59_000.0)]);
+    assert_eq!(b.position_size(), 0.2);
+    assert_eq!(b.trades.len(), 1);
+    assert!(b.margin_calls.is_empty());
+}
+
 /// `max_drawdown` closes everything and stops trading for good, in money
 /// or percent of peak equity.
 #[test]
