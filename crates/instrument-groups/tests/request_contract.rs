@@ -345,3 +345,38 @@ fn resolve_request_is_the_typed_convenience_entry_point() {
     assert_eq!(resolution.members, vec!["binance:spot:BTCUSDT".to_string()]);
     assert_eq!(resolution.resolved_at_ms, 1_766_000_000_000);
 }
+
+#[test]
+fn rule_requires_a_string_kind() {
+    // The `kind` discriminator is validated before the match arms: a rule
+    // object without a string kind names the offending field, whichever
+    // sibling fields it carries.
+    let rule = json!({"ids": ["binance:spot:BTCUSDT"]});
+    assert_eq!(
+        GroupRule::from_value(&rule).unwrap_err(),
+        "rule field \"kind\" must be a string"
+    );
+
+    let rule = json!({"kind": 42});
+    assert_eq!(
+        GroupRule::from_value(&rule).unwrap_err(),
+        "rule field \"kind\" must be a string"
+    );
+}
+
+#[test]
+fn asset_class_filter_venues_list_is_validated_too() {
+    // Every filter list goes through the same string validator: a non-array
+    // `venues` or a non-string item names the offending field and index.
+    let rule = json!({"kind": "asset_class_filter", "venues": {"twse": 1}});
+    assert_eq!(
+        GroupRule::from_value(&rule).unwrap_err(),
+        "asset_class_filter rule 'venues' must be an array"
+    );
+
+    let rule = json!({"kind": "asset_class_filter", "venues": ["twse", 5]});
+    assert_eq!(
+        GroupRule::from_value(&rule).unwrap_err(),
+        "asset_class_filter rule 'venues'[1] must be a string"
+    );
+}
