@@ -411,6 +411,7 @@ def _script_run(
         initial_equity=request.initial_equity,
         commission_bps=request.commission_bps,
         slippage_bps=request.slippage_bps,
+        strategy_properties=request.strategy_properties,
     )
 
 

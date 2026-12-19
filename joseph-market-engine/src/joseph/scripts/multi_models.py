@@ -43,6 +43,17 @@ class MultiRunRequest(pydantic.BaseModel):
         initial_equity: Positive initial simulated cash per instrument.
         commission_bps: Commission in basis points per simulated fill.
         slippage_bps: Adverse slippage in basis points per fill.
+        strategy_properties: A strategy's ``strategy()`` properties to
+            replace for every instrument run, as the Strategy Tester's
+            Properties (``initial_capital``, ``commission_type``,
+            ``commission_value``, ``slippage``, ``default_qty_type``,
+            ``default_qty_value``, ``pyramiding``, ``currency``,
+            ``margin_long``, ``margin_short``,
+            ``process_orders_on_close``, ``use_bar_magnifier`` and the
+            other ``strategy()`` arguments), over a Pine strategy's
+            declaration or a Python strategy's ``PROPERTIES``; ignored
+            for other scripts. The single-run ``ScriptRun`` field with
+            the same JSON bounds; null keeps the script's values.
         instrument_ids: Explicitly selected instrument ids.
         group_ids: Preset group ids to expand through the resolver.
         group_top_n: Optional membership cap handed to every group
@@ -69,6 +80,7 @@ class MultiRunRequest(pydantic.BaseModel):
     slippage_bps: Annotated[
         float, pydantic.Field(ge=0, le=1000, allow_inf_nan=False)
     ] = 0.0
+    strategy_properties: models.JsonInputs | None = models._sparse()
     instrument_ids: list[models.InstrumentIdStr] = pydantic.Field(
         default_factory=list
     )

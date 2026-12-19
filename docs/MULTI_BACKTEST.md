@@ -75,13 +75,16 @@ Route definitions: `multi_backtests.py:39-93`; contracts:
 
 ### Launch request
 
-`MultiRunRequest` (`multi_models.py:27-72`): `script_id` (tenant slug,
+`MultiRunRequest` (`multi_models.py:27-110`): `script_id` (tenant slug,
 `builtin:<id>` or `plugin:<entry>:<id>`), `version`, `tf`, `limit` (2–5000
 closed bars, default 500), `from_ms`/`to_ms` (optional UTC window), `inputs`,
 `initial_equity` (positive, default 10000 — per instrument), `commission_bps`,
-`slippage_bps`, and the selection: `instrument_ids`, `group_ids`, `group_top_n`
-(membership cap handed to every group resolver call), `watchlist_ids`,
-`account_currency` and `rf`.
+`slippage_bps`, `strategy_properties` (the single-run `strategy()` property
+overrides — order size, pyramiding, commission type and value, tick slippage,
+margin, recalculation and fill options — carried unchanged into every
+instrument run; null keeps the script's values) and the selection:
+`instrument_ids`, `group_ids`, `group_top_n` (membership cap handed to every
+group resolver call), `watchlist_ids`, `account_currency` and `rf`.
 
 ### Instrument-group routes
 

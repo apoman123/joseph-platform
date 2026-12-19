@@ -797,6 +797,113 @@ def test_selection_cannot_be_empty() -> None:
         )
 
 
+class _RecordingExecutor:
+    """Executor recording every single-run request it receives.
+
+    Attributes:
+        requests: The ``ScriptRun`` requests, in arrival order.
+    """
+
+    def __init__(self) -> None:
+        """Starts with an empty record."""
+        self.requests: list[models.ScriptRun] = []
+
+    async def __call__(
+        self,
+        principal: identity.Principal,
+        script_id: str,
+        request: models.ScriptRun,
+    ) -> models.ScriptResult:
+        """Records the request and returns a finished result.
+
+        Args:
+            principal: The owner (unused).
+            script_id: The script slug (unused).
+            request: The single-run request.
+
+        Returns:
+            A finished result with a curve for the request's instrument.
+        """
+        self.requests.append(request)
+        curve = _curve([10000.0 + index for index in range(6)])
+        return _result(request.instrument_id, curve=curve)
+
+
+@pytest.mark.asyncio
+async def test_instrument_runs_carry_the_strategy_properties() -> None:
+    """The request's properties reach every instrument run unchanged."""
+    properties: dict[str, Any] = {
+        "initial_capital": 25000.0,
+        "default_qty_type": "fixed",
+        "default_qty_value": 5,
+        "pyramiding": 2,
+        "commission_type": "cash_per_order",
+        "commission_value": 2.0,
+        "slippage": 1,
+        "margin_long": 90.0,
+        "margin_short": 90.0,
+        "process_orders_on_close": True,
+        "use_bar_magnifier": False,
+        "calc_on_every_tick": False,
+    }
+    request = multi_models.MultiRunRequest(
+        script_id="demo-strategy",
+        tf=timeframes.Timeframe.H1,
+        instrument_ids=["binance:spot:BTCUSDT", "binance:perp:ETHUSDT"],
+        strategy_properties=properties,
+    )
+    executor = _RecordingExecutor()
+    service = _service(executor, quotes=QUOTES)
+
+    await service.run(PRINCIPAL, request)
+
+    assert len(executor.requests) == 2
+    for run in executor.requests:
+        assert run.strategy_properties == properties
+
+
+@pytest.mark.asyncio
+async def test_strategy_properties_default_stays_out_of_the_runs() -> None:
+    """A request without properties keeps every run's null default."""
+    request = multi_models.MultiRunRequest(
+        script_id="demo-strategy",
+        tf=timeframes.Timeframe.H1,
+        instrument_ids=["binance:spot:BTCUSDT"],
+    )
+    assert request.strategy_properties is None
+    executor = _RecordingExecutor()
+    service = _service(executor, quotes=QUOTES)
+
+    await service.run(PRINCIPAL, request)
+
+    assert executor.requests[0].strategy_properties is None
+
+
+def test_strategy_properties_carry_the_single_run_bounds() -> None:
+    """The passthrough refuses what the single-run JSON inputs refuse."""
+    accepted = multi_models.MultiRunRequest(
+        script_id="demo-strategy",
+        tf=timeframes.Timeframe.H1,
+        instrument_ids=["binance:spot:BTCUSDT"],
+        strategy_properties={"pyramiding": 2},
+    )
+    assert accepted.strategy_properties == {"pyramiding": 2}
+    with pytest.raises(pydantic.ValidationError):
+        multi_models.MultiRunRequest(
+            script_id="demo-strategy",
+            tf=timeframes.Timeframe.H1,
+            instrument_ids=["binance:spot:BTCUSDT"],
+            strategy_properties={"slippage": float("nan")},
+        )
+    with pytest.raises(pydantic.ValidationError):
+        multi_models.MultiRunRequest(
+            script_id="demo-strategy",
+            tf=timeframes.Timeframe.H1,
+            instrument_ids=["binance:spot:BTCUSDT"],
+            strategy_properties={"note": "x" * 65_536},
+        )
+
+
 def _nonsense(_raw: str) -> str:
     """Answers every bundle request with a JSON list.
 
