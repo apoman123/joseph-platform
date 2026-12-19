@@ -93,6 +93,7 @@ _SCHEMA_MODULES = (
     "joseph.signals.adapters.sql",
     "joseph.alerts.adapters.sql",
     "joseph.watchlists.service",
+    "joseph.instrument_groups.store",
     "joseph.workspaces.sql",
     "joseph.screening.setups",
 )

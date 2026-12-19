@@ -85,6 +85,7 @@ Operators back up before an upgrade that adds a row here
 | Market | 6 | `0006_screener_setups.sql` | Adds `screener_setups`: the saved screener setups of each `(tenant_id, user_id)` as contract JSON with a `revision` (`/v1/screener-setups`, [Screener](SCREENER.md)). |
 | Market | 7 | `0007_backtest_runs.sql` | Adds `backtest_runs`: the persisted strategy backtest runs of each `tenant_id`, keyed `(tenant_id, run_id)`, with the run's settings, inputs, Summary and Strategy Report as JSON (`/v1/backtests`, [Strategies](scripting/STRATEGIES.md#keeping-runs-in-the-backtest-history)). |
 | Market | 8 | `0008_multi_backtest_runs.sql` | Adds `backtest_multi_runs`: the persisted multi-instrument backtest runs of each `tenant_id`, keyed `(tenant_id, run_id)`, with the script pin, window, selection, status, resolution, per-instrument outcomes (with the single-run ids the completed runs were kept under) and the aggregate report as JSON (`/v1/backtests/multi`). |
+| Market | 9 | `0009_user_instrument_groups.sql` | Adds `user_instrument_groups`: the user-defined instrument groups of each `(tenant_id, user_id)` as contract JSON with a `revision` (`/v1/instrument-groups`, [Multi-backtest](MULTI_BACKTEST.md#user-groups)). |
 | Execution | 1 | `0001_baseline.sql` | The schema the services created before versioning. |
 
 ## Tests

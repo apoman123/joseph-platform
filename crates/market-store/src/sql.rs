@@ -290,6 +290,7 @@ mod tests {
                 "trade_coverage",
                 "trade_minutes",
                 "trade_seconds",
+                "user_instrument_groups",
                 "watchlists"
             ]
         );

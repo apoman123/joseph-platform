@@ -1001,7 +1001,9 @@ def create_application(  # noqa: PLR0915 - composition root wires linearly
     routers.append(
         watchlists_router.build_router(watchlists, deps.get_principal)
     )
-    user_groups = instrument_groups_store.UserGroupStore(built.clock.now_ms)
+    user_groups = instrument_groups_store.UserGroupStore(
+        built.engine, built.clock.now_ms
+    )
     sources = built.heatmap_sources
     groups = instrument_groups_service.InstrumentGroupService(
         built.registry,

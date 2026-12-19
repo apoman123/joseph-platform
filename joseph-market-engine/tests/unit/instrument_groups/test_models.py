@@ -11,12 +11,14 @@ the maximum named in its message, and a valid one is stored stripped.
 from __future__ import annotations
 
 import pytest
+import sqlalchemy as sa
 
 from joseph.domain import clock as clock_lib
 from joseph.domain import errors
 from joseph.domain import identity
 from joseph.instrument_groups import models
 from joseph.instrument_groups import store
+from joseph.platform import db
 
 _NOW = 1_795_277_530_000
 """Capture time of the venue fixtures; every clock starts here."""
@@ -25,13 +27,22 @@ _PRINCIPAL = identity.Principal(tenant_id="t1", user_id="u1")
 _BTC = "mock:perp:BTCUSD"
 
 
+def _engine() -> sa.Engine:
+    """Builds a fresh migrated in-memory database.
+
+    Returns:
+        The engine.
+    """
+    return db.create_engine("sqlite://")
+
+
 def _store() -> store.UserGroupStore:
     """Builds the store on a clock pinned to the capture time.
 
     Returns:
         The empty store.
     """
-    return store.UserGroupStore(clock_lib.ManualClock(_NOW).now_ms)
+    return store.UserGroupStore(_engine(), clock_lib.ManualClock(_NOW).now_ms)
 
 
 def test_create_with_an_over_long_description_names_the_maximum() -> None:

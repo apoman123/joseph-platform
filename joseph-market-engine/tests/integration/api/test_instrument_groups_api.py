@@ -10,12 +10,16 @@ the user-group CRUD run against the mock venue and the real binding.
 
 from __future__ import annotations
 
+import dataclasses
+import pathlib
 from typing import Any
 
 import pytest
 from fastapi import testclient
 
+from joseph import bootstrap
 from joseph.instrument_groups import models
+from joseph.platform import config
 
 _BTC = "mock:perp:BTCUSD"
 _ETH = "mock:perp:ETHUSD"
@@ -356,3 +360,38 @@ def test_refusals_name_the_broken_rule(
     assert response.status_code == 422, response.text
     assert response.json()["code"] == "VALIDATION_FAILED"
     assert response.json()["message"] == message
+
+
+def test_user_groups_survive_a_service_restart(
+    tokens: tuple[str, str], tmp_path: pathlib.Path
+) -> None:
+    """One app's groups are the next app's: rows live in the database."""
+    token, _ = tokens
+    url = f"sqlite:///{tmp_path / 'market.db'}"
+    settings = dataclasses.replace(
+        config.Settings(),
+        dev_tokens=config.parse_dev_tokens(f"{token}:tenant-01:user-01"),
+        database_url=url,
+        demo_only=True,
+    )
+    first = bootstrap.create_application(bootstrap.build_container(settings))
+    with testclient.TestClient(first) as client:
+        created = _create(
+            client,
+            token,
+            {"name": "Durable", "instrument_ids": [_BTC]},
+        )
+    second = bootstrap.create_application(bootstrap.build_container(settings))
+    with testclient.TestClient(second) as client:
+        listed = client.get(
+            "/v1/instrument-groups", headers=_auth(token)
+        ).json()
+        assert [group["group_id"] for group in listed["user_groups"]] == [
+            created["group_id"]
+        ]
+        assert listed["user_groups"][0]["name"] == "Durable"
+        read = client.get(
+            f"/v1/instrument-groups/{created['group_id']}",
+            headers=_auth(token),
+        ).json()
+        assert read == created

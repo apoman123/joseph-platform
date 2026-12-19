@@ -94,6 +94,16 @@ const MIGRATIONS: &[Migration] = &[
             "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0008_multi_backtest_runs.sql"
         ),
     },
+    Migration {
+        version: 9,
+        name: "user_instrument_groups",
+        sqlite: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/sqlite/0009_user_instrument_groups.sql"
+        ),
+        postgres: include_str!(
+            "../../../joseph-market-engine/src/joseph/platform/migrations/postgresql/0009_user_instrument_groups.sql"
+        ),
+    },
 ];
 
 /// The Market database's migration catalog.

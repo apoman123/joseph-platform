@@ -13,6 +13,7 @@ from __future__ import annotations
 import decimal
 
 import pytest
+import sqlalchemy as sa
 
 from joseph.domain import clock as clock_lib
 from joseph.domain import errors
@@ -26,6 +27,7 @@ from joseph.market_data.adapters import mock
 from joseph.market_data.adapters import us_equities
 from joseph.market_data.app import ports
 from joseph.market_data.app import registry
+from joseph.platform import db
 
 _NOW = 1_795_277_530_000
 """Capture time of the venue fixtures; every clock starts here."""
@@ -63,6 +65,15 @@ def _clock() -> clock_lib.ManualClock:
         The clock.
     """
     return clock_lib.ManualClock(_NOW)
+
+
+def _engine() -> sa.Engine:
+    """Builds a fresh migrated in-memory database.
+
+    Returns:
+        The engine.
+    """
+    return db.create_engine("sqlite://")
 
 
 def _service(
@@ -318,7 +329,7 @@ async def test_cache_keys_include_top_n() -> None:
 async def test_user_group_resolves_within_its_owner() -> None:
     """A stored group resolves for its owner and not for another."""
     clock = _clock()
-    user_groups = store.UserGroupStore(clock.now_ms)
+    user_groups = store.UserGroupStore(_engine(), clock.now_ms)
     groups = _service(user_groups=user_groups, clock=clock)
     created = user_groups.create(
         _PRINCIPAL,
@@ -333,7 +344,7 @@ async def test_user_group_resolves_within_its_owner() -> None:
 
 async def test_user_group_needs_its_principal() -> None:
     """A ``ug_`` id without a caller resolves as unknown."""
-    user_groups = store.UserGroupStore(_clock().now_ms)
+    user_groups = store.UserGroupStore(_engine(), _clock().now_ms)
     groups = _service(user_groups=user_groups)
     created = user_groups.create(
         _PRINCIPAL,
@@ -352,7 +363,7 @@ async def test_user_group_mirrors_its_preset() -> None:
             "SOL": decimal.Decimal(1),
         }
     )
-    user_groups = store.UserGroupStore(_clock().now_ms)
+    user_groups = store.UserGroupStore(_engine(), _clock().now_ms)
     groups = _service(coins=coins, user_groups=user_groups)
     created = user_groups.create(
         _PRINCIPAL,
@@ -367,7 +378,7 @@ async def test_user_group_mirrors_its_preset() -> None:
 
 async def test_unknown_mirror_preset_is_not_found() -> None:
     """A group pointing at an unknown preset answers 404."""
-    user_groups = store.UserGroupStore(_clock().now_ms)
+    user_groups = store.UserGroupStore(_engine(), _clock().now_ms)
     groups = _service(user_groups=user_groups)
     created = user_groups.create(
         _PRINCIPAL,
@@ -380,7 +391,7 @@ async def test_unknown_mirror_preset_is_not_found() -> None:
 def test_catalogue_lists_presets_and_the_callers_groups() -> None:
     """The catalogue carries both halves and the service time."""
     clock = _clock()
-    user_groups = store.UserGroupStore(clock.now_ms)
+    user_groups = store.UserGroupStore(_engine(), clock.now_ms)
     groups = _service(user_groups=user_groups, clock=clock)
     user_groups.create(
         _PRINCIPAL,
