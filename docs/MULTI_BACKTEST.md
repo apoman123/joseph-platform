@@ -5,7 +5,7 @@ groups (crypto top-N, S&P 500, US equities, …), watchlists, or explicit ids �
 and get every instrument's existing per-instrument Strategy Report plus one
 cross-instrument aggregate report. Each per-instrument run reuses the unchanged
 single-instrument path, so its report is identical to running that instrument
-alone ([plan](../plans/2026-12-18-multi-instrument-backtest-v1.md), Assumptions).
+alone.
 The architecture decisions behind this feature are recorded in
 [ADR 0013](adr/0013-multi-instrument-backtest-aggregation.md); the aggregate
 contract is computed by the Rust crates `joseph-backtest-multi` and
@@ -220,8 +220,7 @@ before its first bar, so the pool only ever adds real, aligned equity
 
 Each instrument run keeps its own initial capital: v1 is **not** a
 shared-cash portfolio simulation — no cash moves between instruments, and a
-capital-shared or normalized-allocation mode is a documented later option
-([plan](../plans/2026-12-18-multi-instrument-backtest-v1.md), Assumptions).
+capital-shared or normalized-allocation mode is a documented later option.
 The pooled headline's risk metrics (drawdown, Sharpe, Sortino, volatility,
 CAGR) are computed on simple returns derived from the pooled curve
 (`summary.rs:136-140`).
@@ -265,8 +264,7 @@ actually used. The table is added by migration
 
 - No shared-cash portfolio simulation: each instrument keeps its own initial
   capital; the pooled curve is a sum, not a simulated portfolio. A
-  capital-shared or normalized-allocation mode is a later option
-  ([plan](../plans/2026-12-18-multi-instrument-backtest-v1.md), Assumptions).
+  capital-shared or normalized-allocation mode is a later option.
 - No FX conversion: mismatched quote currencies are summed raw and flagged
   by warnings; a multi-currency pool is not exchange-rate adjusted.
 - Per-symbol Daily/Weekly/Monthly/Yearly breakdowns are not in the bundle;
