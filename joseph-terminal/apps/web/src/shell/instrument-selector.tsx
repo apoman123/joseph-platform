@@ -893,11 +893,16 @@ function InstrumentSearch({
           {error}
         </p>
       )}
+      {/* The results scroll when they overflow, and a scrollable region
+          must be focusable for keyboard users (axe
+          scrollable-region-focusable): the options hold no tab stop of
+          their own. */}
       <div
         id={listboxId}
         className="instrument-search__results"
         role="listbox"
         aria-label="Instruments"
+        tabIndex={0}
       >
         {sections.map(section => (
           <div
