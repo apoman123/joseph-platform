@@ -34,13 +34,20 @@
 //! no closing cross for these listings and reads nothing.
 //!
 //! Live updates poll the recent bars every [`DEFAULT_POLL_INTERVAL`]; the
-//! native WebSocket stream of the Python service is not ported.
+//! Python service's multiplexed minute WebSocket is not ported. Seconds bars
+//! are the exception: the consolidated tape publishes no sub-minute bars, so
+//! they are built from trades — 30 minutes of history on demand from the REST
+//! tape and quotes, and live from the authenticated Alpaca trade and quote
+//! stream, under the sale-condition rules of [`crate::us_trade_bars`] with
+//! Lee-Ready classified buy volume ([`crate::classification`]). See
+//! [`crate::alpaca_trades`].
 //! [Alpaca market data](https://docs.alpaca.markets/docs/about-market-data-api)
 
 use crate::{
     credentials::Secret,
     http::{self, client},
     normalize::number_decimal,
+    us_trade_bars::{CLOSING_TRADE, CLOSING_WINDOW_MS, TapeTrade, update_rule},
 };
 use futures_util::future::{BoxFuture, join_all};
 use jiff::{Timestamp, tz::TimeZone};
@@ -55,6 +62,7 @@ use joseph_market_core::{
     coverage::{candle_coverage, subtract_spans},
     price_basis::{DailyPriceNormalizer, Factors, daily_factors, python_div, python_mul},
     session_bars::{BarReceipt, BarValues, aggregate, is_intraday, session_candle},
+    trades::AggressorSide,
 };
 use rust_decimal::Decimal;
 use serde::Deserialize;
@@ -67,7 +75,7 @@ use std::{
 };
 
 /// Rows per REST page (Alpaca's maximum).
-const PAGE_LIMIT: u64 = 10_000;
+pub(crate) const PAGE_LIMIT: u64 = 10_000;
 /// REST pages read per call; the oldest data is kept when the cap truncates.
 pub const MAX_PAGES: usize = 20;
 /// Age after its end at which a minute bar is final.
@@ -80,12 +88,8 @@ pub const CLOSING_REQUESTS_PER_FETCH: usize = 20;
 pub const CLOSING_REQUESTS_PER_MINUTE: usize = 60;
 /// Symbol sessions whose closing prints are kept (oldest dropped).
 const CLOSING_CACHE_SESSIONS: usize = 100_000;
-/// A closing trade stamped this soon after the close joins the last bar.
-const CLOSING_WINDOW_MS: u64 = 60_000;
 /// Time after which a trade is published completely.
-const TRADE_PUBLISH_LAG_MS: u64 = 1_000;
-/// Sale condition of the market center closing trade.
-const CLOSING_TRADE: &str = "6";
+pub(crate) const TRADE_PUBLISH_LAG_MS: u64 = 1_000;
 /// Largest response body accepted, in bytes.
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 /// One civil day in milliseconds.
@@ -96,13 +100,33 @@ pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(5);
 const CLOSED_POLL_INTERVAL: Duration = Duration::from_secs(60);
 /// Provenance label for history and polled bars.
 const REST: Source = Source::provider(Provider::Alpaca, Transport::Rest);
-/// Every v1 timeframe from one minute to one month.
-const TIMEFRAMES: &[Timeframe] = &Timeframe::KLINES;
+/// Every timeframe Alpaca serves: the seconds intervals built from the tape,
+/// then the klines, as Python's `_TF` lists them.
+const TIMEFRAMES: &[Timeframe] = &[
+    Timeframe::Second,
+    Timeframe::FiveSeconds,
+    Timeframe::FifteenSeconds,
+    Timeframe::ThirtySeconds,
+    Timeframe::Minute,
+    Timeframe::ThreeMinutes,
+    Timeframe::FiveMinutes,
+    Timeframe::FifteenMinutes,
+    Timeframe::ThirtyMinutes,
+    Timeframe::Hour,
+    Timeframe::TwoHours,
+    Timeframe::FourHours,
+    Timeframe::SixHours,
+    Timeframe::EightHours,
+    Timeframe::TwelveHours,
+    Timeframe::Day,
+    Timeframe::Week,
+    Timeframe::Month,
+];
 /// Error message without configured credentials.
-const MISSING_KEYS: &str =
+pub(crate) const MISSING_KEYS: &str =
     "market data comes from Alpaca: configure JOSEPH_ALPACA_KEY_ID and JOSEPH_ALPACA_SECRET_KEY";
 /// Error message when Alpaca rejects the credentials.
-const REJECTED_KEYS: &str = "alpaca rejected the request: check the Alpaca keys and that the subscription covers JOSEPH_ALPACA_FEED";
+pub(crate) const REJECTED_KEYS: &str = "alpaca rejected the request: check the Alpaca keys and that the subscription covers JOSEPH_ALPACA_FEED";
 
 /// Locks `mutex`, recovering the data of a panicked holder.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -140,15 +164,24 @@ impl FromStr for Feed {
 
 impl Feed {
     /// Returns the historical `feed` parameter, `iex` or `sip`.
-    const fn rest(self) -> &'static str {
+    pub(crate) const fn rest(self) -> &'static str {
         match self {
             Self::Iex => "iex",
             Self::Sip | Self::DelayedSip => "sip",
         }
     }
 
+    /// Returns the stream feed of this feed, as Python's `Feed.value`.
+    pub(crate) const fn stream(self) -> &'static str {
+        match self {
+            Self::Iex => "iex",
+            Self::Sip => "sip",
+            Self::DelayedSip => "delayed_sip",
+        }
+    }
+
     /// Returns how far behind real time the entitled data is, in milliseconds.
-    const fn delay_ms(self) -> u64 {
+    pub(crate) const fn delay_ms(self) -> u64 {
         match self {
             Self::DelayedSip => DELAY_MS,
             Self::Iex | Self::Sip => 0,
@@ -263,75 +296,6 @@ pub fn unsettled(rows: Vec<Candle>, holes: &[Span]) -> Vec<Candle> {
         .collect()
 }
 
-/// Which bar fields a trade updates.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct UpdateRule {
-    /// Open and close.
-    open_close: bool,
-    /// High and low.
-    high_low: bool,
-    /// Volume and trade count.
-    volume: bool,
-}
-
-/// A trade updating every field.
-const ALL: UpdateRule = UpdateRule {
-    open_close: true,
-    high_low: true,
-    volume: true,
-};
-/// A trade updating volume only.
-const VOLUME: UpdateRule = UpdateRule {
-    open_close: false,
-    high_low: false,
-    volume: true,
-};
-/// A trade updating nothing.
-const NONE: UpdateRule = UpdateRule {
-    open_close: false,
-    high_low: false,
-    volume: false,
-};
-
-/// Returns the update rule of sale condition `code` on `tape`, from the
-/// table Alpaca documents for its minute bars (CTS and UTP conditions).
-/// Unknown conditions are treated as regular sales.
-fn condition_rule(code: &str, tape: Option<&str>) -> UpdateRule {
-    match code {
-        "B" if matches!(tape, Some("A" | "B")) => VOLUME,
-        "C" | "G" | "H" | "I" | "N" | "P" | "R" | "U" | "V" | "W" | "Z" | "4" | "7" => VOLUME,
-        "M" | "Q" | "9" => NONE,
-        _ => ALL,
-    }
-}
-
-/// Returns the strictest combination of the rules of `conditions` on `tape`.
-fn update_rule(conditions: &[String], tape: Option<&str>) -> UpdateRule {
-    conditions.iter().fold(ALL, |rule, code| {
-        let other = condition_rule(code, tape);
-        UpdateRule {
-            open_close: rule.open_close && other.open_close,
-            high_low: rule.high_low && other.high_low,
-            volume: rule.volume && other.volume,
-        }
-    })
-}
-
-/// A consolidated-tape trade.
-#[derive(Clone, Debug, PartialEq)]
-struct TapeTrade {
-    /// Trade time in UTC epoch milliseconds, truncated.
-    ts_ms: u64,
-    /// Price.
-    price: Decimal,
-    /// Shares.
-    size: Decimal,
-    /// Sale conditions.
-    conditions: Vec<String>,
-    /// Tape (`A`, `B`, `C`), or None when unknown.
-    tape: Option<String>,
-}
-
 /// Alpaca bar object `{t,o,h,l,c,v,n}` with exact JSON numbers.
 #[derive(Deserialize)]
 struct BarRow {
@@ -360,21 +324,26 @@ struct BarsPage {
     next_page_token: Option<String>,
 }
 
-/// Alpaca trade object `{c,p,s,t,z,u}`.
+/// Alpaca trade object `{c,i,p,s,t,x,z,u}`: a REST row or a `t` stream
+/// message.
 #[derive(Deserialize)]
-struct TradeRow {
+pub(crate) struct TradeRow {
     /// Sale conditions.
-    c: Option<Vec<String>>,
+    pub(crate) c: Option<Vec<String>>,
+    /// Trade id, unique per exchange.
+    pub(crate) i: u64,
     /// Price.
-    p: Number,
+    pub(crate) p: Number,
     /// Size in shares.
-    s: Number,
+    pub(crate) s: Number,
     /// RFC 3339 trade time with up to nanoseconds.
-    t: String,
+    pub(crate) t: String,
+    /// Exchange code of the trade.
+    pub(crate) x: Option<String>,
     /// Tape.
-    z: Option<String>,
+    pub(crate) z: Option<String>,
     /// Update marker of a canceled or corrected print.
-    u: Option<String>,
+    pub(crate) u: Option<String>,
 }
 
 /// One page of trades.
@@ -386,13 +355,13 @@ struct TradesPage {
 
 /// Parses RFC 3339 `text` with up to nanosecond precision to UTC epoch
 /// milliseconds, truncating the sub-millisecond part.
-fn parse_ms(text: &str) -> Result<u64, MarketError> {
+pub(crate) fn parse_ms(text: &str) -> Result<u64, MarketError> {
     let time: Timestamp = text.parse().map_err(|_| MarketError::Unavailable)?;
     u64::try_from(time.as_millisecond()).map_err(|_| MarketError::Unavailable)
 }
 
 /// Formats UTC epoch `ms` as `YYYY-MM-DDTHH:MM:SS.mmmZ`.
-fn rfc3339(ms: u64) -> Result<String, MarketError> {
+pub(crate) fn rfc3339(ms: u64) -> Result<String, MarketError> {
     let millis = i64::try_from(ms).map_err(|_| MarketError::Unavailable)?;
     let time = Timestamp::from_millisecond(millis)
         .map_err(|_| MarketError::Unavailable)?
@@ -571,32 +540,32 @@ struct ClosingCache {
 /// closing-print cache and one request budget.
 pub struct Alpaca {
     /// State shared with live polling streams.
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
     /// Delay between live polls.
     poll_interval: Duration,
 }
 
 /// Transport, credentials and caches of one Alpaca source.
-struct Inner {
+pub(crate) struct Inner {
     /// Bounded HTTP client.
-    http: reqwest::Client,
+    pub(crate) http: reqwest::Client,
     /// Market data origin.
-    endpoints: AlpacaEndpoints,
+    pub(crate) endpoints: AlpacaEndpoints,
     /// Credentials and feed.
-    config: AlpacaConfig,
+    pub(crate) config: AlpacaConfig,
     /// UTC receipt clock.
-    clock: Arc<dyn Clock>,
+    pub(crate) clock: Arc<dyn Clock>,
     /// Closing prints read so far.
     closing: Mutex<ClosingCache>,
     /// Budget of closing-window requests.
     budget: RequestBudget,
     /// Daily split-factor cache for raw tape prices.
-    normalizer: DailyPriceNormalizer,
+    pub(crate) normalizer: DailyPriceNormalizer,
 }
 
 /// Returns the symbol of `instrument` after checking that it is a Nasdaq,
 /// NYSE or Cboe BZX stock or ETF with an Alpaca symbol such as `BRK.B`.
-fn symbol(instrument: &Instrument) -> Result<&str, MarketError> {
+pub(crate) fn symbol(instrument: &Instrument) -> Result<&str, MarketError> {
     let id = instrument.venue_market_id();
     let (base, class) = match id.split_once('.') {
         Some((base, class)) => (base, Some(class)),
@@ -700,7 +669,7 @@ impl Inner {
     /// Sends an authenticated GET of `path` with `query` and decodes JSON.
     /// Missing keys and HTTP 401/403 return NotConfigured; throttles return
     /// RateLimited; other failures return Unavailable.
-    async fn get<T: serde::de::DeserializeOwned>(
+    pub(crate) async fn get<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
         query: &[(&str, String)],
@@ -849,7 +818,7 @@ impl Inner {
     /// Reads the paired raw and split-adjusted daily bars of `instrument`
     /// for the sessions in `[start_ms, end_ms)` from the same feed and
     /// returns their split factors. Returns DataError when they disagree.
-    async fn daily_price_factors(
+    pub(crate) async fn daily_price_factors(
         &self,
         instrument: &Instrument,
         start_ms: u64,
@@ -1001,11 +970,15 @@ impl Inner {
             .filter(|row| row.u.is_none())
         {
             trades.push(TapeTrade {
+                trade_id: format!("{}:{}", row.x.as_deref().unwrap_or(""), row.i),
                 ts_ms: parse_ms(&row.t).ok()?,
                 price: number_decimal(&row.p).ok()?,
                 size: number_decimal(&row.s).ok()?,
                 conditions: row.c.clone().unwrap_or_default(),
                 tape: row.z.clone(),
+                // The tape publishes no aggressor side; the closing prints
+                // only feed prices and volume.
+                side: AggressorSide::Unknown,
             });
         }
         Some(closing_prints(trades, close_ms))
@@ -1177,7 +1150,8 @@ impl Inner {
     /// keeping the newest `limit` bars, with the span in which every bar was
     /// delivered final. Intraday bars carry the sessions' closing prints;
     /// the last minute of a session whose prints are pending is left out of
-    /// the span and the bars over it are not final.
+    /// the span and the bars over it are not final. Seconds bars are built
+    /// from the tape instead, as `crate::alpaca_trades` documents.
     async fn fetch(
         &self,
         series: &Series,
@@ -1196,6 +1170,9 @@ impl Inner {
             });
         }
         let timeframe = series.timeframe;
+        if timeframe.is_seconds() {
+            return self.seconds_history(series, start_ms, end_ms, limit).await;
+        }
         let first = window(timeframe, start_ms, end_ms, limit);
         let now = self.clock.now_ms();
         let instrument = &series.instrument;
@@ -1319,8 +1296,13 @@ impl MarketDataPort for Alpaca {
         })
     }
 
-    /// Opens a polling stream for `series`.
+    /// Opens a polling stream for `series`, or the trade stream for seconds
+    /// series, which the tape builds live.
     fn connect(&self, series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
+        if series.timeframe.is_seconds() {
+            let stream = crate::alpaca_trades::seconds_stream(self, series);
+            return Box::pin(async move { Ok(stream) });
+        }
         Box::pin(self.open(series))
     }
 
@@ -1352,6 +1334,7 @@ impl MarketDataPort for Alpaca {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::us_trade_bars::{ALL, NONE, VOLUME};
     use axum::{
         Json, Router,
         extract::{Path, Query, State},
@@ -1399,6 +1382,8 @@ mod tests {
         days: Mutex<HashMap<String, Vec<Value>>>,
         /// Trades per symbol.
         trades: Mutex<HashMap<String, Vec<Value>>>,
+        /// Quotes per symbol.
+        quotes: Mutex<HashMap<String, Vec<Value>>>,
         /// Every request in arrival order.
         requests: Mutex<Vec<Request>>,
     }
@@ -1434,6 +1419,7 @@ mod tests {
         let source = match (kind.as_str(), params.get("timeframe").map(String::as_str)) {
             ("bars", Some("1Day")) => &api.days,
             ("bars", _) => &api.minutes,
+            ("quotes", _) => &api.quotes,
             _ => &api.trades,
         };
         let (first, last) = (instant(&params["start"]), instant(&params["end"]));
@@ -1799,6 +1785,267 @@ mod tests {
         assert!(api.closing_requests().is_empty());
         let bars = lock(&api.requests)[0].2.clone();
         assert_eq!(bars["feed"], "iex");
+    }
+
+    /// Builds a Nasdaq ("Q") tape row at `ts_ms`.
+    fn tape_row(i: u64, ts_ms: u64, price: Value, size: u64, conditions: &[&str]) -> Value {
+        json!({
+            "i": i, "x": "Q", "p": price, "s": size, "c": conditions,
+            "t": rfc3339(ts_ms).unwrap(), "z": "C",
+        })
+    }
+
+    /// A window ending at the close reads on until the print has settled:
+    /// the condition-6 cross joins the session's last seconds bar and the
+    /// Form T print stays out.
+    #[tokio::test]
+    async fn seconds_history_reads_the_closing_print() {
+        let (api, origin) = start().await;
+        let close = session(&XNYS, "2026-11-20").close_ms;
+        lock(&api.trades).insert(
+            "AAPL".into(),
+            vec![
+                tape_row(1, close - 1_500, json!(230.0), 100, &["@"]),
+                tape_row(2, close - 400, json!(230.1), 200, &["@"]),
+                tape_row(3, close + 350, json!(230.4), 300, &["@", "6"]),
+                tape_row(4, close + 4_000, json!(231.0), 400, &["@", "T"]),
+            ],
+        );
+        let clock = Arc::new(ManualClock(AtomicU64::new(close + 120 * 1_000)));
+        let alpaca = adapter(&origin, Feed::Sip, &clock);
+        let window = HistoryWindow {
+            series: series("nasdaq:stock:AAPL", Timeframe::Second),
+            from_ms: close - 2_000,
+            to_ms: close,
+            limit: 8,
+        };
+        let fetched = alpaca.history_coverage(window.clone()).await.unwrap();
+        assert_eq!(
+            fetched
+                .candles
+                .iter()
+                .map(|bar| bar.start_ms)
+                .collect::<Vec<_>>(),
+            [close - 2_000, close - 1_000]
+        );
+        let first = &fetched.candles[0];
+        assert_eq!(
+            (first.open, first.high, first.low, first.close),
+            (dec("230"), dec("230"), dec("230"), dec("230"))
+        );
+        assert_eq!(first.base_volume, Decimal::from(100));
+        assert_eq!(first.trade_count, Some(1));
+        // The first trade has no tick reference: the bar's buy volume is
+        // unreported.
+        assert_eq!(first.taker_buy_base_volume, None);
+        assert_eq!(first.taker_buy_method, None);
+        let last = fetched.candles.last().unwrap();
+        assert_eq!(
+            (last.open, last.high, last.low, last.close),
+            (dec("230.1"), dec("230.4"), dec("230.1"), dec("230.4"))
+        );
+        assert_eq!(last.base_volume, Decimal::from(500));
+        assert_eq!(last.trade_count, Some(2));
+        // The upticking cross is a classified buy; every volume trade was
+        // classified, so the buy volume is reported.
+        assert_eq!(last.taker_buy_base_volume, Some(Decimal::from(500)));
+        assert_eq!(
+            last.taker_buy_method,
+            Some(joseph_contracts::BuyVolumeMethod::Classified)
+        );
+        assert_eq!(last.source.to_string(), "alpaca.trades.rest");
+        assert!(fetched.candles.iter().all(|bar| bar.is_final));
+        assert_eq!(fetched.covered, [(close - 2_000, close)]);
+        assert!(fetched.complete);
+        // Until the closing window passed, the last bar stays open and out
+        // of coverage.
+        clock.set(close + 20_000);
+        let pending = alpaca.history_coverage(window).await.unwrap();
+        let last = pending.candles.last().unwrap();
+        assert_eq!(last.close, dec("230.4"));
+        assert!(!last.is_final);
+        assert_eq!(pending.covered, [(close - 2_000, close - 1_000)]);
+    }
+
+    /// The on-demand window keeps the newest 30 minutes of the tape, extended
+    /// over the closing window.
+    #[tokio::test]
+    async fn seconds_history_keeps_the_thirty_minute_window() {
+        let (api, origin) = start().await;
+        let close = session(&XNYS, "2026-11-20").close_ms;
+        // One trade every minute over 45 minutes before the close, oldest
+        // first as the `sort=asc` endpoint answers.
+        let trades: Vec<Value> = (1..=45)
+            .rev()
+            .map(|minute| tape_row(minute, close - minute * 60_000, json!(200), 100, &["@"]))
+            .collect();
+        lock(&api.trades).insert("AAPL".into(), trades);
+        let clock = Arc::new(ManualClock(AtomicU64::new(close + 90_000)));
+        let alpaca = adapter(&origin, Feed::Sip, &clock);
+        let fetched = alpaca
+            .history_coverage(HistoryWindow {
+                series: series("nasdaq:stock:AAPL", Timeframe::Second),
+                from_ms: close - 45 * MINUTE,
+                to_ms: close,
+                limit: 500,
+            })
+            .await
+            .unwrap();
+        // The window ends at the close plus the closing window and reads back
+        // 30 minutes from there.
+        let first = close + 60_000 - 30 * MINUTE;
+        assert_eq!(fetched.covered, [(first, close)]);
+        assert!(fetched.complete);
+        assert!(fetched.candles.iter().all(|bar| bar.start_ms >= first));
+        assert_eq!(fetched.candles.len(), 29);
+    }
+
+    /// Public trades keep the newest `limit` of the window, with the unknown
+    /// aggressor of the tape.
+    #[tokio::test]
+    async fn fetch_trades_keeps_the_newest_of_the_window() {
+        let (api, origin) = start().await;
+        let close = session(&XNYS, "2026-11-20").close_ms;
+        // One trade every minute over 45 minutes before the close, oldest
+        // first as the `sort=asc` endpoint answers.
+        let trades: Vec<Value> = (1..=45)
+            .rev()
+            .map(|minute| tape_row(minute, close - minute * 60_000, json!(200), 100, &["@"]))
+            .collect();
+        lock(&api.trades).insert("AAPL".into(), trades);
+        let clock = Arc::new(ManualClock(AtomicU64::new(close + 120_000)));
+        let alpaca = adapter(&origin, Feed::Sip, &clock);
+        let aapl = "nasdaq:stock:AAPL".parse().unwrap();
+        let newest = alpaca
+            .fetch_trades(&aapl, close - 60 * MINUTE, close, Some(2))
+            .await
+            .unwrap();
+        assert_eq!(
+            newest
+                .iter()
+                .map(|trade| trade.trade_id.as_str())
+                .collect::<Vec<_>>(),
+            ["Q:2", "Q:1"]
+        );
+        assert!(
+            newest
+                .iter()
+                .all(|trade| trade.side == AggressorSide::Unknown)
+        );
+        assert!(
+            alpaca
+                .fetch_trades(&aapl, close - 60 * MINUTE, close, Some(0))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        // A window entirely older than the on-demand reach reads nothing.
+        let stale = alpaca
+            .fetch_trades(&aapl, close - 90 * MINUTE, close - 80 * MINUTE, None)
+            .await
+            .unwrap();
+        assert!(stale.is_empty());
+    }
+
+    /// The trade port returns the classified prefix of the on-demand window.
+    #[tokio::test]
+    async fn trade_history_classifies_the_window_prefix() {
+        use joseph_market_core::seconds::TradePort;
+        let (api, origin) = start().await;
+        let close = session(&XNYS, "2026-11-20").close_ms;
+        // Alternating prices make the tick test decide: the first trade of
+        // the window is unclassified, then upticks buy and downticks sell.
+        // Oldest first, as the `sort=asc` endpoint answers.
+        let trades: Vec<Value> = (1..=45)
+            .rev()
+            .map(|minute| {
+                let price = if minute % 2 == 0 {
+                    json!(101)
+                } else {
+                    json!(100)
+                };
+                tape_row(minute, close - minute * 60_000, price, 100, &["@"])
+            })
+            .collect();
+        lock(&api.trades).insert("AAPL".into(), trades);
+        let clock = Arc::new(ManualClock(AtomicU64::new(close + 120_000)));
+        let alpaca = adapter(&origin, Feed::Sip, &clock);
+        let aapl = "nasdaq:stock:AAPL".parse().unwrap();
+        let coverage = alpaca
+            .trade_history(&aapl, close - 60 * MINUTE, close, 5)
+            .await
+            .unwrap();
+        // The window ends at the closing window's end and reads back 30
+        // minutes; the pages are complete, so nothing truncates the coverage.
+        let first = close + 60_000 - 30 * MINUTE;
+        assert_eq!(coverage.from_ms, first);
+        assert_eq!(coverage.to_ms, close + 60_000);
+        assert_eq!(coverage.trades.len(), 29);
+        let sides: Vec<AggressorSide> = coverage.trades.iter().map(|trade| trade.side).collect();
+        assert_eq!(sides[0], AggressorSide::Unknown);
+        assert_eq!(sides[1], AggressorSide::Buy);
+        assert_eq!(sides[2], AggressorSide::Sell);
+        assert!(coverage.trades.iter().all(|trade| !trade.aggregated));
+    }
+
+    /// A window starting before the open aligns on the UTC grid and reads
+    /// no previous session's tape.
+    #[tokio::test]
+    async fn seconds_history_starts_on_the_utc_grid() {
+        let (api, origin) = start().await;
+        let day = session(&XNYS, "2026-11-20");
+        let open = day.open_ms;
+        let previous = session(&XNYS, "2026-11-19");
+        // One trade of the previous session, at its last second.
+        lock(&api.trades).insert(
+            "AAPL".into(),
+            vec![tape_row(
+                90,
+                previous.close_ms - 1_000,
+                json!(50),
+                100,
+                &["@"],
+            )],
+        );
+        let clock = Arc::new(ManualClock(AtomicU64::new(open + 60_000)));
+        let alpaca = adapter(&origin, Feed::Sip, &clock);
+        let fetched = alpaca
+            .history_coverage(HistoryWindow {
+                series: series("nasdaq:stock:AAPL", Timeframe::Second),
+                from_ms: open - 10 * MINUTE,
+                to_ms: open,
+                limit: 8,
+            })
+            .await
+            .unwrap();
+        assert!(fetched.candles.is_empty());
+        assert_eq!(fetched.covered, [(open - 10 * MINUTE, open)]);
+        let starts: Vec<String> = lock(&api.requests)
+            .iter()
+            .filter(|(kind, _, _)| kind == "trades")
+            .map(|(_, _, params)| params["start"].clone())
+            .collect();
+        assert_eq!(starts, [rfc3339(open - 10 * MINUTE).unwrap()]);
+    }
+
+    /// Seconds join the klines in the served timeframes.
+    #[test]
+    fn capabilities_include_the_seconds_intervals() {
+        let clock = Arc::new(ManualClock(AtomicU64::new(0)));
+        let alpaca = Alpaca::new(AlpacaEndpoints::default(), config(Feed::Iex), clock).unwrap();
+        let caps = alpaca
+            .capabilities(&"nasdaq:stock:AAPL".parse().unwrap())
+            .unwrap();
+        for timeframe in Timeframe::SECONDS {
+            assert!(caps.timeframes.contains(&timeframe));
+        }
+        assert!(caps.timeframes.contains(&Timeframe::Minute));
+        assert!(caps.timeframes.contains(&Timeframe::Month));
+        assert!(
+            alpaca
+                .capabilities(&"binance:spot:AAPL".parse().unwrap())
+                .is_err()
+        );
     }
 
     /// Returns `count` XNYS sessions ending with `last`, oldest first.

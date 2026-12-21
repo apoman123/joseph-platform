@@ -8,6 +8,7 @@
 //! keyless and delayed US and NSE stock source and overview boards.
 
 pub mod alpaca;
+mod alpaca_trades;
 pub mod binance;
 pub mod binance_book;
 pub mod binance_ticker;
@@ -19,6 +20,7 @@ mod bitget_trades;
 pub mod bybit;
 pub mod bybit_book;
 pub mod bybit_ticker;
+mod classification;
 pub mod coinbase;
 pub mod coinbase_book;
 pub mod coinbase_ticker;
@@ -56,6 +58,7 @@ mod trade_paging;
 pub mod treasury;
 pub mod twse;
 pub mod upstox;
+mod us_trade_bars;
 mod ws;
 pub mod yahoo;
 
