@@ -23,7 +23,9 @@
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{
     Aggregated, BookPort, BookRouter, BookSettings, Clock, Market, MarketDataPort, MarketRouter,
-    price_basis::BasisTracker, seconds::SecondsBars, snapshot::SnapshotPort,
+    price_basis::BasisTracker,
+    seconds::{SecondsBars, TradePort},
+    snapshot::SnapshotPort,
 };
 use joseph_market_engine::{
     Choice, NiftyFeed, SystemClock,
@@ -41,7 +43,12 @@ use joseph_market_engine::{
     demo::{self, DemoVenue},
     fixture::FixtureFeed,
     recorded_minutes::RecordedMinutes,
+    recorder::{
+        RecorderSettings, TradeRecorder, TradeVenue, parse_flag, recording_settings_note,
+        trade_archive_url, trade_recording_enabled,
+    },
     scripts::{self, ScriptsHost, ScriptsSettings, python::WorkerSettings},
+    serving,
     venue_status::{LiveVenue, Tracked, VenueHealth},
     with_binance_spot_overview, with_nifty_overview, with_rust_terminal, with_sp500_overview,
 };
@@ -51,18 +58,22 @@ use joseph_market_feeds::{
     HyperliquidEndpoints, Kraken, KrakenEndpoints, Lighter, LighterEndpoints, Mexc, MexcEndpoints,
     Okx, OkxEndpoints,
     alpaca::{Alpaca, AlpacaConfig, AlpacaEndpoints},
+    binance_vision::BinanceVision,
+    bitget_archive::BitgetArchive,
     coinbase::DEFAULT_POLL_INTERVAL,
     credentials::Secret,
+    day_archive::DayArchive,
     fred::{Fred, FredEndpoints},
     fugle::{self, Fugle, FugleEndpoints},
     lighter,
+    lighter_archive::LighterArchive,
     overview::BinanceSpotOverview,
     treasury::{Treasury, TreasuryEndpoints},
     twse::{TaiwanEndpoints, TaiwanExchange},
     upstox::NiftyOverview,
     yahoo::{Yahoo, YahooConfig, YahooEndpoints, overview::YahooOverview},
 };
-use joseph_market_store::{CatalogEntry, InstrumentCatalog, SqlStore};
+use joseph_market_store::{CatalogEntry, InstrumentCatalog, SqlStore, trade_archive::TradeArchive};
 use std::{
     env,
     error::Error,
@@ -72,18 +83,34 @@ use std::{
     time::Duration,
 };
 
-/// The live router, its venues in list order and each venue's health with
-/// its routed market types.
+/// The live router, its venues in list order, each venue's health with
+/// its routed market types, and the recordable venues' trade ports in list
+/// order.
 type LiveRoutes = (
     MarketRouter,
     Vec<Venue>,
     Vec<(Arc<VenueHealth>, Vec<MarketType>)>,
+    Vec<(Venue, Arc<dyn TradePort>)>,
 );
 
 /// Venues served in live mode when `JOSEPH_RUST_VENUES` is unset.
 const DEFAULT_VENUES: &str = "binance,bybit,okx,coinbase,kraken,hyperliquid";
 /// Python-derived Binance catalog served by the fixture source.
 const FIXTURE_INSTRUMENTS: &str = include_str!("../fixtures/v1/instruments-catalog.json");
+/// The recordable venues' capability facts the Rust [`TradePort`] does not
+/// expose — the Python recorder reads them from the adapters'
+/// `market_data` capabilities: `(venue, trades_history, taker_volume)`.
+/// Binance, Bitget and Lighter publish a REST trade history (48 hours,
+/// 90 days and about 53 minutes respectively); Hyperliquid and MEXC
+/// publish none. Only Binance's klines carry taker volume, so the other
+/// venues' bars get the recorded true delta.
+const RECORD_FACTS: [(Venue, bool, bool); 5] = [
+    (Venue::Binance, true, true),
+    (Venue::Bitget, true, false),
+    (Venue::Hyperliquid, false, false),
+    (Venue::Lighter, true, false),
+    (Venue::Mexc, false, false),
+];
 
 /// Runs the migration server with the configured bind address, data source and Wasm paths.
 /// Invalid configuration, setup and listener errors cause a nonzero exit.
@@ -122,6 +149,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // VenueHealth handles of the live venues, kept for the feed-health
     // notifier registration after the app is assembled.
     let mut health_handles: Vec<Arc<VenueHealth>> = Vec::new();
+    // The trade recorder of the live venues, kept for the whole process:
+    // the feed sessions touch its lease, the serving side reads the
+    // recorded bars from it, and the shutdown flushes it.
+    let mut recorder: Option<Arc<TradeRecorder>> = None;
     let database_url = env::var("JOSEPH_RUST_DATABASE_URL")
         .ok()
         .filter(|url| !url.is_empty());
@@ -189,7 +220,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     None
                 };
                 let list = env::var("JOSEPH_RUST_VENUES").unwrap_or_else(|_| DEFAULT_VENUES.into());
-                let (router, routed, healths) =
+                let (router, routed, healths, record_ports) =
                     live_router(&list, binance, yahoo, clock.clone(), store.as_ref())?;
                 venues = routed;
                 let book_router = live_books(&list, clock.clone())?;
@@ -198,12 +229,33 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 tickers = live_tickers(&list, clock.clone())?;
                 let router: Arc<dyn MarketDataPort> = Arc::new(router);
                 health_handles = healths.iter().map(|(health, _)| health.clone()).collect();
+                // The trade recorder of the routed venues, as the Python
+                // bootstrap's `_trade_recorder` builds it: the per-series
+                // feed sessions touch its lease, the serving side reads the
+                // recorded seconds and true delta from it, and `/v1/venues`
+                // lists its recording notes.
+                let recorder_settings = RecorderSettings::from_env();
+                recorder = build_recorder(
+                    &record_ports,
+                    &venues,
+                    store.as_ref(),
+                    clock.clone(),
+                    &recorder_settings,
+                )
+                .await?;
+                let settings_note = recording_settings_note(&recorder_settings);
                 live_venues = healths
                     .into_iter()
                     .filter_map(|(health, market_types)| {
                         let book = booked.contains(&health.venue());
-                        LiveVenue::new(health, market_types, router.clone())
-                            .map(|venue| venue.with_book(book))
+                        LiveVenue::new(health, market_types, router.clone()).map(|venue| {
+                            match recorder.as_deref() {
+                                Some(recorder) => venue
+                                    .with_book(book)
+                                    .with_recording(recorder, &settings_note),
+                                None => venue.with_book(book),
+                            }
+                        })
                     })
                     .map(|venue| Arc::new(venue) as Arc<dyn VenueStatusPort>)
                     .collect();
@@ -239,6 +291,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
         provider
     } else {
         Arc::new(Aggregated::new(provider, clock.clone()))
+    };
+    // Recorded seconds seeding and true-delta enrichment over the folded
+    // provider chain — the Python service's `_refresh` seeding, `_enrich`
+    // and `DerivedBarsAdapter` delta — installed only with the recorder.
+    let provider: Arc<dyn MarketDataPort> = match recorder.clone() {
+        Some(recorder) => Arc::new(serving::RecordedServing::new(
+            provider,
+            recorder,
+            clock.clone(),
+        )),
+        None => provider,
     };
     let instruments = match &demo_venue {
         Some(demo) => Arc::new(StaticDirectory::new(demo.listings(clock.now_ms()))),
@@ -472,6 +535,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         ..V1Options::default()
     };
     let mut market = Market::new(provider, clock.clone()).with_bases(bases);
+    if let Some(recorder) = recorder.clone() {
+        // Every candle a feed session produces marks the instrument in use:
+        // the touch hook rides the per-series `SharedFeed` lease points, as
+        // the Python service's `on_candle` touches the recorder's lease.
+        market = market.with_touch(Arc::new(move |instrument| {
+            recorder.touch(instrument);
+        }));
+    }
     if let Some(books) = books {
         market = market.with_books(Arc::new(books), book_settings()?);
     }
@@ -500,6 +571,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
         tokio::spawn(async move {
             stop_signal().await;
             host.docker.close().await;
+            std::process::exit(0);
+        });
+    }
+    if let Some(recorder) = recorder.clone() {
+        // Flush the open recording segments and drain the archive writer on
+        // shutdown, as the Python service stops its recorder before closing
+        // the adapters it reads from.
+        tokio::spawn(async move {
+            stop_signal().await;
+            recorder.stop().await;
             std::process::exit(0);
         });
     }
@@ -568,9 +649,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
 /// Routes each venue in the comma-separated `venues` list to its public
 /// adapter, reusing `binance` and the optional opt-in `yahoo` source and
 /// timestamping data with `clock`. Every venue's provider records its feed
-/// health. Returns the router, the venues in list order and each venue's
-/// health with its routed market types, or an error for an unknown,
-/// duplicate or empty list entry.
+/// health. Returns the router, the venues in list order, each venue's
+/// health with its routed market types, and the recordable venues' trade
+/// ports (the raw adapters, the same ones the seconds bars are built
+/// from), or an error for an unknown, duplicate or empty list entry.
 fn live_router(
     venues: &str,
     binance: Arc<Binance>,
@@ -585,6 +667,7 @@ fn live_router(
     };
     let mut seen = Vec::new();
     let mut healths = Vec::new();
+    let mut record_ports: Vec<(Venue, Arc<dyn TradePort>)> = Vec::new();
     for name in venues.split(',').map(str::trim) {
         let venue: Venue = name
             .parse()
@@ -596,6 +679,7 @@ fn live_router(
         let routes: Vec<(MarketType, Arc<dyn MarketDataPort>)> = match venue {
             Venue::Binance => {
                 // Seconds bars of the perpetuals are built from aggTrades.
+                record_ports.push((Venue::Binance, binance.clone()));
                 let binance = Arc::new(SecondsBars::new(binance.clone(), clock.clone()));
                 vec![
                     (MarketType::Spot, binance.clone()),
@@ -622,24 +706,25 @@ fn live_router(
                 MarketType::Spot,
                 Arc::new(Kraken::new(KrakenEndpoints::default(), clock.clone())?),
             )],
-            Venue::Hyperliquid => vec![(
-                MarketType::Perp,
-                // Seconds bars are built from the live trade stream.
-                Arc::new(SecondsBars::new(
-                    Arc::new(Hyperliquid::new(
-                        HyperliquidEndpoints::default(),
-                        clock.clone(),
-                    )?),
+            Venue::Hyperliquid => {
+                let hyperliquid = Arc::new(Hyperliquid::new(
+                    HyperliquidEndpoints::default(),
                     clock.clone(),
-                )),
-            )],
+                )?);
+                // Seconds bars are built from the live trade stream, which
+                // the recorder also consumes.
+                record_ports.push((Venue::Hyperliquid, hyperliquid.clone()));
+                vec![(
+                    MarketType::Perp,
+                    Arc::new(SecondsBars::new(hyperliquid, clock.clone())),
+                )]
+            }
             Venue::Bitget => {
                 // Seconds bars of the perpetuals are built from the trade
                 // channel; spot symbols have none and delegate unchanged.
-                let bitget = Arc::new(SecondsBars::new(
-                    Arc::new(Bitget::new(BitgetEndpoints::default(), clock.clone())?),
-                    clock.clone(),
-                ));
+                let bitget = Arc::new(Bitget::new(BitgetEndpoints::default(), clock.clone())?);
+                record_ports.push((Venue::Bitget, bitget.clone()));
+                let bitget = Arc::new(SecondsBars::new(bitget, clock.clone()));
                 vec![
                     (MarketType::Spot, bitget.clone()),
                     (MarketType::Perp, bitget),
@@ -649,28 +734,30 @@ fn live_router(
                 MarketType::Spot,
                 Arc::new(Deriv::new(DerivEndpoints::default(), clock.clone())?),
             )],
-            Venue::Mexc => vec![(
-                MarketType::Perp,
+            Venue::Mexc => {
                 // Seconds bars are built from the live deal stream; the
                 // venue has no trade history, so sessions alone serve them.
-                Arc::new(SecondsBars::new(
-                    Arc::new(Mexc::new(MexcEndpoints::default(), clock.clone())?),
-                    clock.clone(),
-                )),
-            )],
-            Venue::Lighter => vec![(
-                MarketType::Perp,
+                let mexc = Arc::new(Mexc::new(MexcEndpoints::default(), clock.clone())?);
+                record_ports.push((Venue::Mexc, mexc.clone()));
+                vec![(
+                    MarketType::Perp,
+                    Arc::new(SecondsBars::new(mexc, clock.clone())),
+                )]
+            }
+            Venue::Lighter => {
                 // Seconds bars are built from the live trade stream and its
-                // ~53-minute REST history.
-                Arc::new(SecondsBars::new(
-                    Arc::new(Lighter::new(
-                        LighterEndpoints::default(),
-                        clock.clone(),
-                        lighter::DEFAULT_POLL_INTERVAL,
-                    )?),
+                // ~53-minute REST history, which the recorder also consumes.
+                let lighter = Arc::new(Lighter::new(
+                    LighterEndpoints::default(),
                     clock.clone(),
-                )),
-            )],
+                    lighter::DEFAULT_POLL_INTERVAL,
+                )?);
+                record_ports.push((Venue::Lighter, lighter.clone()));
+                vec![(
+                    MarketType::Perp,
+                    Arc::new(SecondsBars::new(lighter, clock.clone())),
+                )]
+            }
             Venue::Twse | Venue::Tpex => {
                 let taiwan = shared.taiwan(&clock, store)?;
                 vec![
@@ -707,7 +794,103 @@ fn live_router(
         }
         healths.push((health, market_types));
     }
-    Ok((router, seen, healths))
+    Ok((router, seen, healths, record_ports))
+}
+
+/// Builds the trade recorder of the live venues, mirroring the Python
+/// bootstrap's `_trade_recorder`: gated on `JOSEPH_TRADE_RECORDING`, over
+/// the `JOSEPH_TRADE_ARCHIVE_URL` store (else the main database, as
+/// Python's `archive_engine or engine`), with the enabled day archives of
+/// the routed venues. The recorder must be built inside a tokio runtime,
+/// which hosts its writer task. Returns None when recording is disabled,
+/// no recordable venue is routed, or no database is configured (the
+/// Python service always has one).
+async fn build_recorder(
+    record_ports: &[(Venue, Arc<dyn TradePort>)],
+    venues: &[Venue],
+    store: Option<&Arc<SqlStore>>,
+    clock: Arc<dyn Clock>,
+    settings: &RecorderSettings,
+) -> Result<Option<Arc<TradeRecorder>>, Box<dyn Error>> {
+    if !trade_recording_enabled() {
+        return Ok(None);
+    }
+    let Some(store) = store else {
+        eprintln!(
+            "trade recording is enabled but JOSEPH_RUST_DATABASE_URL is unset; \
+public trades are not recorded"
+        );
+        return Ok(None);
+    };
+    let recorded: Vec<TradeVenue> = record_ports
+        .iter()
+        .filter_map(|(venue, port)| {
+            RECORD_FACTS
+                .iter()
+                .find(|(recorded, _, _)| recorded == venue)
+                .map(|(_, trades_history, taker_volume)| TradeVenue {
+                    venue: *venue,
+                    port: port.clone(),
+                    trades_history: *trades_history,
+                    taker_volume: *taker_volume,
+                })
+        })
+        .collect();
+    if recorded.is_empty() {
+        return Ok(None);
+    }
+    let archive: Arc<dyn TradeArchive> = match trade_archive_url() {
+        Some(url) => {
+            let archive = SqlStore::connect(&url).await?;
+            let outcome = archive.migrate().await.map_err(|err| err.to_string())?;
+            if outcome.from != outcome.to {
+                eprintln!(
+                    "trade archive database migrated from schema version {} to {}",
+                    outcome.from, outcome.to
+                );
+            }
+            Arc::new(archive)
+        }
+        None => store.clone(),
+    };
+    let mut day_archives: Vec<Arc<dyn DayArchive>> = Vec::new();
+    if parse_flag(env::var("JOSEPH_BINANCE_ARCHIVE").ok().as_deref(), true)
+        && venues.contains(&Venue::Binance)
+    {
+        let dir = env_or(
+            "JOSEPH_BINANCE_ARCHIVE_DIR",
+            "./var/binance-vision".to_owned(),
+        )?;
+        day_archives.push(Arc::new(BinanceVision::new(dir)?));
+    }
+    if parse_flag(env::var("JOSEPH_BITGET_ARCHIVE").ok().as_deref(), true)
+        && venues.contains(&Venue::Bitget)
+    {
+        let dir = env_or(
+            "JOSEPH_BITGET_ARCHIVE_DIR",
+            "./var/bitget-archive".to_owned(),
+        )?;
+        day_archives.push(Arc::new(BitgetArchive::new(dir)?));
+    }
+    if parse_flag(env::var("JOSEPH_LIGHTER_ARCHIVE").ok().as_deref(), true)
+        && venues.contains(&Venue::Lighter)
+    {
+        // The Lighter archive streams the AWS Parquet trade files per
+        // request; nothing is cached on disk, so it takes no directory.
+        day_archives.push(Arc::new(LighterArchive::new()?));
+    }
+    let names: Vec<String> = recorded
+        .iter()
+        .map(|venue| venue.venue.as_str().to_owned())
+        .collect();
+    let recorder = TradeRecorder::new(recorded, archive, clock, settings.clone(), day_archives);
+    eprintln!(
+        "recording public trades of {} (retained {} days)",
+        names.join(", "),
+        settings.retention_ms / 86_400_000
+    );
+    recorder.start();
+    Ok(Some(recorder))
 }
 
 /// Builds the bearer-token policy from `JOSEPH_RUST_DEV_TOKENS` and

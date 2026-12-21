@@ -17,6 +17,7 @@ pub mod recorded_minutes;
 pub mod recorder;
 pub mod screening;
 pub mod scripts;
+pub mod serving;
 pub mod venue_status;
 pub mod watchlists;
 

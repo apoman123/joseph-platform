@@ -574,6 +574,8 @@ pub struct LiveVenue {
     recorded: Value,
     /// Whether the service serves the venue's live order book.
     book: bool,
+    /// The trade recorder's contribution, when it records the venue.
+    recording: Option<RecordingNotes>,
 }
 
 impl LiveVenue {
@@ -598,6 +600,7 @@ impl LiveVenue {
             provider,
             recorded,
             book: false,
+            recording: None,
         })
     }
 
@@ -644,6 +647,46 @@ fn aggregated_note(derived: &[(Timeframe, Timeframe)]) -> String {
     )
 }
 
+/// Python's note on the recorded true delta, added to the capabilities of
+/// a recorded venue whose klines carry no taker volume.
+const TRADE_DELTA_NOTE: &str = "1m-and-above bars whose whole span is covered by recorded trades carry a true delta summed from the trades' aggressor side (trade_delta); other bars keep no taker volume, so indicators use their labelled estimate.";
+
+/// What the trade recorder adds to a venue's `/v1/venues` listing, as the
+/// Python service's `DerivedBarsAdapter` adds it to the venue capabilities.
+struct RecordingNotes {
+    /// The venue's klines carry no taker volume, so its covered final bars
+    /// carry the recorded true delta (`trade_delta`).
+    delta: bool,
+    /// The recording notes: the settings sentence plus the venue's history
+    /// origin (REST backfill budget or no history, and the day archive).
+    notes: Vec<String>,
+}
+
+impl LiveVenue {
+    /// Returns the venue listed with the trade recorder's contribution —
+    /// the `trade_delta` flag and the recording notes — when it records the
+    /// venue, as the Python service's `DerivedBarsAdapter` adds them.
+    /// `settings_note` is [`crate::recorder::recording_settings_note`] of
+    /// the recorder's policy.
+    #[must_use]
+    pub fn with_recording(
+        mut self,
+        recorder: &crate::recorder::TradeRecorder,
+        settings_note: &str,
+    ) -> Self {
+        let venue = self.health.venue();
+        if recorder.records_venue(&venue) {
+            let mut notes = vec![settings_note.to_owned()];
+            notes.extend(recorder.history_notes(venue));
+            self.recording = Some(RecordingNotes {
+                delta: recorder.delta_venues().contains(&venue),
+                notes,
+            });
+        }
+        self
+    }
+}
+
 impl VenueStatusPort for LiveVenue {
     /// Returns the venue.
     fn venue(&self) -> Venue {
@@ -653,7 +696,8 @@ impl VenueStatusPort for LiveVenue {
     /// Returns the contract `VenueCapabilities`: Python's description with
     /// the market types and timeframes this service routes and serves. Notes
     /// that would contradict them (polling on a streamed venue, seconds bars
-    /// it does not build) are left out and the aggregation note is rebuilt.
+    /// it does not build) are left out, the aggregation note is rebuilt, and
+    /// the trade recorder adds its `trade_delta` flag and recording notes.
     fn capabilities(&self) -> Value {
         let (served, live) = self.served();
         let seconds: Vec<Timeframe> = served
@@ -684,6 +728,12 @@ impl VenueStatusPort for LiveVenue {
         if !derived.is_empty() {
             notes.push(Value::String(aggregated_note(&derived)));
         }
+        if let Some(recording) = &self.recording {
+            if recording.delta {
+                notes.push(Value::String(TRADE_DELTA_NOTE.to_owned()));
+            }
+            notes.extend(recording.notes.iter().cloned().map(Value::String));
+        }
         record["notes"] = Value::Array(notes);
         record["market_types"] = json!(self.market_types);
         record["timeframes"] = json!(timeframes);
@@ -697,6 +747,11 @@ impl VenueStatusPort for LiveVenue {
         record["market_data"]["native_ws_candles"] = json!(streamed);
         record["market_data"]["native_ws_book"] = json!(self.book);
         record["market_data"]["book_snapshot"] = json!(self.book);
+        record["market_data"]["trade_delta"] = json!(
+            self.recording
+                .as_ref()
+                .is_some_and(|recording| recording.delta)
+        );
         if seconds.is_empty() {
             record["market_data"]["native_ws_trades"] = json!(false);
             record["market_data"]["trades_history"] = json!(false);
@@ -848,5 +903,229 @@ mod tests {
             seen.lock().unwrap()[1]["last_error"],
             "venue data unavailable"
         );
+    }
+
+    /// Trade port double: supports the history flag it is built with and
+    /// idles its stream connections (the listing never records).
+    struct IdlePort(Venue);
+
+    impl joseph_market_core::seconds::TradePort for IdlePort {
+        /// Advertises a REST trade history.
+        fn trade_support(
+            &self,
+            _instrument: &Instrument,
+        ) -> Option<joseph_market_core::seconds::TradeSupport> {
+            Some(joseph_market_core::seconds::TradeSupport {
+                venue: self.0,
+                history: true,
+                max_pages: 1,
+                replays_recent: false,
+                buy_volume_method: None,
+            })
+        }
+
+        /// Never called by the listing.
+        fn connect_trades(
+            &self,
+            _instrument: &Instrument,
+        ) -> BoxFuture<'_, Result<joseph_market_core::seconds::TradeFrames, MarketError>> {
+            Box::pin(async { unimplemented!("the listing never connects") })
+        }
+    }
+
+    /// Archive double: the listing never reads or writes the archive.
+    struct NoArchive;
+
+    impl joseph_market_store::trade_archive::TradeArchive for NoArchive {
+        /// Never called by the listing.
+        fn put<'a>(
+            &'a self,
+            _: &'a Instrument,
+            _: &'a [joseph_market_store::trade_archive::TradeSecond],
+            _: &'a [joseph_market_store::Span],
+        ) -> joseph_market_store::StoreFuture<'a, ()> {
+            Box::pin(async { unimplemented!("the listing never writes") })
+        }
+
+        /// Never called by the listing.
+        fn seconds<'a>(
+            &'a self,
+            _: &'a Instrument,
+            _: u64,
+            _: u64,
+        ) -> joseph_market_store::StoreFuture<
+            'a,
+            Vec<joseph_market_store::trade_archive::TradeSecond>,
+        > {
+            Box::pin(async { unimplemented!("the listing never reads") })
+        }
+
+        /// Never called by the listing.
+        fn previous<'a>(
+            &'a self,
+            _: &'a Instrument,
+            _: u64,
+        ) -> joseph_market_store::StoreFuture<
+            'a,
+            Option<joseph_market_store::trade_archive::TradeSecond>,
+        > {
+            Box::pin(async { unimplemented!("the listing never reads") })
+        }
+
+        /// Never called by the listing.
+        fn coverage<'a>(
+            &'a self,
+            _: &'a Instrument,
+            _: u64,
+            _: u64,
+        ) -> joseph_market_store::StoreFuture<'a, Vec<joseph_market_store::Span>> {
+            Box::pin(async { unimplemented!("the listing never reads") })
+        }
+
+        /// Never called by the listing.
+        fn minute_flows<'a>(
+            &'a self,
+            _: &'a Instrument,
+            _: u64,
+            _: u64,
+        ) -> joseph_market_store::StoreFuture<'a, Vec<joseph_market_store::trade_archive::MinuteFlow>>
+        {
+            Box::pin(async { unimplemented!("the listing never reads") })
+        }
+
+        /// Never called by the listing.
+        fn covered_until<'a>(
+            &'a self,
+            _: &'a Instrument,
+        ) -> joseph_market_store::StoreFuture<'a, Option<u64>> {
+            Box::pin(async { unimplemented!("the listing never reads") })
+        }
+
+        /// Never called by the listing.
+        fn instruments(&self) -> joseph_market_store::StoreFuture<'_, Vec<Instrument>> {
+            Box::pin(async { unimplemented!("the listing never reads") })
+        }
+
+        /// Never called by the listing.
+        fn prune(&self, _: u64) -> joseph_market_store::StoreFuture<'_, u64> {
+            Box::pin(async { unimplemented!("the listing never prunes") })
+        }
+    }
+
+    /// Provider double that serves nothing: the listing derives no served
+    /// timeframes from it.
+    struct Silent;
+
+    impl MarketDataPort for Silent {
+        /// Serves no instrument.
+        fn capabilities(&self, _instrument: &Instrument) -> Result<Capabilities, MarketError> {
+            Err(MarketError::InvalidRequest("not routed"))
+        }
+
+        /// Reports live fixture provenance.
+        fn history_provenance(&self, _series: &Series) -> (FeedState, Source) {
+            (FeedState::Live, Source::MOCK_REST)
+        }
+
+        /// Never called by the listing.
+        fn history(
+            &self,
+            _window: HistoryWindow,
+        ) -> BoxFuture<'_, Result<Vec<Candle>, MarketError>> {
+            Box::pin(async { Err(MarketError::Unavailable) })
+        }
+
+        /// Never called by the listing.
+        fn connect(&self, _series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
+            Box::pin(async { Err(MarketError::Unavailable) })
+        }
+    }
+
+    /// Lists the recording contribution of a recorded venue: the settings
+    /// and history notes, and the `trade_delta` flag only where the klines
+    /// carry no taker volume. A non-recorded venue keeps its listing.
+    #[tokio::test]
+    async fn lists_the_recording_notes_of_recorded_venues() {
+        use crate::recorder::{
+            RecorderSettings, TradeRecorder, TradeVenue, recording_settings_note,
+        };
+        let clock = Arc::new(Fixed);
+        let recorder = TradeRecorder::new(
+            vec![
+                TradeVenue {
+                    venue: Venue::Bitget,
+                    port: Arc::new(IdlePort(Venue::Bitget)),
+                    trades_history: true,
+                    taker_volume: false,
+                },
+                TradeVenue {
+                    venue: Venue::Binance,
+                    port: Arc::new(IdlePort(Venue::Binance)),
+                    trades_history: true,
+                    taker_volume: true,
+                },
+            ],
+            Arc::new(NoArchive),
+            clock.clone(),
+            RecorderSettings::default(),
+            Vec::new(),
+        );
+        let note = recording_settings_note(&RecorderSettings::default());
+        let listed = |venue: Venue, market_types| {
+            LiveVenue::new(
+                Arc::new(VenueHealth::new(venue, clock.clone(), 30_000)),
+                market_types,
+                Arc::new(Silent),
+            )
+            .expect("the fixture describes the crypto venues")
+            .with_recording(&recorder, &note)
+        };
+        let texts = |caps: &Value| -> Vec<String> {
+            caps["notes"]
+                .as_array()
+                .expect("notes is an array")
+                .iter()
+                .map(|note| note.as_str().expect("notes are strings").to_owned())
+                .collect()
+        };
+        // Bitget: recorded, klines without taker volume.
+        let bitget = texts(&listed(Venue::Bitget, vec![MarketType::Perp]).capabilities());
+        assert!(bitget.contains(&note));
+        assert!(
+            bitget
+                .iter()
+                .any(|text| text.contains("REST trade history"))
+        );
+        assert!(
+            bitget
+                .iter()
+                .any(|text| text.starts_with("1m-and-above bars"))
+        );
+        assert_eq!(
+            listed(Venue::Bitget, vec![MarketType::Perp]).capabilities()["market_data"]["trade_delta"],
+            true
+        );
+        // Binance: recorded, but its klines carry taker volume.
+        let binance =
+            texts(&listed(Venue::Binance, vec![MarketType::Spot, MarketType::Perp]).capabilities());
+        assert!(binance.contains(&note));
+        assert!(
+            binance
+                .iter()
+                .any(|text| text.contains("REST trade history"))
+        );
+        assert!(
+            !binance
+                .iter()
+                .any(|text| text.starts_with("1m-and-above bars"))
+        );
+        assert_eq!(
+            listed(Venue::Binance, vec![MarketType::Spot]).capabilities()["market_data"]["trade_delta"],
+            false
+        );
+        // Okx: not recorded, so the listing is unchanged.
+        let okx = listed(Venue::Okx, vec![MarketType::Spot]).capabilities();
+        assert_eq!(okx["market_data"]["trade_delta"], false);
+        assert!(!texts(&okx).contains(&note));
     }
 }
