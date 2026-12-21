@@ -278,7 +278,16 @@ pub struct Market {
     books: Option<OrderBooks>,
     /// Corporate-action basis of each instrument's adjusted history.
     bases: Arc<BasisTracker>,
+    /// Hook called for every candle a series feed session produces, as the
+    /// Python service's `on_candle` marks the instrument in use for the
+    /// trade recorder's lease.
+    touch: Option<TouchHook>,
 }
+
+/// Hook marking an instrument in use for every candle a series feed session
+/// produces, as the Python service's `on_candle` touches the trade
+/// recorder's lease.
+pub type TouchHook = Arc<dyn Fn(&Instrument) + Send + Sync>;
 
 /// A lease on a running series publisher. Only the publisher owns the sender.
 struct SharedFeed {
@@ -304,7 +313,16 @@ impl Market {
             feeds: Arc::default(),
             books: None,
             bases: Arc::default(),
+            touch: None,
         }
+    }
+
+    /// Returns the market whose per-series feed sessions call `touch` for
+    /// every candle they produce, as the Python service's `on_candle`
+    /// marks the instrument in use for the trade recorder's lease.
+    pub fn with_touch(mut self, touch: TouchHook) -> Self {
+        self.touch = Some(touch);
+        self
     }
 
     /// Returns the market tracking the price basis of adjusted history in
@@ -690,6 +708,9 @@ impl Market {
                                 for candle in recovered {
                                     if let Some(candle) = record(&mut bars, candle) {
                                         repair_start = repair_start.max(candle.start_ms);
+                                        if let Some(touch) = &app.touch {
+                                            touch(&candle.instrument_id);
+                                        }
                                         yield Ok(candle);
                                     }
                                 }
@@ -702,6 +723,9 @@ impl Market {
                                             retry = FIRST_RETRY;
                                             if let Some(candle) = record(&mut bars, candle) {
                                                 repair_start = repair_start.max(candle.start_ms);
+                                                if let Some(touch) = &app.touch {
+                                                    touch(&candle.instrument_id);
+                                                }
                                                 yield Ok(candle);
                                             }
                                         }
@@ -1100,6 +1124,39 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(starts, [540_000, 600_000]);
+    }
+
+    /// Touches the recorder hook for every candle a feed session produces
+    /// — the recovered repair bar and the live update — as the Python
+    /// service's `on_candle` marks the instrument in use.
+    #[tokio::test]
+    async fn touches_the_recorder_for_every_produced_candle() {
+        let touched = Arc::new(Mutex::new(Vec::new()));
+        let sink = touched.clone();
+        let market = Market::new(Arc::new(TrackingProvider::default()), Arc::new(FixedClock))
+            .with_touch(Arc::new(move |instrument: &Instrument| {
+                sink.lock().unwrap().push(instrument.to_string());
+            }));
+        let mut stream = market
+            .subscribe(Series {
+                instrument: "binance:spot:BTCUSDT".parse().unwrap(),
+                timeframe: Timeframe::Minute,
+            })
+            .unwrap();
+        let starts = tokio::time::timeout(Duration::from_secs(2), async {
+            let mut starts = Vec::new();
+            for _ in 0..2 {
+                starts.push(stream.next().await.unwrap().unwrap().start_ms);
+            }
+            starts
+        })
+        .await
+        .unwrap();
+        assert_eq!(starts, [0, 60_000]);
+        assert_eq!(
+            *touched.lock().unwrap(),
+            ["binance:spot:BTCUSDT", "binance:spot:BTCUSDT"]
+        );
     }
 
     /// Builds a final one-minute bar starting at `start_ms`.
