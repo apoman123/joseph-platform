@@ -51,6 +51,11 @@ const EXCEPTIONS = [
     reason:
       'Optional native image optimizer pulled in by Next.js for server-side next/image; dynamically linked LGPL library, not bundled into client code.',
   },
+  {
+    prefix: '@img/sharp-win32-',
+    reason:
+      'Windows native image optimizer binary pulled in by Next.js for server-side next/image; carries the same Apache-2.0 AND LGPL-3.0-or-later expression as the libvips packages, dynamically linked and never bundled into client code.',
+  },
 ];
 
 /**
@@ -75,9 +80,12 @@ function allowed(expression) {
   return false;
 }
 
+// Windows resolves `pnpm` through its .CMD shim, which Node runs only via
+// a shell since the CVE-2024-27980 change.
 const raw = execFileSync('pnpm', ['licenses', 'list', '--json', '--prod'], {
   cwd: ROOT,
   encoding: 'utf8',
+  shell: process.platform === 'win32',
 });
 const byLicense = JSON.parse(raw);
 const problems = [];

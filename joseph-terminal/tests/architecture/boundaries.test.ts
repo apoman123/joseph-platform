@@ -39,8 +39,16 @@ function sources(dir: string): string[] {
 
 describe('module boundaries', () => {
   it('dependency-cruiser finds no violations', () => {
+    // Windows installs the bin shim as `depcruise.CMD`, and Node runs .cmd
+    // shims only through a shell since the CVE-2024-27980 change.
+    const windows = process.platform === 'win32';
     const result = spawnSync(
-      join(ROOT, 'node_modules', '.bin', 'depcruise'),
+      join(
+        ROOT,
+        'node_modules',
+        '.bin',
+        windows ? 'depcruise.CMD' : 'depcruise'
+      ),
       [
         '--config',
         '.dependency-cruiser.cjs',
@@ -49,7 +57,7 @@ describe('module boundaries', () => {
         'apps',
         'packages',
       ],
-      {cwd: ROOT, encoding: 'utf8'}
+      {cwd: ROOT, encoding: 'utf8', shell: windows}
     );
     expect(result.stdout + result.stderr).not.toMatch(/\berror\b/);
     expect(result.status).toBe(0);
@@ -63,7 +71,9 @@ describe('module boundaries', () => {
       .filter(file =>
         /from 'lightweight-charts'/.test(readFileSync(file, 'utf8'))
       )
-      .map(file => relative(ROOT, file));
+      // `relative` yields backslashes on Windows; the boundary list uses
+      // the POSIX spelling everywhere.
+      .map(file => relative(ROOT, file).replaceAll('\\', '/'));
     expect(offenders.sort()).toEqual([
       'packages/chart-core/src/adapters/lwc/lwc-chart-options.ts',
       'packages/chart-core/src/adapters/lwc/lwc-chart-port.ts',
