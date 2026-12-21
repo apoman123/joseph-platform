@@ -191,6 +191,7 @@ fn parse_universe(
                 max_qty: None,
                 // Hyperliquid rejects orders worth less than 10 USDC.
                 min_notional: Some(Decimal::TEN),
+                contract_multiplier: Decimal::ONE,
                 linear: true,
                 status: if truthy(asset.get("isDelisted")).is_some() {
                     "DELISTED"
@@ -202,6 +203,7 @@ fn parse_universe(
                 asset_class,
                 source: "hyperliquid.rest",
                 as_of_ms: now_ms,
+                name: None,
             }
             .into_value(),
         );

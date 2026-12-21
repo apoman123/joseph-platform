@@ -15,6 +15,7 @@ use crate::http;
 use futures_util::future::BoxFuture;
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{Clock, MarketError};
+use rust_decimal::Decimal;
 use serde_json::Value;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -50,6 +51,7 @@ pub fn parse_row(row: &Value, now_ms: u64) -> Result<Value, MarketError> {
         min_qty: nonzero(optional_decimal(row.get("minSz"))?).unwrap_or(lot),
         max_qty: None,
         min_notional: None,
+        contract_multiplier: Decimal::ONE,
         linear: true,
         status: status(&text(row.get("state"))),
         funding_interval_hours: None,
@@ -57,6 +59,7 @@ pub fn parse_row(row: &Value, now_ms: u64) -> Result<Value, MarketError> {
         asset_class: coin_class(&base),
         source: "okx.rest",
         as_of_ms: now_ms,
+        name: None,
     }
     .into_value())
 }
@@ -92,6 +95,7 @@ pub fn parse_swap_row(row: &Value, now_ms: u64) -> Result<Option<Value>, MarketE
             min_qty: nonzero(optional_decimal(row.get("minSz"))?).unwrap_or(lot) * size,
             max_qty: None,
             min_notional: None,
+            contract_multiplier: Decimal::ONE,
             linear: true,
             status: status(&text(row.get("state"))),
             funding_interval_hours: None,
@@ -99,6 +103,7 @@ pub fn parse_swap_row(row: &Value, now_ms: u64) -> Result<Option<Value>, MarketE
             asset_class: coin_class(&base),
             source: "okx.rest",
             as_of_ms: now_ms,
+            name: None,
         }
         .into_value(),
     ))

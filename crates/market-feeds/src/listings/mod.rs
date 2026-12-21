@@ -13,10 +13,14 @@
 //! catalog skips IDs outside the contract alphabet.
 
 pub mod binance;
+pub mod bitget;
 pub mod bybit;
 pub mod coinbase;
+pub mod deriv;
 pub mod hyperliquid;
 pub mod kraken;
+pub mod lighter;
+pub mod mexc;
 pub mod okx;
 
 use crate::http;
@@ -28,10 +32,14 @@ use serde_json::{Number, Value, json};
 use std::{collections::HashMap, str::FromStr};
 
 pub use binance::BinanceListing;
+pub use bitget::BitgetListing;
 pub use bybit::BybitListing;
 pub use coinbase::CoinbaseListing;
+pub use deriv::DerivListing;
 pub use hyperliquid::HyperliquidListing;
 pub use kraken::KrakenListing;
+pub use lighter::LighterListing;
+pub use mexc::MexcListing;
 pub use okx::OkxListing;
 
 /// Largest listing response accepted (Binance's `exchangeInfo` and Kraken's
@@ -171,7 +179,7 @@ fn format_optional(value: Option<Decimal>) -> Value {
     value.map_or(Value::Null, |value| Value::String(format(value)))
 }
 
-/// The fields of a crypto venue's contract `Instrument` body.
+/// The fields of a venue's contract `Instrument` body.
 pub(crate) struct Body {
     /// Venue listing the instrument.
     pub venue: Venue,
@@ -197,6 +205,8 @@ pub(crate) struct Body {
     pub max_qty: Option<Decimal>,
     /// Smallest order notional, if published.
     pub min_notional: Option<Decimal>,
+    /// Base units per contract.
+    pub contract_multiplier: Decimal,
     /// Whether the contract is quote-margined.
     pub linear: bool,
     /// Contract `InstrumentStatus`.
@@ -211,6 +221,8 @@ pub(crate) struct Body {
     pub source: &'static str,
     /// Fetch time in UTC epoch milliseconds.
     pub as_of_ms: u64,
+    /// Issuer or series name in English, if the venue publishes one.
+    pub name: Option<String>,
 }
 
 impl Body {
@@ -243,7 +255,7 @@ impl Body {
             "min_qty": format(self.min_qty),
             "max_qty": format_optional(self.max_qty),
             "min_notional": format_optional(self.min_notional),
-            "contract_multiplier": "1",
+            "contract_multiplier": format(self.contract_multiplier),
             "linear": self.linear,
             "status": self.status,
             "funding_interval_hours": funding,
@@ -256,7 +268,7 @@ impl Body {
             "tick_ladder": [],
             "price_limit_pct": null,
             "board_lot": null,
-            "name": null,
+            "name": self.name.map_or(Value::Null, Value::String),
             "local_name": null,
         })
     }

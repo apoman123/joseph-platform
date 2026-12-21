@@ -15,6 +15,7 @@ use crate::http;
 use futures_util::future::BoxFuture;
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{Clock, MarketError};
+use rust_decimal::Decimal;
 use serde_json::Value;
 use std::{
     collections::HashMap,
@@ -116,6 +117,7 @@ fn parse_symbol(
             min_qty: decimal(field("LOT_SIZE", "minQty").unwrap_or(&zero))?,
             max_qty: optional_decimal(field("LOT_SIZE", "maxQty"))?,
             min_notional: optional_decimal(field("MIN_NOTIONAL", "notional"))?,
+            contract_multiplier: Decimal::ONE,
             linear: true,
             status: status(&text(symbol.get("status"))),
             funding_interval_hours: Some(
@@ -125,6 +127,7 @@ fn parse_symbol(
             asset_class: asset_class(symbol),
             source: "binance.rest",
             as_of_ms: now_ms,
+            name: None,
         }
         .into_value(),
     ))
@@ -177,6 +180,7 @@ fn parse_spot_symbol(symbol: &Value, now_ms: u64) -> Result<Value, MarketError> 
         min_qty: decimal(field("LOT_SIZE", "minQty").unwrap_or(&zero))?,
         max_qty: optional_decimal(field("LOT_SIZE", "maxQty"))?,
         min_notional: optional_decimal(notional)?,
+        contract_multiplier: Decimal::ONE,
         linear: true,
         status: spot_status(&text(symbol.get("status"))),
         funding_interval_hours: None,
@@ -184,6 +188,7 @@ fn parse_spot_symbol(symbol: &Value, now_ms: u64) -> Result<Value, MarketError> 
         asset_class: coin_class(&base),
         source: "binance.rest",
         as_of_ms: now_ms,
+        name: None,
     }
     .into_value())
 }

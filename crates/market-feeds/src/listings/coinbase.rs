@@ -10,6 +10,7 @@ use crate::http;
 use futures_util::future::BoxFuture;
 use joseph_contracts::{MarketType, Venue};
 use joseph_market_core::{Clock, MarketError};
+use rust_decimal::Decimal;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -51,6 +52,7 @@ pub fn parse_row(row: &Value, now_ms: u64) -> Result<Option<Value>, MarketError>
             min_qty: lot,
             max_qty: None,
             min_notional: optional_decimal(row.get("min_market_funds"))?,
+            contract_multiplier: Decimal::ONE,
             linear: true,
             status,
             funding_interval_hours: None,
@@ -58,6 +60,7 @@ pub fn parse_row(row: &Value, now_ms: u64) -> Result<Option<Value>, MarketError>
             asset_class: coin_class(&base),
             source: "coinbase.rest",
             as_of_ms: now_ms,
+            name: None,
         }
         .into_value(),
     ))
