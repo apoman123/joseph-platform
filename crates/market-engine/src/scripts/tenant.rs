@@ -266,6 +266,10 @@ pub async fn validate(
     principal: &Principal,
     body: &[u8],
 ) -> Result<Value, V1Error> {
+    let data: Value = parse_body(body)?;
+    if super::rust::is_rust_body(&data) {
+        return validate_rust(host, &data).await;
+    }
     let checked = check(host, body).await?;
     if super::pine::is_pine_body(&checked.script) {
         let (declared, warnings) = declare_pine(host, &principal.tenant_id, checked).await?;
@@ -461,6 +465,11 @@ async fn persist(
                 "a script's kind cannot change; create a new script",
             ));
         }
+        if super::rust::is_rust_body(&prior.body) {
+            return Err(V1Error::validation(
+                "a script's language cannot change; create a new script",
+            ));
+        }
         if expected != Some(prior.version()) {
             return Err(V1Error::conflict(
                 "script changed; reload its latest version before saving",
@@ -507,6 +516,10 @@ pub async fn save(
     body: &[u8],
     path_id: Option<&str>,
 ) -> Result<String, V1Error> {
+    let data: Value = parse_body(body)?;
+    if super::rust::is_rust_body(&data) {
+        return save_rust(host, principal, &data, path_id).await;
+    }
     let checked = check(host, body).await?;
     if let Some(path_id) = path_id
         && checked.script["script_id"].as_str() != Some(path_id)
@@ -541,6 +554,135 @@ pub async fn save(
         expected,
     )
     .await
+}
+
+/// `POST /v1/scripts/validate` for a Rust source version: compiles it in
+/// the build sandbox without saving or running it (the Rust half of
+/// [`validate`]).
+async fn validate_rust(host: &ScriptsHost, data: &Value) -> Result<Value, V1Error> {
+    let runtime = host.rust.clone();
+    if !runtime.enabled() {
+        return Err(V1Error::unsupported(super::rust::RUNTIME_OFF));
+    }
+    let script = super::rust::check(data)?;
+    let script_id = script["script_id"].as_str().unwrap_or_default().to_owned();
+    let source = script["source"].as_str().unwrap_or_default().to_owned();
+    let compiled = runtime.compile(&script_id, &source).await?;
+    let declared = super::rust::declare(&script, &compiled)?;
+    Ok(json!({
+        "valid": true, "kind": declared["kind"], "executed": false,
+        "language": "rust",
+        "declaration": serde_json::to_value(&compiled.manifest.declaration)
+            .unwrap_or_default(),
+        "inputs": declared["inputs"],
+    }))
+}
+
+/// `POST /v1/scripts` or `POST /v1/scripts/{id}/versions` for a Rust
+/// source version: checks the request, compiles it in the build sandbox,
+/// takes its settings from the module's declaration and saves the version
+/// (the Rust half of [`save`]).
+async fn save_rust(
+    host: &ScriptsHost,
+    principal: &Principal,
+    data: &Value,
+    path_id: Option<&str>,
+) -> Result<String, V1Error> {
+    let runtime = host.rust.clone();
+    if !runtime.enabled() {
+        return Err(V1Error::unsupported(super::rust::RUNTIME_OFF));
+    }
+    let script = super::rust::check(data)?;
+    if let Some(path_id) = path_id
+        && script["script_id"].as_str() != Some(path_id)
+    {
+        return Err(V1Error::validation("script_id does not match the path"));
+    }
+    require_write(principal)?;
+    let expected = script["expected_version"].as_i64();
+    let script_id = script["script_id"].as_str().unwrap_or_default().to_owned();
+    let source = script["source"].as_str().unwrap_or_default().to_owned();
+    let compiled = runtime.compile(&script_id, &source).await?;
+    let declared = super::rust::declare(&script, &compiled)?;
+    persist_rust(
+        host,
+        &principal.tenant_id,
+        &declared,
+        &compiled,
+        path_id.is_none(),
+        expected,
+    )
+    .await
+}
+
+/// Stores a compiled Rust version: its module artifact under the version
+/// identity, then the version body, with the same locks as [`persist`].
+async fn persist_rust(
+    host: &ScriptsHost,
+    tenant_id: &str,
+    declared: &Value,
+    compiled: &super::rust::Compiled,
+    create: bool,
+    expected: Option<i64>,
+) -> Result<String, V1Error> {
+    let script_id = declared["script_id"].as_str().unwrap_or_default();
+    let prior = if create {
+        None
+    } else {
+        Some(get(host, tenant_id, script_id, None).await?)
+    };
+    if let Some(prior) = &prior {
+        if prior.text_field("kind") != declared["kind"].as_str().unwrap_or_default() {
+            return Err(V1Error::validation(
+                "a script's kind cannot change; create a new script",
+            ));
+        }
+        if !super::rust::is_rust_body(&prior.body) {
+            return Err(V1Error::validation(
+                "a script's language cannot change; create a new script",
+            ));
+        }
+        if expected != Some(prior.version()) {
+            return Err(V1Error::conflict(
+                "script changed; reload its latest version before saving",
+            ));
+        }
+    }
+    let store = store(host)?;
+    let version = match &prior {
+        Some(prior) => prior.version() + 1,
+        None => {
+            store
+                .latest_script_version(tenant_id, script_id)
+                .await
+                .map_err(super::activations::internal)?
+                + 1
+        }
+    };
+    let source_hash = super::rust::content_hash(declared);
+    // The artifact is stored before the version: a version never points
+    // at a module that was never built. A failed save leaves an orphan
+    // artifact, which the next save of the same content reuses.
+    host.rust
+        .store_artifact(&source_hash, compiled.wasm.clone())
+        .await?;
+    let mut body = declared.clone();
+    if let Some(object) = body.as_object_mut() {
+        object.insert("version".into(), json!(version));
+        object.insert("source_hash".into(), json!(source_hash));
+        object.insert("created_at_ms".into(), json!(wall_ms()));
+    }
+    let text = serde_json::to_string(&body).map_err(super::activations::internal)?;
+    let lock = if create { None } else { expected };
+    match store
+        .save_script(tenant_id, script_id, version, &text, lock)
+        .await
+        .map_err(super::activations::internal)?
+    {
+        ScriptSave::Saved => Ok(text),
+        ScriptSave::Stale => Err(V1Error::conflict("script changed; reload before saving")),
+        ScriptSave::Exists => Err(V1Error::conflict("script or version already exists")),
+    }
 }
 
 /// The outcome of one script file of an import (Python `ImportedScript`).

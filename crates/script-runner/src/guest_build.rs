@@ -236,7 +236,7 @@ fn tail(log: &str) -> String {
 }
 
 /// Returns the `.wasm` modules listed in Cargo's JSON message `stdout`.
-fn artifacts(stdout: &str) -> Vec<GuestArtifact> {
+pub(crate) fn artifacts(stdout: &str) -> Vec<GuestArtifact> {
     stdout
         .lines()
         .filter_map(|line| serde_json::from_str::<Message>(line).ok())
@@ -258,6 +258,41 @@ fn artifacts(stdout: &str) -> Vec<GuestArtifact> {
         .collect()
 }
 
+/// Classifies a failed guest build: which setup problem the toolchain
+/// reports, else the compiler log's tail. Shared by [`build_guests`] and
+/// the tenant build sandbox.
+pub(crate) fn failure(
+    request: &GuestBuild,
+    status: &str,
+    stdout: &str,
+    stderr: &str,
+) -> BuildError {
+    let toolchain = match &request.toolchain {
+        Toolchain::Pinned(name) => name.clone(),
+        Toolchain::Current => String::new(),
+    };
+    if stderr.contains("is not installed") && stderr.contains("toolchain") && !toolchain.is_empty()
+    {
+        return BuildError::ToolchainMissing { toolchain };
+    }
+    if stderr.contains("may not be installed") || stderr.contains("can't find crate for `std`") {
+        let toolchain = if toolchain.is_empty() {
+            String::new()
+        } else {
+            format!(" --toolchain {toolchain}")
+        };
+        return BuildError::TargetMissing { toolchain };
+    }
+    let log = tail(&format!("{stderr}\n{}", diagnostics(stdout)));
+    if request.offline && (stderr.contains("--offline") || stderr.contains("offline mode")) {
+        return BuildError::DependenciesMissing { log };
+    }
+    BuildError::Failed {
+        status: status.to_owned(),
+        log,
+    }
+}
+
 /// Builds `request` and returns its Wasm modules.
 pub fn build_guests(request: &GuestBuild) -> Result<Vec<GuestArtifact>, BuildError> {
     let output = request
@@ -267,33 +302,12 @@ pub fn build_guests(request: &GuestBuild) -> Result<Vec<GuestArtifact>, BuildErr
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !output.status.success() {
-        let toolchain = match &request.toolchain {
-            Toolchain::Pinned(name) => name.clone(),
-            Toolchain::Current => String::new(),
-        };
-        if stderr.contains("is not installed")
-            && stderr.contains("toolchain")
-            && !toolchain.is_empty()
-        {
-            return Err(BuildError::ToolchainMissing { toolchain });
-        }
-        if stderr.contains("may not be installed") || stderr.contains("can't find crate for `std`")
-        {
-            let toolchain = if toolchain.is_empty() {
-                String::new()
-            } else {
-                format!(" --toolchain {toolchain}")
-            };
-            return Err(BuildError::TargetMissing { toolchain });
-        }
-        let log = tail(&format!("{stderr}\n{}", diagnostics(&stdout)));
-        if request.offline && (stderr.contains("--offline") || stderr.contains("offline mode")) {
-            return Err(BuildError::DependenciesMissing { log });
-        }
-        return Err(BuildError::Failed {
-            status: output.status.to_string(),
-            log,
-        });
+        return Err(failure(
+            request,
+            &output.status.to_string(),
+            &stdout,
+            &stderr,
+        ));
     }
     let built = artifacts(&stdout);
     if built.is_empty() {

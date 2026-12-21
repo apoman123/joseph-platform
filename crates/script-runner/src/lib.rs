@@ -61,6 +61,7 @@ mod error;
 pub mod guest_build;
 mod job;
 mod runner;
+pub mod sandbox;
 
 pub use error::RunError;
 pub use job::{JOB_FORMAT, Job, JobOutput, Language, Limits, Provenance};

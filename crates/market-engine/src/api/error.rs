@@ -132,6 +132,11 @@ impl V1Error {
         self.code
     }
 
+    /// Returns the invalid request fields, in report order.
+    pub fn field_errors(&self) -> &[(String, String)] {
+        &self.field_errors
+    }
+
     /// Returns the plain-language message.
     pub fn message(&self) -> &str {
         &self.message

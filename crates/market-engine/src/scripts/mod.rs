@@ -13,8 +13,9 @@
 //! - Wasm catalog scripts are Rust scripts run by `joseph-script-runner`
 //!   ([`wasm`]);
 //! - tenant scripts ([`tenant`]) are Python source run only in single-use
-//!   Docker containers ([`docker`]), or Pine source run in process by the
-//!   shared Pine host ([`pine`]).
+//!   Docker containers ([`docker`]), Pine source run in process by the
+//!   shared Pine host ([`pine`]), or Rust source compiled by the build
+//!   sandbox and run by the Wasm runner like a catalog module ([`rust`]).
 
 pub mod accounting;
 pub mod activations;
@@ -25,6 +26,7 @@ pub mod docker;
 pub mod models;
 pub mod pine;
 pub mod python;
+pub mod rust;
 pub mod scans;
 pub mod signals;
 pub mod tenant;
@@ -180,10 +182,23 @@ fn language_of(entry: &Resolved<'_>) -> &'static str {
         Source::Tenant(version) => {
             if pine::is_pine_body(&version.body) {
                 "pine"
+            } else if rust::is_rust_body(&version.body) {
+                "rust"
             } else {
                 "python"
             }
         }
+    }
+}
+
+/// Maps a Wasm run failure `text` of `script_id` to the 422 the catalog
+/// and tenant Rust paths report, with the guest panic diagnostic when it
+/// names one.
+fn wasm_failure(script_id: &str, text: String) -> V1Error {
+    let error = V1Error::validation(format!("{script_id} failed: {text}"));
+    match wasm::panic_diagnostic(error.message()) {
+        Some(diagnostic) => V1Error::script(error.message(), vec![diagnostic], Value::Null),
+        None => error,
     }
 }
 
@@ -303,6 +318,8 @@ pub struct ScriptsHost {
     pub scans: scans::ScanTasks,
     /// Isolated runtime of tenant source.
     pub docker: Arc<DockerRunner>,
+    /// Build sandbox and module cache of tenant Rust source.
+    pub rust: Arc<rust::Runtime>,
     /// Exact results and snapshots of tenant source, by tenant.
     pub execution_cache: cache::ExecutionCache,
     /// Exact results and snapshots of catalog scripts, by script and
@@ -357,6 +374,8 @@ impl ScriptsHost {
         }
         let docker = DockerRunner::new(settings.docker.clone());
         docker.start();
+        let rust =
+            rust::Runtime::new(rust::Settings::from_env().map_err(WorkerError::Unavailable)?);
         Ok(Arc::new(Self {
             catalog,
             pool,
@@ -365,6 +384,7 @@ impl ScriptsHost {
             store,
             scans: scans::ScanTasks::default(),
             docker,
+            rust,
             execution_cache: cache::ExecutionCache::tenant(),
             catalog_cache: cache::ExecutionCache::catalog(),
             delivered: delta::Delivered::default(),
@@ -392,10 +412,14 @@ impl ScriptsHost {
         Ok(Resolved::tenant(script))
     }
 
-    /// Returns whether `script` can run here: catalog scripts always, tenant
-    /// source with the Docker runtime (Python `runnable`).
+    /// Returns whether `script` can run here: catalog scripts always,
+    /// tenant Rust source with the build sandbox, and tenant Python source
+    /// with the Docker runtime (Python `runnable`).
     pub fn runnable(&self, script: &Resolved<'_>) -> bool {
-        pine::is_pine(script) || script.entry().is_some() || self.docker.enabled()
+        pine::is_pine(script)
+            || script.entry().is_some()
+            || rust::is_rust(script)
+            || self.docker.enabled()
     }
 
     /// Sends a tenant-script operation `op` with `fields` to a Python
@@ -408,7 +432,8 @@ impl ScriptsHost {
     }
 
     /// Runs `script` on `bundle` (with its kind): a Python class in a worker,
-    /// a Wasm module on a blocking thread, or tenant source (with its pinned
+    /// a Wasm module on a blocking thread, tenant Rust source like a Wasm
+    /// module ([`execute_rust`]), or tenant Python source (with its pinned
     /// libraries of `tenant_id`) in the Docker runner. A catalog script's
     /// failure is a 422 naming it.
     ///
@@ -427,6 +452,9 @@ impl ScriptsHost {
         let entry = match &script.source {
             Source::Catalog(entry) => *entry,
             Source::Tenant(version) => {
+                if rust::is_rust_body(&version.body) {
+                    return self.execute_rust(tenant_id, script, bundle, cache).await;
+                }
                 if !self.docker.enabled() {
                     return Err(V1Error::unsupported(tenant::RUNTIME_OFF));
                 }
@@ -461,6 +489,63 @@ impl ScriptsHost {
             .await
     }
 
+    /// Runs tenant Rust source like a catalog Wasm module: the bundle the
+    /// Docker runner takes feeds the runner job, and the module comes from
+    /// the build sandbox's artifact store, rebuilt from the source when the
+    /// artifact is gone. A run's failure is a 422 naming the script.
+    async fn execute_rust(
+        &self,
+        tenant_id: &str,
+        script: &Resolved<'_>,
+        bundle: Value,
+        cache: bool,
+    ) -> Result<Value, V1Error> {
+        let Source::Tenant(version) = &script.source else {
+            return Err(V1Error::not_found("script source is unavailable"));
+        };
+        if !self.rust.enabled() {
+            return Err(V1Error::unsupported(rust::RUNTIME_OFF));
+        }
+        let mut full = version.body.clone();
+        if let (Some(target), Value::Object(fields)) = (full.as_object_mut(), bundle) {
+            target.extend(fields);
+        }
+        let module = self.rust.module(version).await?;
+        let identity = wasm::Identity {
+            script_id: script.script_id.clone(),
+            kind: script.kind.clone(),
+            source_hash: script.source_hash.clone(),
+        };
+        let failed = script.script_id.clone();
+        if !cache {
+            return Self::run_wasm(&identity, &module, full)
+                .await
+                .map_err(|text| wasm_failure(&failed, text));
+        }
+        self.execution_cache
+            .run(tenant_id, &full, |prepared| async move {
+                Self::run_wasm(&identity, &module, prepared)
+                    .await
+                    .map_err(|text| wasm_failure(&failed, text))
+            })
+            .await
+    }
+
+    /// Runs one Wasm bundle on a blocking thread, as the catalog and the
+    /// tenant Rust paths share.
+    async fn run_wasm(
+        identity: &wasm::Identity,
+        module: &wasm::WasmScript,
+        bundle: Value,
+    ) -> Result<Value, String> {
+        let identity = identity.clone();
+        let module = module.clone();
+        tokio::task::spawn_blocking(move || wasm::run(&identity, &module, &bundle))
+            .await
+            .map_err(|_| "RuntimeError: the Wasm run stopped".to_owned())
+            .and_then(|outcome| outcome)
+    }
+
     /// Runs catalog `entry` on `bundle`. Python classes take and return
     /// snapshots as base64 of their in-memory state (`_checkpoint_enabled`
     /// "raw", as Python runs catalog classes in process); a run whose
@@ -478,20 +563,9 @@ impl ScriptsHost {
                 fields.remove("_checkpoint");
             }
             let identity = wasm::Identity::of(entry);
-            let module = module.clone();
-            return tokio::task::spawn_blocking(move || wasm::run(&identity, &module, &bundle))
+            return Self::run_wasm(&identity, module, bundle)
                 .await
-                .map_err(|_| "RuntimeError: the Wasm run stopped".to_owned())
-                .and_then(|outcome| outcome)
-                .map_err(|text| {
-                    let error = failed(text);
-                    match wasm::panic_diagnostic(error.message()) {
-                        Some(diagnostic) => {
-                            V1Error::script(error.message(), vec![diagnostic], Value::Null)
-                        }
-                        None => error,
-                    }
-                });
+                .map_err(|text| wasm_failure(&entry.script_id, text));
         }
         let timeout_s = self.settings.worker.timeout.as_secs_f64();
         if checkpoints {

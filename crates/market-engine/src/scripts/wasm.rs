@@ -90,7 +90,7 @@ fn text(value: &Value) -> String {
 
 /// Returns a declared bound as Python keeps it: an integer when the input's
 /// default is an integer and the bound is whole.
-fn bound(value: &Value, integral: bool) -> Value {
+pub(crate) fn bound(value: &Value, integral: bool) -> Value {
     match value.as_f64() {
         Some(number) if integral && number.fract() == 0.0 && number.abs() < 9.0e15 => {
             json!(number as i64)
