@@ -73,7 +73,12 @@ async fn start() -> Harness {
         std::process::id(),
         FILES.fetch_add(1, Ordering::SeqCst)
     ));
-    let url = format!("sqlite://{}", path.display().to_string().replace('\\', "/"));
+    // Three slashes keep the absolute temp path absolute under the
+    // store's SQLAlchemy URL semantics on every platform.
+    let url = format!(
+        "sqlite:///{}",
+        path.display().to_string().replace('\\', "/")
+    );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr: SocketAddr = listener.local_addr().unwrap();
     let store = SqlStore::connect(&url).await.unwrap();

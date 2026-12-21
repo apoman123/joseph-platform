@@ -75,7 +75,12 @@ async fn start(authenticator: Arc<dyn Authenticator>, with_database: bool) -> (S
         std::process::id(),
         FILES.fetch_add(1, Ordering::SeqCst)
     ));
-    let url = format!("sqlite://{}", path.display().to_string().replace('\\', "/"));
+    // Three slashes keep the absolute temp path absolute under the
+    // store's SQLAlchemy URL semantics on every platform.
+    let url = format!(
+        "sqlite:///{}",
+        path.display().to_string().replace('\\', "/")
+    );
     let clock = support::TestClock::at(support::NOW_MS);
     let venue = Arc::new(DemoVenue::new(clock.clone(), demo::STREAM_INTERVAL));
     let mcp_connections = if with_database {
@@ -548,7 +553,12 @@ async fn generated_keys_persist_across_authorities() {
         std::process::id(),
         FILES.fetch_add(1, Ordering::SeqCst)
     ));
-    let url = format!("sqlite://{}", path.display().to_string().replace('\\', "/"));
+    // Three slashes keep the absolute temp path absolute under the
+    // store's SQLAlchemy URL semantics on every platform.
+    let url = format!(
+        "sqlite:///{}",
+        path.display().to_string().replace('\\', "/")
+    );
     let store = SqlStore::connect(&url).await.unwrap();
     store.migrate().await.unwrap();
     let first = Arc::new(
