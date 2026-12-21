@@ -41,6 +41,7 @@ pub mod kraken;
 pub mod kraken_book;
 pub mod kraken_ticker;
 pub mod lighter;
+pub mod lighter_archive;
 pub mod lighter_book;
 pub mod lighter_ticker;
 mod lighter_trades;

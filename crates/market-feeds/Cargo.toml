@@ -7,11 +7,14 @@ license.workspace = true
 
 [dependencies]
 async-stream.workspace = true
+arrow = { version = "60.2.0", default-features = false }
+bytes = "1"
 csv.workspace = true
 futures-util.workspace = true
 jiff.workspace = true
 joseph-contracts = { path = "../contracts" }
 joseph-market-core = { path = "../market-core" }
+parquet = { version = "60.2.0", default-features = false, features = ["arrow", "zstd"] }
 prost.workspace = true
 reqwest.workspace = true
 rust_decimal.workspace = true
