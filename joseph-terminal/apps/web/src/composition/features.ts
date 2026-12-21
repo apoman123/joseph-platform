@@ -20,6 +20,7 @@ import {
 import {marketInfoFeature} from '../features/market-info/market-info-feature';
 import {NEWS_FEATURE} from '../features/news';
 import {MULTI_BACKTEST_FEATURE} from '../features/multi-backtest';
+import {ORDER_FLOW_FEATURE} from '../features/order-flow';
 import {PORTFOLIO_FEATURE} from '../features/portfolio';
 import {SCREENER_FEATURE} from '../features/screener';
 import {
@@ -82,6 +83,7 @@ export function shellFeatures(runtime: TerminalRuntime): WebFeature[] {
 export function extensionFeatures(): WebFeature[] {
   return [
     WATCHLIST_FEATURE,
+    ORDER_FLOW_FEATURE,
     SCREENER_FEATURE,
     STRATEGY_FEATURE,
     MULTI_BACKTEST_FEATURE,
