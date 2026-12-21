@@ -22,6 +22,7 @@ pub mod kraken;
 pub mod lighter;
 pub mod mexc;
 pub mod okx;
+pub mod treasury;
 
 use crate::http;
 use futures_util::future::BoxFuture;
@@ -41,6 +42,7 @@ pub use kraken::KrakenListing;
 pub use lighter::LighterListing;
 pub use mexc::MexcListing;
 pub use okx::OkxListing;
+pub use treasury::TreasuryListing;
 
 /// Largest listing response accepted (Binance's `exchangeInfo` and Kraken's
 /// `AssetPairs` run to several megabytes).
