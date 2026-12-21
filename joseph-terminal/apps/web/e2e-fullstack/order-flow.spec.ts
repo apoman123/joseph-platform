@@ -10,19 +10,20 @@
  * honest error and never a fabricated ladder.
  *
  * The DEMO venue publishes no live book: its orderbook stream channel is
- * refused ("the DEMO venue has no live order book"), and the widget must
- * surface that refusal honestly while it keeps refreshing over REST.
+ * refused ("the DEMO venue has no live order book"), while its REST
+ * snapshots work standalone. The engine's book guard (`REJECTED_FOR` in
+ * `market-core/src/books.rs`) used to let that stream refusal poison the
+ * REST snapshot path for 60 s — the guard is now scoped to venues with a
+ * live feed, so a stream refusal never degrades the REST snapshot. The
+ * widget therefore reaches its designed steady state for the DEMO venue
+ * right away: the ladder over REST plus the stream note.
  *
- * KNOWN ENGINE BUG (reported, not fixed here): the refusal is recorded in
- * the book guard of `market-core/src/books.rs` (`REJECTED_FOR`, 60 s),
- * which also blocks the REST `/v1/market/orderbook` snapshot for the same
- * instrument — although the DEMO venue is a snapshots-only provider whose
- * REST path works fine on its own. Repro: `GET /v1/market/orderbook` of
- * `mock:perp:BTCUSD` answers 200; after one orderbook-channel stream
- * subscription the same GET answers 422 for 60 s, then recovers. The
- * widget's designed steady state (ladder over REST plus the stream note)
- * therefore only appears after the guard expires, so these tests pin the
- * honest refusal state instead of the ladder.
+ * The widget's no-book pattern (`/no (rust )?order book|not served/i`)
+ * needs no widening for that fix: it classifies REST failures of markets
+ * the engine serves no book for at all (the router's "no Rust order
+ * book", a portless server's "not served"), and a stream refusal on a
+ * snapshot-capable venue never reaches it — the refusal surfaces as the
+ * stream note while the ladder degrades to REST.
  */
 
 import {expect} from '@playwright/test';
@@ -45,7 +46,7 @@ test('a venue the engine serves no book for errors honestly', async ({
   await expect(page.getByTestId('order-flow-no-book')).toHaveCount(0);
 });
 
-test('the DEMO venue book refusal reaches the widget honestly', async ({
+test('the DEMO venue serves its ladder over REST despite the stream refusal', async ({
   page,
 }) => {
   await loadOnDemoVenue(page);
@@ -55,12 +56,16 @@ test('the DEMO venue book refusal reaches the widget honestly', async ({
     /^(BTCUSD|BTC-USD DEMO)$/
   );
   // The DEMO venue publishes no live book: its orderbook stream is
-  // refused, and the refusal reaches the widget (the guard it sets also
-  // fails the widget's REST refresh — see the known engine bug above).
-  // Either way the widget reports the engine's refusal verbatim instead
-  // of inventing a ladder, and stays alive with its refresh control.
-  const error = page.getByTestId('order-flow-error');
-  await expect(error).toBeVisible({timeout: 20_000});
-  await expect(error).toContainText(/the DEMO venue has no live order book/);
+  // refused and the refusal reaches the widget as a stream note. It no
+  // longer fails the widget's REST refresh — the engine's book guard
+  // scopes stream refusals to venues with a live feed.
+  const note = page.getByTestId('order-flow-stream-note');
+  await expect(note).toBeVisible({timeout: 20_000});
+  await expect(note).toContainText(/the DEMO venue has no live order book/);
+  // The designed steady state: the ladder over REST, no error and no
+  // no-book sentence for a market the venue serves, refresh alive.
+  await expect(page.getByTestId('order-flow-ladder')).toBeVisible();
+  await expect(page.getByTestId('order-flow-error')).toHaveCount(0);
+  await expect(page.getByTestId('order-flow-no-book')).toHaveCount(0);
   await expect(page.getByTestId('order-flow-refresh')).toBeAttached();
 });

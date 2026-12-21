@@ -53,7 +53,8 @@ const THROTTLE_RETRY: Duration = Duration::from_secs(60);
 const STABLE_CONNECTION: Duration = Duration::from_secs(30);
 /// Views buffered per subscriber; a lagging subscriber skips to newer views.
 const SUBSCRIBER_BUFFER: usize = 64;
-/// Time an instrument the venue rejected is answered from memory.
+/// Time a venue's refusal of an instrument's live feed is answered from
+/// memory instead of reconnecting. Only venues with a live feed consult it.
 const REJECTED_FOR: Duration = Duration::from_secs(60);
 /// Age after which an unused REST fallback entry is pruned.
 const REST_ENTRY_TTL: Duration = Duration::from_secs(60);
@@ -221,7 +222,9 @@ pub struct OrderBooks {
     held: Arc<Mutex<HashMap<Instrument, Held>>>,
     /// Last REST fallback per instrument; its lock makes callers share one request.
     rest: Arc<Mutex<HashMap<Instrument, RestSlot>>>,
-    /// Instruments a feed rejected as invalid, with the time and reason.
+    /// Instruments whose live feed a venue refused as invalid, with the time
+    /// and reason. Only the snapshot path of venues with a live feed consults
+    /// it; a snapshot-only venue serves every request itself.
     rejected: Arc<Mutex<HashMap<Instrument, (Instant, &'static str)>>>,
 }
 
@@ -351,8 +354,10 @@ impl OrderBooks {
     /// more); the request opens or keeps that book open and waits up to
     /// `sync_wait` for it. Otherwise a paced REST snapshot capped at the
     /// venue's limit serves it; a provider without a live feed (live depth
-    /// 0) serves every request itself. Returns InvalidRequest unless `depth` is 1
-    /// to 1,000, or when the venue rejected the instrument.
+    /// 0) serves every request itself. Returns InvalidRequest unless `depth`
+    /// is 1 to 1,000, or when a venue with a live feed refused the
+    /// instrument's stream; a snapshot-only venue's stream refusal never
+    /// blocks its REST book.
     pub async fn snapshot(
         &self,
         instrument: Instrument,
@@ -364,7 +369,12 @@ impl OrderBooks {
             ));
         }
         let capabilities = self.port.book_capabilities(&instrument)?;
-        if let Some((at, reason)) = guard(&self.rejected).get(&instrument).copied()
+        // The refusal guard keeps snapshot requests from reconnecting a live
+        // feed the venue refused. A snapshot-only venue (live depth 0) never
+        // connects — it computes every book itself — so its stream refusal
+        // says nothing about its REST book and must not block one.
+        if capabilities.live_depth > 0
+            && let Some((at, reason)) = guard(&self.rejected).get(&instrument).copied()
             && at.elapsed() < REJECTED_FOR
         {
             return Err(MarketError::InvalidRequest(reason));
@@ -1022,6 +1032,135 @@ mod tests {
         assert_eq!(port.opened.load(Ordering::SeqCst), 1);
         assert_eq!(port.snapshots.load(Ordering::SeqCst), 0);
         assert_eq!(books.held_feeds(), 0);
+    }
+
+    /// Provider of a snapshot-only venue: computes every book and refuses
+    /// every live connect, like the engine's DEMO venue.
+    struct SnapshotOnly {
+        /// REST snapshots served.
+        snapshots: AtomicUsize,
+    }
+
+    impl BookPort for SnapshotOnly {
+        /// Serves the mock venue's books with no live depth.
+        fn book_capabilities(
+            &self,
+            instrument: &Instrument,
+        ) -> Result<BookCapabilities, MarketError> {
+            if instrument.venue() != Venue::Mock {
+                return Err(MarketError::InvalidRequest("not mock"));
+            }
+            Ok(BookCapabilities {
+                rule: SequenceRule::SnapshotsOnly,
+                live_depth: 0,
+                snapshot_depth: MAX_DEPTH,
+                live_source: Source::MOCK,
+            })
+        }
+
+        /// Computes a two-level book of the mock venue.
+        fn book_snapshot(
+            &self,
+            instrument: Instrument,
+            depth: usize,
+        ) -> BoxFuture<'_, Result<OrderBook, MarketError>> {
+            self.snapshots.fetch_add(1, Ordering::SeqCst);
+            let mut book = LocalBook::new(SequenceRule::SnapshotsOnly, depth.max(1));
+            let applied = book.apply(BookUpdate::Snapshot(BookSnapshot {
+                bids: vec![
+                    (Decimal::from(100), Decimal::ONE),
+                    (Decimal::from(99), Decimal::ONE),
+                ],
+                asks: vec![
+                    (Decimal::from(1_000), Decimal::ONE),
+                    (Decimal::from(1_001), Decimal::ONE),
+                ],
+                sequence: Some(1),
+                venue_ts_ms: 0,
+                received_at_ms: 0,
+                ..BookSnapshot::default()
+            }));
+            assert!(applied.is_ok());
+            Box::pin(ready(Ok(book.view(
+                &instrument,
+                Source::MOCK,
+                depth,
+                0,
+                u64::MAX,
+            ))))
+        }
+
+        /// Refuses: this venue publishes no live book.
+        fn connect_book(
+            &self,
+            _instrument: Instrument,
+        ) -> BoxFuture<'_, Result<BookStream, MarketError>> {
+            Box::pin(ready(Err(MarketError::InvalidRequest(
+                "the demo venue has no live order book",
+            ))))
+        }
+    }
+
+    /// A stream refusal of a snapshot-only venue still serves its REST book:
+    /// the refusal guards the live connect it belongs to, never the books
+    /// the venue computes on its own.
+    #[tokio::test]
+    async fn a_stream_refusal_does_not_block_a_snapshot_only_venue() {
+        let port = Arc::new(SnapshotOnly {
+            snapshots: AtomicUsize::new(0),
+        });
+        let books = OrderBooks::new(
+            port.clone(),
+            Arc::new(ManualClock::default()),
+            BookSettings::default(),
+        );
+        let instrument: Instrument = "mock:perp:BTCUSD".parse().unwrap();
+        // The orderbook stream subscription is refused, like the DEMO venue's.
+        let mut stream = books.subscribe(instrument.clone()).unwrap();
+        let refusal = tokio::time::timeout(Duration::from_secs(5), stream.next())
+            .await
+            .unwrap()
+            .expect("the stream refuses")
+            .unwrap_err();
+        assert!(matches!(
+            refusal,
+            MarketError::InvalidRequest("the demo venue has no live order book")
+        ));
+        // The refusal must not poison the REST snapshot path.
+        let book = books.snapshot(instrument.clone(), 5).await.unwrap();
+        assert_eq!(book.source.to_string(), "mock");
+        assert!(!book.stale);
+        assert_eq!(book.bids.len(), 2);
+        assert_eq!(book.asks.len(), 2);
+        // And it keeps serving, request after request.
+        books.snapshot(instrument.clone(), 5).await.unwrap();
+        assert_eq!(port.snapshots.load(Ordering::SeqCst), 2);
+    }
+
+    /// A stream refusal still guards the snapshot path of a venue that has a
+    /// live feed: the protection `remembers_rejected_instruments` pins for
+    /// snapshot-driven refusals holds when the refusal arrives through the
+    /// stream instead — no reconnect, no REST fallback for the refused
+    /// instrument.
+    #[tokio::test]
+    async fn a_stream_refusal_still_guards_a_live_venue() {
+        // Empty sessions: every connect refuses "unlisted", like a delisted
+        // symbol on a live venue.
+        let (books, port) = on_demand(Vec::new(), Duration::from_secs(60), Duration::from_secs(5));
+        let instrument: Instrument = "bybit:perp:NOPEUSDT".parse().unwrap();
+        let mut stream = books.subscribe(instrument.clone()).unwrap();
+        let refusal = tokio::time::timeout(Duration::from_secs(5), stream.next())
+            .await
+            .unwrap()
+            .expect("the stream refuses")
+            .unwrap_err();
+        assert!(matches!(refusal, MarketError::InvalidRequest("unlisted")));
+        assert!(matches!(
+            books.snapshot(instrument.clone(), 10).await,
+            Err(MarketError::InvalidRequest("unlisted"))
+        ));
+        assert_eq!(port.opened.load(Ordering::SeqCst), 1);
+        assert_eq!(port.snapshots.load(Ordering::SeqCst), 0);
     }
 
     /// Venue snapshot with a fixed top of book.
