@@ -2,7 +2,7 @@
   "generated_by": "tools/drawing_reference_kinds.mjs",
   "reference_source": {
     "package": "lightweight-charts-drawing",
-    "version": "0.6.2",
+    "version": "0.12.1",
     "bridge": "joseph-terminal/packages/drawing-tools/src/reference/index.ts"
   },
   "first_party_source": "joseph-terminal/packages/drawing-tools/src/*/index.ts",
