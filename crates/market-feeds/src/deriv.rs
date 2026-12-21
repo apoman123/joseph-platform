@@ -103,12 +103,14 @@ const REOPEN_CHECK: Duration = Duration::from_secs(60);
 const REST: Source = Source::new(Venue::Deriv, Transport::Rest);
 /// Stream provenance label.
 const WS: Source = Source::new(Venue::Deriv, Transport::WebSocket);
-/// Candle granularities that fall on the shared UTC grid. Deriv's 120 and
-/// 600 second candles have no v1 timeframe.
+/// Candle granularities that fall on the shared UTC grid. Deriv's 120
+/// second candles have no v1 timeframe; its 600 second candles are `10m`,
+/// which the venue publishes natively, as Python's `_GRANULARITY` lists it.
 const TIMEFRAMES: &[Timeframe] = &[
     Timeframe::Minute,
     Timeframe::ThreeMinutes,
     Timeframe::FiveMinutes,
+    Timeframe::TenMinutes,
     Timeframe::FifteenMinutes,
     Timeframe::ThirtyMinutes,
     Timeframe::Hour,
@@ -173,6 +175,7 @@ fn granularity(timeframe: Timeframe) -> Option<u64> {
         Timeframe::Minute => 60,
         Timeframe::ThreeMinutes => 180,
         Timeframe::FiveMinutes => 300,
+        Timeframe::TenMinutes => 600,
         Timeframe::FifteenMinutes => 900,
         Timeframe::ThirtyMinutes => 1_800,
         Timeframe::Hour => 3_600,
@@ -1100,6 +1103,22 @@ mod tests {
         for timeframe in TIMEFRAMES {
             assert!(granularity(*timeframe).is_some());
         }
+    }
+
+    /// Publishes 10m natively like Python's deriv feed, so the served
+    /// provenance is the venue's own and no 10m<-5m fold exists.
+    #[test]
+    fn publishes_native_ten_minutes() {
+        assert_eq!(granularity(Timeframe::TenMinutes), Some(600));
+        assert!(TIMEFRAMES.contains(&Timeframe::TenMinutes));
+        let derived = joseph_market_core::aggregate::derived_timeframes(TIMEFRAMES);
+        assert!(
+            !derived
+                .iter()
+                .any(|(target, _)| *target == Timeframe::TenMinutes),
+            "10m must not fold from 5m: {derived:?}"
+        );
+        assert!(derived.contains(&(Timeframe::FortyFiveMinutes, Timeframe::FifteenMinutes)));
     }
 
     /// Reports zero volume as missing rather than measured.
