@@ -195,61 +195,22 @@ mod tests {
     use crate::listings::golden::{NOW_MS, assert_matches};
     use serde_json::json;
 
-    /// Golden bodies of the Python adapters for the recorded row below.
-    const GOLDEN: &str = r#"{
-  "as_of_ms": 1795277530000,
-  "instruments": [
-    {
-      "instrument_id": "mexc:perp:BTC_USDT",
-      "key": {
-        "venue": "mexc",
-        "market_type": "perp",
-        "venue_market_id": "BTC_USDT",
-        "canonical_base": "BTC",
-        "quote": "USDT",
-        "settlement": "USDT",
-        "instrument_version": 1
-      },
-      "display_symbol": "BTC_USDT",
-      "tick_size": "0.1",
-      "lot_size": "0.0001",
-      "min_qty": "0.0001",
-      "max_qty": "40",
-      "min_notional": null,
-      "contract_multiplier": "0.0001",
-      "linear": true,
-      "status": "TRADING",
-      "funding_interval_hours": null,
-      "max_leverage": "500",
-      "asset_class": "CRYPTO",
-      "source": "mexc.rest",
-      "as_of_ms": 1795277530000,
-      "calendar": "24x7",
-      "listing_exchange": null,
-      "tick_ladder": [],
-      "price_limit_pct": null,
-      "board_lot": null,
-      "name": null,
-      "local_name": null
-    }
-  ]
-}"#;
-
-    /// Lists the recorded BTC_USDT contract like the Python adapter. The
-    /// capture holds the single-symbol envelope; the full detail endpoint
-    /// answers its row in a list.
+    /// Lists the recorded contract details like the Python adapter: the
+    /// goldens tool's exact recording replayed through the parser,
+    /// compared with the golden bodies field by field.
     #[test]
     fn matches_python_goldens() {
-        let capture: Value =
-            serde_json::from_str(include_str!("../../fixtures/mexc/detail_btc_usdt.json")).unwrap();
-        let payload = json!({"code": 0, "data": [capture["data"].clone()]});
+        let payload: Value = serde_json::from_str(include_str!(
+            "../../../../joseph-market-engine/fixtures/venues/mexc/detail.json"
+        ))
+        .unwrap();
         let bodies = parse(&payload, NOW_MS).unwrap();
         assert!(
             bodies
                 .iter()
                 .any(|body| body["instrument_id"] == "mexc:perp:BTC_USDT")
         );
-        assert_matches(&bodies, GOLDEN);
+        assert_matches(&bodies, include_str!("../../fixtures/listings/mexc.json"));
     }
 
     /// Skips delivery contracts and reads the field fallbacks.

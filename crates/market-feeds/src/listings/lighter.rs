@@ -136,117 +136,15 @@ mod tests {
     use crate::listings::golden::{NOW_MS, assert_matches};
     use serde_json::json;
 
-    /// Golden bodies of the Python adapters for the recorded reply below.
-    const GOLDEN: &str = r#"{
-  "as_of_ms": 1795277530000,
-  "instruments": [
-    {
-      "instrument_id": "lighter:perp:BTC",
-      "key": {
-        "venue": "lighter",
-        "market_type": "perp",
-        "venue_market_id": "BTC",
-        "canonical_base": "BTC",
-        "quote": "USD",
-        "settlement": "USDC",
-        "instrument_version": 1
-      },
-      "display_symbol": "BTC-PERP",
-      "tick_size": "0.1",
-      "lot_size": "0.00001",
-      "min_qty": "0.00007",
-      "max_qty": null,
-      "min_notional": "10",
-      "contract_multiplier": "1",
-      "linear": true,
-      "status": "TRADING",
-      "funding_interval_hours": 1.0,
-      "max_leverage": null,
-      "asset_class": "UNKNOWN",
-      "source": "lighter.rest",
-      "as_of_ms": 1795277530000,
-      "calendar": "24x7",
-      "listing_exchange": null,
-      "tick_ladder": [],
-      "price_limit_pct": null,
-      "board_lot": null,
-      "name": null,
-      "local_name": null
-    },
-    {
-      "instrument_id": "lighter:perp:ETH",
-      "key": {
-        "venue": "lighter",
-        "market_type": "perp",
-        "venue_market_id": "ETH",
-        "canonical_base": "ETH",
-        "quote": "USD",
-        "settlement": "USDC",
-        "instrument_version": 1
-      },
-      "display_symbol": "ETH-PERP",
-      "tick_size": "0.01",
-      "lot_size": "0.0001",
-      "min_qty": "0.002",
-      "max_qty": null,
-      "min_notional": "10",
-      "contract_multiplier": "1",
-      "linear": true,
-      "status": "TRADING",
-      "funding_interval_hours": 1.0,
-      "max_leverage": null,
-      "asset_class": "UNKNOWN",
-      "source": "lighter.rest",
-      "as_of_ms": 1795277530000,
-      "calendar": "24x7",
-      "listing_exchange": null,
-      "tick_ladder": [],
-      "price_limit_pct": null,
-      "board_lot": null,
-      "name": null,
-      "local_name": null
-    },
-    {
-      "instrument_id": "lighter:perp:AI16Z",
-      "key": {
-        "venue": "lighter",
-        "market_type": "perp",
-        "venue_market_id": "AI16Z",
-        "canonical_base": "AI16Z",
-        "quote": "USD",
-        "settlement": "USDC",
-        "instrument_version": 1
-      },
-      "display_symbol": "AI16Z-PERP",
-      "tick_size": "0.00001",
-      "lot_size": "0.1",
-      "min_qty": "20",
-      "max_qty": null,
-      "min_notional": "10",
-      "contract_multiplier": "1",
-      "linear": true,
-      "status": "HALTED",
-      "funding_interval_hours": 1.0,
-      "max_leverage": null,
-      "asset_class": "UNKNOWN",
-      "source": "lighter.rest",
-      "as_of_ms": 1795277530000,
-      "calendar": "24x7",
-      "listing_exchange": null,
-      "tick_ladder": [],
-      "price_limit_pct": null,
-      "board_lot": null,
-      "name": null,
-      "local_name": null
-    }
-  ]
-}"#;
-
-    /// Lists the recorded order books like the Python adapter.
+    /// Lists the recorded order books like the Python adapter: the goldens
+    /// tool's exact recording replayed through the parser, compared with
+    /// the golden bodies field by field.
     #[test]
     fn matches_python_goldens() {
-        let payload: Value =
-            serde_json::from_str(include_str!("../../fixtures/lighter/order_books.json")).unwrap();
+        let payload: Value = serde_json::from_str(include_str!(
+            "../../../../joseph-market-engine/fixtures/venues/lighter/order_books.json"
+        ))
+        .unwrap();
         let bodies = parse(&payload, NOW_MS).unwrap();
         assert!(
             bodies
@@ -258,7 +156,10 @@ mod tests {
                 .iter()
                 .any(|body| body["instrument_id"] == "lighter:perp:AI16Z")
         );
-        assert_matches(&bodies, GOLDEN);
+        assert_matches(
+            &bodies,
+            include_str!("../../fixtures/listings/lighter.json"),
+        );
     }
 
     /// Skips other books, halts frozen markets and reads the fallbacks.

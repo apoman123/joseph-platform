@@ -157,183 +157,22 @@ mod tests {
     use crate::listings::golden::{NOW_MS, assert_matches};
     use serde_json::json;
 
-    /// Synthetic `contracts` rows following the documented v2 format,
-    /// covering the parser's branches.
-    const PAYLOAD: &str = r#"{"data": [
-      {"symbol": "BTCUSDT", "symbolType": "perpetual", "baseCoin": "BTC", "quoteCoin": "USDT",
-       "supportMarginCoins": ["USDT"], "priceEndStep": "5", "pricePlace": "2",
-       "sizeMultiplier": "0.001", "minTradeNum": "0.001", "maxOrderQty": "100000",
-       "minTradeUSDT": "1", "symbolStatus": "normal", "isRwa": "NO", "fundInterval": "8",
-       "maxLever": "125"},
-      {"symbol": "ETHUSDT", "symbolType": "perpetual", "baseCoin": "ETH", "quoteCoin": "USDT",
-       "priceEndStep": "10", "pricePlace": "3", "sizeMultiplier": "0.01",
-       "minTradeNum": "0.01", "symbolStatus": "listed", "fundInterval": "4"},
-      {"symbol": "PAXGUSDT", "symbolType": "perpetual", "baseCoin": "PAXG", "quoteCoin": "USDT",
-       "supportMarginCoins": ["USDC", "USDT"], "priceEndStep": "1", "pricePlace": "2",
-       "sizeMultiplier": "0.01", "minTradeNum": "0.01", "maxOrderQty": "0",
-       "symbolStatus": "off", "isRwa": "YES", "maxLever": "0"},
-      {"symbol": "XRPUSDT_261225", "symbolType": "delivery", "baseCoin": "XRP",
-       "quoteCoin": "USDT"},
-      {"symbol": "SOLUSDT", "symbolType": "perpetual", "baseCoin": "SOL", "quoteCoin": "USDT",
-       "supportMarginCoins": [], "priceEndStep": "3", "pricePlace": "1",
-       "sizeMultiplier": "0.1", "minTradeNum": "0.1", "symbolStatus": "maintain"}
-    ]}"#;
-
-    /// Golden bodies of the Python adapters for the sample above.
-    const GOLDEN: &str = r#"{
-  "as_of_ms": 1795277530000,
-  "instruments": [
-    {
-      "instrument_id": "bitget:perp:BTCUSDT",
-      "key": {
-        "venue": "bitget",
-        "market_type": "perp",
-        "venue_market_id": "BTCUSDT",
-        "canonical_base": "BTC",
-        "quote": "USDT",
-        "settlement": "USDT",
-        "instrument_version": 1
-      },
-      "display_symbol": "BTCUSDT",
-      "tick_size": "0.05",
-      "lot_size": "0.001",
-      "min_qty": "0.001",
-      "max_qty": "100000",
-      "min_notional": "1",
-      "contract_multiplier": "1",
-      "linear": true,
-      "status": "TRADING",
-      "funding_interval_hours": 8.0,
-      "max_leverage": "125",
-      "asset_class": "CRYPTO",
-      "source": "bitget.rest",
-      "as_of_ms": 1795277530000,
-      "calendar": "24x7",
-      "listing_exchange": null,
-      "tick_ladder": [],
-      "price_limit_pct": null,
-      "board_lot": null,
-      "name": null,
-      "local_name": null
-    },
-    {
-      "instrument_id": "bitget:perp:ETHUSDT",
-      "key": {
-        "venue": "bitget",
-        "market_type": "perp",
-        "venue_market_id": "ETHUSDT",
-        "canonical_base": "ETH",
-        "quote": "USDT",
-        "settlement": "USDT",
-        "instrument_version": 1
-      },
-      "display_symbol": "ETHUSDT",
-      "tick_size": "0.01",
-      "lot_size": "0.01",
-      "min_qty": "0.01",
-      "max_qty": null,
-      "min_notional": null,
-      "contract_multiplier": "1",
-      "linear": true,
-      "status": "PRE_LAUNCH",
-      "funding_interval_hours": 4.0,
-      "max_leverage": null,
-      "asset_class": "CRYPTO",
-      "source": "bitget.rest",
-      "as_of_ms": 1795277530000,
-      "calendar": "24x7",
-      "listing_exchange": null,
-      "tick_ladder": [],
-      "price_limit_pct": null,
-      "board_lot": null,
-      "name": null,
-      "local_name": null
-    },
-    {
-      "instrument_id": "bitget:perp:PAXGUSDT",
-      "key": {
-        "venue": "bitget",
-        "market_type": "perp",
-        "venue_market_id": "PAXGUSDT",
-        "canonical_base": "PAXG",
-        "quote": "USDT",
-        "settlement": "USDC",
-        "instrument_version": 1
-      },
-      "display_symbol": "PAXGUSDT",
-      "tick_size": "0.01",
-      "lot_size": "0.01",
-      "min_qty": "0.01",
-      "max_qty": "0",
-      "min_notional": null,
-      "contract_multiplier": "1",
-      "linear": true,
-      "status": "DELISTED",
-      "funding_interval_hours": 8.0,
-      "max_leverage": "0",
-      "asset_class": "RWA",
-      "source": "bitget.rest",
-      "as_of_ms": 1795277530000,
-      "calendar": "24x7",
-      "listing_exchange": null,
-      "tick_ladder": [],
-      "price_limit_pct": null,
-      "board_lot": null,
-      "name": null,
-      "local_name": null
-    },
-    {
-      "instrument_id": "bitget:perp:SOLUSDT",
-      "key": {
-        "venue": "bitget",
-        "market_type": "perp",
-        "venue_market_id": "SOLUSDT",
-        "canonical_base": "SOL",
-        "quote": "USDT",
-        "settlement": "USDT",
-        "instrument_version": 1
-      },
-      "display_symbol": "SOLUSDT",
-      "tick_size": "0.3",
-      "lot_size": "0.1",
-      "min_qty": "0.1",
-      "max_qty": null,
-      "min_notional": null,
-      "contract_multiplier": "1",
-      "linear": true,
-      "status": "HALTED",
-      "funding_interval_hours": 8.0,
-      "max_leverage": null,
-      "asset_class": "CRYPTO",
-      "source": "bitget.rest",
-      "as_of_ms": 1795277530000,
-      "calendar": "24x7",
-      "listing_exchange": null,
-      "tick_ladder": [],
-      "price_limit_pct": null,
-      "board_lot": null,
-      "name": null,
-      "local_name": null
-    }
-  ]
-}"#;
-
-    /// Lists the sample contracts like the Python adapter.
+    /// Lists the recorded contracts like the Python adapter: the goldens
+    /// tool's exact recording replayed through the parser, compared with
+    /// the golden bodies field by field.
     #[test]
     fn matches_python_goldens() {
-        let payload: Value = serde_json::from_str(PAYLOAD).unwrap();
+        let payload: Value = serde_json::from_str(include_str!(
+            "../../../../joseph-market-engine/fixtures/venues/bitget/contracts.json"
+        ))
+        .unwrap();
         let bodies = parse(&payload, NOW_MS).unwrap();
         assert!(
             bodies
                 .iter()
                 .any(|body| body["instrument_id"] == "bitget:perp:BTCUSDT")
         );
-        assert!(
-            !bodies
-                .iter()
-                .any(|body| body["instrument_id"] == "bitget:perp:XRPUSDT_261225")
-        );
-        assert_matches(&bodies, GOLDEN);
+        assert_matches(&bodies, include_str!("../../fixtures/listings/bitget.json"));
     }
 
     /// Skips non-perpetuals and rejects malformed rows and envelopes.

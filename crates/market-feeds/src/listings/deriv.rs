@@ -236,193 +236,12 @@ mod tests {
         }
     }
 
-    /// Synthetic `active_symbols` reply following Deriv's documented brief
-    /// layout, covering the markets, the pair rules and the fallbacks.
-    const REPLY: &str = r#"{"active_symbols": [
-      {"underlying_symbol": "frxEURGBP", "underlying_symbol_name": "EUR/GBP",
-       "market": "forex", "pip_size": "0.00001", "is_trading_suspended": false},
-      {"underlying_symbol": "cryBTCUSD", "underlying_symbol_name": "BTC/USD",
-       "market": "cryptocurrency", "pip_size": "0.01"},
-      {"underlying_symbol": "frxXAUUSD", "underlying_symbol_name": "Gold/USD",
-       "market": "commodities", "pip": "0.01", "is_trading_suspended": true},
-      {"symbol": "frxUSDJPY", "display_name": "USD/JPY", "market": "forex", "pip_size": "0"},
-      {"underlying_symbol": "frxUS100", "underlying_symbol_name": "US 100",
-       "market": "indices"},
-      {"underlying_symbol": "R_100", "underlying_symbol_name": "Volatility 100 Index",
-       "market": "synthetic_index", "pip_size": "0.001"}
-    ]}"#;
+    /// The goldens tool's exact `active_symbols` recording, answering the
+    /// listed markets, the pair rules and the fallbacks.
+    const REPLY: &str = include_str!("../../fixtures/deriv/active_symbols.json");
 
-    /// Golden bodies of the Python adapters for the sample above.
-    const GOLDEN: &str = r#"{
-  "as_of_ms": 1795277530000,
-  "instruments": [
-    {
-      "instrument_id": "deriv:spot:frxEURGBP",
-      "key": {
-        "venue": "deriv",
-        "market_type": "spot",
-        "venue_market_id": "frxEURGBP",
-        "canonical_base": "EUR",
-        "quote": "GBP",
-        "settlement": "GBP",
-        "instrument_version": 1
-      },
-      "display_symbol": "EUR/GBP",
-      "tick_size": "0.00001",
-      "lot_size": "1",
-      "min_qty": "1",
-      "max_qty": null,
-      "min_notional": null,
-      "contract_multiplier": "1",
-      "linear": true,
-      "status": "TRADING",
-      "funding_interval_hours": null,
-      "max_leverage": null,
-      "asset_class": "RWA",
-      "source": "deriv.ws",
-      "as_of_ms": 1795277530000,
-      "calendar": "24x7",
-      "listing_exchange": null,
-      "tick_ladder": [],
-      "price_limit_pct": null,
-      "board_lot": null,
-      "name": "EUR/GBP",
-      "local_name": null
-    },
-    {
-      "instrument_id": "deriv:spot:cryBTCUSD",
-      "key": {
-        "venue": "deriv",
-        "market_type": "spot",
-        "venue_market_id": "cryBTCUSD",
-        "canonical_base": "BTC",
-        "quote": "USD",
-        "settlement": "USD",
-        "instrument_version": 1
-      },
-      "display_symbol": "BTC/USD",
-      "tick_size": "0.01",
-      "lot_size": "1",
-      "min_qty": "1",
-      "max_qty": null,
-      "min_notional": null,
-      "contract_multiplier": "1",
-      "linear": true,
-      "status": "TRADING",
-      "funding_interval_hours": null,
-      "max_leverage": null,
-      "asset_class": "CRYPTO",
-      "source": "deriv.ws",
-      "as_of_ms": 1795277530000,
-      "calendar": "24x7",
-      "listing_exchange": null,
-      "tick_ladder": [],
-      "price_limit_pct": null,
-      "board_lot": null,
-      "name": "BTC/USD",
-      "local_name": null
-    },
-    {
-      "instrument_id": "deriv:spot:frxXAUUSD",
-      "key": {
-        "venue": "deriv",
-        "market_type": "spot",
-        "venue_market_id": "frxXAUUSD",
-        "canonical_base": "XAU",
-        "quote": "USD",
-        "settlement": "USD",
-        "instrument_version": 1
-      },
-      "display_symbol": "Gold/USD",
-      "tick_size": "0.01",
-      "lot_size": "1",
-      "min_qty": "1",
-      "max_qty": null,
-      "min_notional": null,
-      "contract_multiplier": "1",
-      "linear": true,
-      "status": "HALTED",
-      "funding_interval_hours": null,
-      "max_leverage": null,
-      "asset_class": "RWA",
-      "source": "deriv.ws",
-      "as_of_ms": 1795277530000,
-      "calendar": "24x7",
-      "listing_exchange": null,
-      "tick_ladder": [],
-      "price_limit_pct": null,
-      "board_lot": null,
-      "name": "Gold/USD",
-      "local_name": null
-    },
-    {
-      "instrument_id": "deriv:spot:frxUSDJPY",
-      "key": {
-        "venue": "deriv",
-        "market_type": "spot",
-        "venue_market_id": "frxUSDJPY",
-        "canonical_base": "USD",
-        "quote": "JPY",
-        "settlement": "JPY",
-        "instrument_version": 1
-      },
-      "display_symbol": "USD/JPY",
-      "tick_size": "0.01",
-      "lot_size": "1",
-      "min_qty": "1",
-      "max_qty": null,
-      "min_notional": null,
-      "contract_multiplier": "1",
-      "linear": true,
-      "status": "TRADING",
-      "funding_interval_hours": null,
-      "max_leverage": null,
-      "asset_class": "RWA",
-      "source": "deriv.ws",
-      "as_of_ms": 1795277530000,
-      "calendar": "24x7",
-      "listing_exchange": null,
-      "tick_ladder": [],
-      "price_limit_pct": null,
-      "board_lot": null,
-      "name": "USD/JPY",
-      "local_name": null
-    },
-    {
-      "instrument_id": "deriv:spot:frxUS100",
-      "key": {
-        "venue": "deriv",
-        "market_type": "spot",
-        "venue_market_id": "frxUS100",
-        "canonical_base": "FRXUS100",
-        "quote": "PTS",
-        "settlement": "PTS",
-        "instrument_version": 1
-      },
-      "display_symbol": "US 100",
-      "tick_size": "0.01",
-      "lot_size": "1",
-      "min_qty": "1",
-      "max_qty": null,
-      "min_notional": null,
-      "contract_multiplier": "1",
-      "linear": true,
-      "status": "TRADING",
-      "funding_interval_hours": null,
-      "max_leverage": null,
-      "asset_class": "RWA",
-      "source": "deriv.ws",
-      "as_of_ms": 1795277530000,
-      "calendar": "24x7",
-      "listing_exchange": null,
-      "tick_ladder": [],
-      "price_limit_pct": null,
-      "board_lot": null,
-      "name": "US 100",
-      "local_name": null
-    }
-  ]
-}"#;
+    /// Golden bodies of the Python adapters for the recording above.
+    const GOLDEN: &str = include_str!("../../fixtures/listings/deriv.json");
 
     /// Session answering from the recorded reply; `down` fails requests.
     struct Recorded {
@@ -443,7 +262,7 @@ mod tests {
         }
     }
 
-    /// Lists the sample underlyings like the Python adapter.
+    /// Lists the recorded underlyings like the Python adapter.
     #[tokio::test]
     async fn matches_python_goldens() {
         let session = Arc::new(Recorded {
