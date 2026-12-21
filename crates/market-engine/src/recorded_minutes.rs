@@ -19,28 +19,37 @@
 //!   grid bar (`candle_bars.aggregate_minutes`): a bar whose minutes mix
 //!   source families is skipped and its slot cut out of the coverage.
 //! * [`merge_minutes`] mirrors `_mis_minutes`: the live recording wins
-//!   over the archive per minute and the coverages unite. Rust has no MIS
-//!   recorder yet, so the live layer is empty today; the hook is here for
-//!   the recorder.
+//!   over the archive per minute and the coverages unite. The [`MisRecorder`]
+//!   in this module feeds that live layer: every intraday read watches the
+//!   instrument and merges the recording's bars and coverage over the
+//!   archive.
 //! * [`RecordedMinutes::persist_recorded`] and
 //!   [`RecordedMinutes::prune_retention`] mirror `persist_recordings` and
 //!   `_prune_archive`: coverage shrinks to the whole XTAI minutes it
 //!   settles, only final 1m bars inside a written span are stored, and
 //!   bars past the retention are pruned.
+//! * [`MisRecorder`] mirrors the adapter's recorder half: it watches the
+//!   codes an intraday read asks for, polls the exchanges' MIS during the
+//!   recording windows, builds the minute bars from the snapshots
+//!   ([`joseph_market_feeds::mis_bars::MisBarBuilder`]) and persists the
+//!   final ones with their coverage into the archive, throttled and
+//!   isolated like Python's `persist_recordings`.
 //!
 //! [`RecordedMinutes`] also decorates a [`MarketDataPort`]: it adds the
 //! intraday timeframes to the wrapped provider's capabilities (the report
 //! feed beneath keeps serving day, week and month), serves intraday
 //! history from the archive with the coverage it proves, and delegates
-//! everything else. There is no live stream for the recorded minutes
-//! until the MIS recorder exists, so `connect` delegates to the wrapped
-//! provider, which does not serve intraday series.
+//! everything else. Python serves the recorded minutes by REST polling —
+//! the feed router falls back to polling for the kline timeframes, never
+//! by a native stream — so `connect` delegates to the wrapped provider,
+//! which does not serve intraday series.
 //!
 //! Provenance: Python stamps recorded MIS bars `twse.mis` and `tpex.mis`,
 //! and the contract grammar carries them as the `Mis` transport, so every
 //! stored label parses as a contract label and serves unchanged.
 
 use futures_util::future::BoxFuture;
+use jiff::civil::Date;
 use joseph_contracts::{
     Candle, FeedState, Instrument, Origin, PriceAdjustment, Source, Timeframe, Transport, Venue,
 };
@@ -48,13 +57,22 @@ use joseph_market_core::{
     CandleCoverage, CandleStream, Capabilities, Clock, HistoryWindow, MarketDataPort, MarketError,
     Series, calendar::XTAI, price_basis::Factors, session_bars::aggregate,
 };
+use joseph_market_feeds::{
+    mis::{
+        MIS_BATCH, MIS_CACHE_MS, MIS_COALESCE, MIS_MARKET, MIS_MARKET_OTC, MIS_PACE, MIS_URL,
+        MisClient, MisPacer, MisQuote,
+    },
+    mis_bars::MisBarBuilder,
+};
 use joseph_market_store::{
     Span, SparseBar, SparseBarArchive, StoreError, clip_spans, merge_spans, subtract_spans,
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
 };
+use tokio::task::JoinHandle;
 
 /// One minute in milliseconds.
 const MINUTE_MS: u64 = 60_000;
@@ -286,6 +304,8 @@ pub struct RecordedMinutes {
     clock: Arc<dyn Clock>,
     /// Interned timeframe lists with the intraday added, by inner list.
     timeframes: Mutex<HashMap<usize, &'static [Timeframe]>>,
+    /// MIS recorder feeding the live layer, when one is attached.
+    recorder: Option<Arc<MisRecorder>>,
 }
 
 impl RecordedMinutes {
@@ -301,7 +321,15 @@ impl RecordedMinutes {
             archive,
             clock,
             timeframes: Mutex::default(),
+            recorder: None,
         }
+    }
+
+    /// Attaches the MIS recorder whose live bars merge over the archive,
+    /// as Python's `_mis_minutes` merges the adapter's builders.
+    pub fn with_recorder(mut self, recorder: Arc<MisRecorder>) -> Self {
+        self.recorder = Some(recorder);
+        self
     }
 
     /// Returns `native` with the intraday resolutions first, interned so
@@ -363,8 +391,10 @@ impl RecordedMinutes {
     /// within `[from_ms, to_ms)` with their coverage, mirroring Python's
     /// `_intraday`: the start floors onto the XTAI grid, the archive is
     /// read, and a longer resolution aggregates the minutes per grid bar.
-    /// The live recording layer is empty until the MIS recorder exists;
-    /// [`merge_minutes`] unites it when it does.
+    /// An attached [`MisRecorder`] feeds the live layer: every intraday
+    /// read watches the instrument — as Python's `fetch_candle_coverage`
+    /// does — and [`merge_minutes`] unites the recording's bars and
+    /// coverage over the archive.
     pub async fn intraday(
         &self,
         instrument: &Instrument,
@@ -376,10 +406,18 @@ impl RecordedMinutes {
             "venue records no intraday minutes",
         ))?;
         let first = XTAI.floor(timeframe, from_ms).unwrap_or(from_ms);
+        let now = self.clock.now_ms();
+        let (live, live_spans) = match &self.recorder {
+            Some(recorder) => {
+                recorder.watch(instrument);
+                recorder.live_minutes(instrument, first, to_ms, now)
+            }
+            None => (Vec::new(), Vec::new()),
+        };
         let stored = self.minutes(instrument, provider, first, to_ms).await?;
         let covered = self.coverage(instrument, provider, first, to_ms).await?;
-        let (bars, covered) = merge_minutes(&stored, &covered, &[], &[]);
-        aggregate_minutes(&bars, timeframe, &covered, self.clock.now_ms())
+        let (bars, covered) = merge_minutes(&stored, &covered, &live, &live_spans);
+        aggregate_minutes(&bars, timeframe, &covered, now)
     }
 
     /// Writes recorded final 1m bars and their coverage to the archive,
@@ -435,6 +473,564 @@ impl RecordedMinutes {
             .prune(now_ms.saturating_sub(ARCHIVE_RETENTION_MS))
             .await
             .map_err(store_error)
+    }
+}
+
+/// A code is recorded until this long after the last request for it.
+const WATCH_TTL_MS: u64 = 30 * 60_000;
+/// Recording starts this long before a session opens.
+const PRE_OPEN_MS: u64 = 5 * 60_000;
+/// Recording continues this long after a session closes.
+const POST_CLOSE_MS: u64 = 2 * 60_000;
+/// Default pause between recorder passes.
+const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(5);
+/// MIS recordings are written to the bar archive at most this often.
+const PERSIST_EVERY_MS: u64 = 60_000;
+/// Delay before polling resumes when no session is left in the lookahead.
+const IDLE_WINDOW_MS: u64 = 3_600_000;
+/// Sessions behind `now` the recording window scans.
+const SESSION_LOOKBACK_MS: u64 = 86_400_000;
+/// Sessions ahead of `now` the recording window scans (15 days).
+const SESSION_LOOKAHEAD_MS: u64 = 15 * 86_400_000;
+
+/// Returns the recorder slot of `venue` (TWSE 0, TPEx 1), or None for a
+/// venue that records no intraday minutes.
+const fn recorder_slot(venue: Venue) -> Option<usize> {
+    match venue {
+        Venue::Twse => Some(0),
+        Venue::Tpex => Some(1),
+        _ => None,
+    }
+}
+
+/// Returns the log label of the recorder slot.
+const fn venue_label(slot: usize) -> &'static str {
+    match slot {
+        0 => "twse",
+        _ => "tpex",
+    }
+}
+
+/// Returns the MIS market prefix of the recorder slot.
+const fn mis_market(slot: usize) -> &'static str {
+    match slot {
+        0 => MIS_MARKET,
+        _ => MIS_MARKET_OTC,
+    }
+}
+
+/// Locks the recorder state, recovering the data of a panicked holder.
+fn recorder_lock(state: &Mutex<MisRecorderState>) -> MutexGuard<'_, MisRecorderState> {
+    state.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// One code's pending archive write, planned under the lock so the
+/// archive I/O happens outside it.
+struct PersistPlan {
+    /// Security code.
+    code: String,
+    /// Instrument the bars belong to.
+    instrument: Instrument,
+    /// Provider label the bars are stored under.
+    provider: &'static str,
+    /// Final bars inside the written spans.
+    bars: Vec<SparseBar>,
+    /// Written coverage spans.
+    spans: Vec<Span>,
+    /// Last written minute end; the next write resumes after it.
+    high: u64,
+}
+
+/// Converts a recorded candle into the archive bar Python's
+/// `bar_archive_sql._row` stores: the source label travels as written and
+/// the store cuts it to its width.
+fn recorded_bar(bar: &Candle) -> SparseBar {
+    SparseBar {
+        start_ms: bar.start_ms,
+        open: bar.open,
+        high: bar.high,
+        low: bar.low,
+        close: bar.close,
+        base_volume: bar.base_volume,
+        quote_turnover: bar.quote_turnover,
+        taker_buy_base_volume: bar.taker_buy_base_volume,
+        taker_buy_method: bar.taker_buy_method,
+        trade_count: bar.trade_count,
+        event_ts_ms: bar.event_ts_ms,
+        source: bar.source.to_string(),
+        received_at_ms: bar.received_at_ms,
+    }
+}
+
+/// State of the recorder behind its lock; no await happens under it.
+struct MisRecorderState {
+    /// Codes watched per venue slot, with the last request time.
+    watch: [BTreeMap<String, u64>; 2],
+    /// Bar builders per venue slot, by code.
+    builders: [BTreeMap<String, MisBarBuilder>; 2],
+    /// Last written minute end per code, per slot.
+    persisted: [HashMap<String, u64>; 2],
+    /// Last write time per code, per slot.
+    persisted_at: [HashMap<String, u64>; 2],
+    /// Taipei day the archive was last pruned, per slot.
+    pruned_day: [Option<Date>; 2],
+    /// Poller task per slot.
+    pollers: [Option<JoinHandle<()>>; 2],
+}
+
+/// Everything the recorder's poll tasks need, shared with the recorder.
+struct MisRecorderInner {
+    /// UTC clock stamping watch times and windows.
+    clock: Arc<dyn Clock>,
+    /// Archive the final minutes are stored in.
+    archive: Arc<dyn SparseBarArchive>,
+    /// Shared pace of the MIS host.
+    pacer: Arc<MisPacer>,
+    /// Origin of the MIS host.
+    origin: String,
+    /// Symbols per request.
+    batch: usize,
+    /// Reuse window per symbol, in milliseconds.
+    cache_ms: u64,
+    /// Window in which concurrent callers join one round.
+    coalesce: Duration,
+    /// Pause between recorder passes.
+    poll_interval: Duration,
+    /// One MIS client per recording venue.
+    clients: [MisClient; 2],
+    /// Recorder state.
+    state: Mutex<MisRecorderState>,
+}
+
+/// Records TWSE/TPEx intraday minutes from MIS snapshots.
+///
+/// Mirrors the recorder half of Python's `TaiwanExchangeAdapter`: it
+/// watches the codes an intraday read asks for, polls MIS for them during
+/// the recording windows (five minutes before the open to two minutes
+/// after the close), builds minute bars from the snapshots
+/// ([`MisBarBuilder`]) and persists the final ones with their coverage
+/// into the archive, at most once a minute per code. Archive failures
+/// never stop the recording.
+pub struct MisRecorder {
+    /// Shared state with the poll tasks.
+    inner: MisRecorderInner,
+}
+
+impl MisRecorder {
+    /// Records into `archive`, timestamping with `clock`, at the Python
+    /// defaults: the shared MIS pace, the 4 s cache, the 40-symbol batch
+    /// and the 5 s poll interval.
+    pub fn new(
+        archive: Arc<dyn SparseBarArchive>,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self, MarketError> {
+        let pacer = Arc::new(MisPacer::new(MIS_PACE));
+        let clients = [
+            MisClient::new(
+                MIS_URL,
+                clock.clone(),
+                MIS_MARKET,
+                pacer.clone(),
+                MIS_BATCH,
+                MIS_CACHE_MS,
+                MIS_COALESCE,
+            )?,
+            MisClient::new(
+                MIS_URL,
+                clock.clone(),
+                MIS_MARKET_OTC,
+                pacer.clone(),
+                MIS_BATCH,
+                MIS_CACHE_MS,
+                MIS_COALESCE,
+            )?,
+        ];
+        Ok(Self {
+            inner: MisRecorderInner {
+                clock,
+                archive,
+                pacer,
+                origin: MIS_URL.to_owned(),
+                batch: MIS_BATCH,
+                cache_ms: MIS_CACHE_MS,
+                coalesce: MIS_COALESCE,
+                poll_interval: DEFAULT_POLL_INTERVAL,
+                clients,
+                state: Mutex::new(MisRecorderState {
+                    watch: [BTreeMap::new(), BTreeMap::new()],
+                    builders: [BTreeMap::new(), BTreeMap::new()],
+                    persisted: [HashMap::new(), HashMap::new()],
+                    persisted_at: [HashMap::new(), HashMap::new()],
+                    pruned_day: [None, None],
+                    pollers: [None, None],
+                }),
+            },
+        })
+    }
+
+    /// Points both venue clients at `origin`, as a test points them at a
+    /// mock MIS. Construction-time only.
+    pub fn with_mis_origin(mut self, origin: &str) -> Self {
+        self.inner.origin = origin.to_owned();
+        self.rebuild_clients();
+        self
+    }
+
+    /// Paces both venue clients with `pacer`; tests inject a zero gap.
+    pub fn with_pacer(mut self, pacer: Arc<MisPacer>) -> Self {
+        self.inner.pacer = pacer;
+        self.rebuild_clients();
+        self
+    }
+
+    /// Requests at most `batch` symbols each.
+    pub fn with_batch(mut self, batch: usize) -> Self {
+        self.inner.batch = batch;
+        self.rebuild_clients();
+        self
+    }
+
+    /// Serves a symbol from memory for `cache_ms`.
+    pub fn with_cache_ms(mut self, cache_ms: u64) -> Self {
+        self.inner.cache_ms = cache_ms;
+        self.rebuild_clients();
+        self
+    }
+
+    /// Lets callers arriving within `coalesce` join one round.
+    pub fn with_coalesce(mut self, coalesce: Duration) -> Self {
+        self.inner.coalesce = coalesce;
+        self.rebuild_clients();
+        self
+    }
+
+    /// Pauses `interval` between recorder passes; tests poll faster.
+    pub fn with_poll_interval(mut self, interval: Duration) -> Self {
+        self.inner.poll_interval = interval;
+        self
+    }
+
+    /// Rebuilds the venue clients from the current shaping settings.
+    fn rebuild_clients(&mut self) {
+        let inner = &self.inner;
+        let clients = [
+            MisClient::new(
+                &inner.origin,
+                inner.clock.clone(),
+                mis_market(0),
+                inner.pacer.clone(),
+                inner.batch,
+                inner.cache_ms,
+                inner.coalesce,
+            )
+            .expect("the HTTP client built once already"),
+            MisClient::new(
+                &inner.origin,
+                inner.clock.clone(),
+                mis_market(1),
+                inner.pacer.clone(),
+                inner.batch,
+                inner.cache_ms,
+                inner.coalesce,
+            )
+            .expect("the HTTP client built once already"),
+        ];
+        self.inner.clients = clients;
+    }
+
+    /// Records interest in `instrument` so the recorder polls it, as
+    /// Python's `watch` does: the code is kept until the watch TTL elapses
+    /// and the poll task starts when it is not running. Instruments of
+    /// other venues are ignored — the recorder serves the two exchanges.
+    pub fn watch(self: &Arc<Self>, instrument: &Instrument) {
+        let Some(slot) = recorder_slot(instrument.venue()) else {
+            return;
+        };
+        let code = instrument.venue_market_id().to_owned();
+        let now = self.inner.clock.now_ms();
+        let mut state = recorder_lock(&self.inner.state);
+        state.watch[slot].insert(code.clone(), now);
+        state.builders[slot].entry(code).or_insert_with(|| {
+            let source = Source::new(instrument.venue(), Transport::Mis);
+            MisBarBuilder::new(instrument.clone(), source)
+        });
+        let spawn = state.pollers[slot]
+            .as_ref()
+            .is_none_or(|handle| handle.is_finished());
+        if spawn {
+            let recorder = self.clone();
+            state.pollers[slot] = Some(tokio::spawn(poll_loop(recorder, slot)));
+        }
+    }
+
+    /// Applies MIS quotes to the recorded bars, as Python's `ingest` does.
+    /// Quotes of codes nobody watches are skipped. Returns the snapshots
+    /// applied.
+    pub fn ingest(&self, venue: Venue, quotes: impl IntoIterator<Item = MisQuote>) -> usize {
+        let Some(slot) = recorder_slot(venue) else {
+            return 0;
+        };
+        self.ingest_slot(slot, quotes)
+    }
+
+    /// Applies MIS quotes to one venue's builders.
+    fn ingest_slot(&self, slot: usize, quotes: impl IntoIterator<Item = MisQuote>) -> usize {
+        let mut state = recorder_lock(&self.inner.state);
+        let mut applied = 0u64;
+        for quote in quotes {
+            let Some(builder) = state.builders[slot].get_mut(&quote.code) else {
+                continue;
+            };
+            let before = builder.applied();
+            builder.apply(&quote.snapshot);
+            applied += builder.applied() - before;
+        }
+        applied as usize
+    }
+
+    /// Polls every watched code of `venue` once, as Python's `poll_once`
+    /// does: codes nobody requested for the watch TTL are dropped first,
+    /// and the recordings are then written to the archive when due.
+    /// Returns the snapshots applied.
+    pub async fn poll_once(&self, venue: Venue) -> Result<usize, MarketError> {
+        let Some(slot) = recorder_slot(venue) else {
+            return Ok(0);
+        };
+        self.poll_slot(slot).await
+    }
+
+    /// Polls one venue's watched codes once.
+    async fn poll_slot(&self, slot: usize) -> Result<usize, MarketError> {
+        let now = self.inner.clock.now_ms();
+        let codes: Vec<String> = {
+            let mut state = recorder_lock(&self.inner.state);
+            let watch = &mut state.watch[slot];
+            watch.retain(|_, at| now.saturating_sub(*at) <= WATCH_TTL_MS);
+            if watch.is_empty() {
+                return Ok(0);
+            }
+            watch.keys().cloned().collect()
+        };
+        let quotes = self.inner.clients[slot].quotes(&codes).await?;
+        let applied = self.ingest_slot(slot, quotes.into_values());
+        self.persist_slot(slot, now, false).await;
+        Ok(applied)
+    }
+
+    /// Writes recorded final minutes and their coverage to the archive,
+    /// as Python's `persist_recordings` does: only whole minutes inside
+    /// the recording's coverage are written, together with every final bar
+    /// there, at most [`PERSIST_EVERY_MS`] per code unless `force`. A
+    /// failing archive write never stops the recording. Returns the bars
+    /// written.
+    pub async fn persist_recordings(&self, venue: Venue, now_ms: u64, force: bool) -> u64 {
+        let Some(slot) = recorder_slot(venue) else {
+            return 0;
+        };
+        self.persist_slot(slot, now_ms, force).await
+    }
+
+    /// Persists one venue's builders.
+    async fn persist_slot(&self, slot: usize, now_ms: u64, force: bool) -> u64 {
+        let provider = match slot {
+            0 => TWSE_PROVIDER,
+            _ => TPEX_PROVIDER,
+        };
+        let plans: Vec<PersistPlan> = {
+            let mut state = recorder_lock(&self.inner.state);
+            let MisRecorderState {
+                watch: _,
+                builders,
+                persisted,
+                persisted_at,
+                pruned_day: _,
+                pollers: _,
+            } = &mut *state;
+            let mut plans = Vec::new();
+            for (code, builder) in builders[slot].iter_mut() {
+                let last_at = persisted_at[slot].get(code).copied().unwrap_or(0);
+                if !force && now_ms.saturating_sub(last_at) < PERSIST_EVERY_MS {
+                    continue;
+                }
+                persisted_at[slot].insert(code.clone(), now_ms);
+                let since = persisted[slot].get(code).copied().unwrap_or(0);
+                let aligned: Vec<Span> = builder
+                    .coverage()
+                    .into_iter()
+                    .map(|(from_ms, to_ms)| Span::new(from_ms, to_ms))
+                    .filter_map(whole_minutes)
+                    .filter(|span| span.to_ms > since)
+                    .collect();
+                let spans = clip_spans(&aligned, since, u64::MAX);
+                let Some(last) = spans.last() else {
+                    continue;
+                };
+                let (low, high) = (spans[0].from_ms, last.to_ms);
+                let bars: Vec<SparseBar> = builder
+                    .bars(low, high, now_ms)
+                    .into_iter()
+                    .filter(|bar| {
+                        bar.is_final
+                            && span_end(&spans, bar.start_ms).is_some()
+                            && bar.end_ms <= high
+                    })
+                    .map(|bar| recorded_bar(&bar))
+                    .collect();
+                plans.push(PersistPlan {
+                    code: code.clone(),
+                    instrument: builder.instrument().clone(),
+                    provider,
+                    bars,
+                    spans,
+                    high,
+                });
+            }
+            plans
+        };
+        let mut written = 0;
+        for plan in plans {
+            // Isolation point: a failing archive write must not stop
+            // recording, as Python's catches and logs.
+            match self
+                .inner
+                .archive
+                .put(&plan.instrument, plan.provider, &plan.bars, &plan.spans)
+                .await
+            {
+                Ok(()) => {
+                    recorder_lock(&self.inner.state).persisted[slot].insert(plan.code, plan.high);
+                    written += plan.bars.len() as u64;
+                }
+                Err(err) => {
+                    eprintln!(
+                        "{}: archiving recorded bars failed: {err}",
+                        venue_label(slot)
+                    );
+                }
+            }
+        }
+        self.prune_slot(slot, now_ms).await;
+        written
+    }
+
+    /// Prunes archived bars past the retention once a Taipei day, as
+    /// Python's `_prune_archive` does. A failing prune never stops the
+    /// recording.
+    async fn prune_slot(&self, slot: usize, now_ms: u64) {
+        let today = XTAI.local_day(now_ms);
+        {
+            let mut state = recorder_lock(&self.inner.state);
+            if state.pruned_day[slot] == today {
+                return;
+            }
+            state.pruned_day[slot] = today;
+        }
+        // Isolation point: a failing prune must not stop recording.
+        if let Err(err) = self
+            .inner
+            .archive
+            .prune(now_ms.saturating_sub(ARCHIVE_RETENTION_MS))
+            .await
+        {
+            eprintln!("bar archive prune failed: {err}");
+        }
+    }
+
+    /// Returns milliseconds until the next recording window (0 if in), as
+    /// Python's `_recording_window` does: an hour when no session is left
+    /// in the next 15 days.
+    pub fn recording_window(&self, now_ms: u64) -> u64 {
+        for session in XTAI.sessions(
+            now_ms.saturating_sub(SESSION_LOOKBACK_MS),
+            now_ms.saturating_add(SESSION_LOOKAHEAD_MS),
+        ) {
+            let start = session.open_ms.saturating_sub(PRE_OPEN_MS);
+            let stop = session.close_ms.saturating_add(POST_CLOSE_MS);
+            if now_ms < stop {
+                return start.saturating_sub(now_ms);
+            }
+        }
+        IDLE_WINDOW_MS
+    }
+
+    /// Returns the live recorded minutes of `instrument` starting in
+    /// `[start_ms, end_ms)` at `now_ms` with the coverage they prove, as
+    /// Python's `_mis_minutes` reads the builder. Empty before the
+    /// instrument is watched.
+    pub fn live_minutes(
+        &self,
+        instrument: &Instrument,
+        start_ms: u64,
+        end_ms: u64,
+        now_ms: u64,
+    ) -> (Vec<Candle>, Vec<Span>) {
+        let Some(slot) = recorder_slot(instrument.venue()) else {
+            return (Vec::new(), Vec::new());
+        };
+        let code = instrument.venue_market_id();
+        let state = recorder_lock(&self.inner.state);
+        let Some(builder) = state.builders[slot].get(code) else {
+            return (Vec::new(), Vec::new());
+        };
+        let bars = builder.bars(start_ms, end_ms, now_ms);
+        let covered = builder
+            .coverage()
+            .into_iter()
+            .map(|(from_ms, to_ms)| Span::new(from_ms, to_ms))
+            .collect();
+        (bars, covered)
+    }
+
+    /// Stops the recorder, as Python's `close` does: the watches clear,
+    /// the poll tasks cancel and the recordings are force-written to the
+    /// archive.
+    pub async fn stop(&self) {
+        let pollers: Vec<JoinHandle<()>> = {
+            let mut state = recorder_lock(&self.inner.state);
+            for watch in &mut state.watch {
+                watch.clear();
+            }
+            state
+                .pollers
+                .iter_mut()
+                .filter_map(|handle| handle.take())
+                .collect()
+        };
+        for handle in &pollers {
+            handle.abort();
+        }
+        for handle in pollers {
+            // The cancelled poller leaves nothing behind; the join error is
+            // the cancellation itself.
+            let _ = handle.await;
+        }
+        let now = self.inner.clock.now_ms();
+        for slot in [0, 1] {
+            self.persist_slot(slot, now, true).await;
+        }
+    }
+}
+
+/// Polls the watched codes of one venue during the recording windows
+/// until nothing is watched, as Python's `_poll_loop` does.
+async fn poll_loop(recorder: Arc<MisRecorder>, slot: usize) {
+    loop {
+        let watching = {
+            let state = recorder_lock(&recorder.inner.state);
+            !state.watch[slot].is_empty()
+        };
+        if !watching {
+            break;
+        }
+        let delay_ms = recorder.recording_window(recorder.inner.clock.now_ms());
+        if delay_ms > 0 {
+            tokio::time::sleep(Duration::from_millis(delay_ms.min(60_000))).await;
+            continue;
+        }
+        if let Err(err) = recorder.poll_slot(slot).await {
+            eprintln!("{} MIS poll failed: {err}", venue_label(slot));
+        }
+        tokio::time::sleep(recorder.inner.poll_interval).await;
     }
 }
 
@@ -523,9 +1119,10 @@ impl MarketDataPort for RecordedMinutes {
         })
     }
 
-    /// Delegates the live connection: Rust has no MIS recorder, so the
-    /// wrapped provider serves every series it serves and an intraday
-    /// series stays a reported gap until the recorder exists.
+    /// Delegates the live connection: Python serves the recorded minutes
+    /// by REST polling, never by a native stream, so the wrapped provider
+    /// serves every series it serves and an intraday series stays a
+    /// reported gap here.
     fn connect(&self, series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
         Box::pin(self.inner.connect(series))
     }
@@ -564,10 +1161,15 @@ impl MarketDataPort for RecordedMinutes {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::{Json, Router, extract::Query, response::IntoResponse};
     use joseph_contracts::MarketType;
     use joseph_market_core::LiveMode;
-    use joseph_market_store::SqlStore;
+    use joseph_market_feeds::mis::{MisPacer, MisQuote};
+    use joseph_market_feeds::mis_bars::MisSnapshot;
+    use joseph_market_store::{SqlStore, StoreFuture};
     use rust_decimal::Decimal;
+    use serde_json::{Value, json};
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::Duration;
 
     /// 2026-11-25 09:00 Taipei, a Wednesday session, as the XTAI
@@ -584,6 +1186,99 @@ mod tests {
         fn now_ms(&self) -> u64 {
             self.0
         }
+    }
+
+    /// Manually advanced test clock.
+    struct ManualClock(AtomicU64);
+
+    impl Clock for ManualClock {
+        /// Returns the manually set time.
+        fn now_ms(&self) -> u64 {
+            self.0.load(Ordering::SeqCst)
+        }
+    }
+
+    /// 2026-11-23 09:00 Taipei, the day the MIS fixtures stamp.
+    fn fixture_open() -> u64 {
+        XTAI.session(jiff::civil::Date::new(2026, 11, 23).unwrap())
+            .unwrap()
+            .open_ms
+    }
+
+    /// Parses a decimal string.
+    fn dec(text: &str) -> Decimal {
+        text.parse().unwrap()
+    }
+
+    /// Builds a quote of `code` stamped `offset_s` seconds after the open,
+    /// with the fixture day's default extremes and quotes.
+    fn quote_at(code: &str, offset_s: i64, lots: i64, z: Option<&str>, open: u64) -> MisQuote {
+        let data_ms = if offset_s < 0 {
+            open.saturating_sub((-offset_s) as u64 * 1000)
+        } else {
+            open + offset_s as u64 * 1000
+        };
+        MisQuote {
+            code: code.to_owned(),
+            snapshot: MisSnapshot {
+                day: jiff::civil::Date::new(2026, 11, 23).unwrap(),
+                data_ms,
+                cumulative_volume: Decimal::from(lots * 1000),
+                last_price: z.map(dec),
+                trade_price: None,
+                trade_ms: None,
+                day_open: None,
+                day_high: Some(dec("100")),
+                day_low: Some(dec("100")),
+                best_bid: Some(dec("99.5")),
+                best_ask: Some(dec("100.5")),
+            },
+            previous_close: None,
+            bids: Vec::new(),
+            asks: Vec::new(),
+            received_ms: 0,
+        }
+    }
+
+    /// Starts a mock MIS stamping one record per requested code with the
+    /// current clock and a volume growing by one lot per request, as the
+    /// Python recorder test's answer does. The clock is *not* advanced
+    /// here: the test advances it between polls, mirroring Python's
+    /// injected sleep, so the 4 s cache expires like the Python one.
+    async fn mis_feed(clock: Arc<ManualClock>) -> String {
+        let handler_clock = clock.clone();
+        let lots = Arc::new(AtomicU64::new(0));
+        let handler_lots = lots.clone();
+        let app = Router::new().fallback(move |Query(query): Query<HashMap<String, String>>| {
+            let clock = handler_clock.clone();
+            let lots = handler_lots.clone();
+            async move {
+                let now = clock.now_ms();
+                let next = lots.fetch_add(1, Ordering::SeqCst) + 1;
+                let channels = query.get("ex_ch").cloned().unwrap_or_default();
+                let records: Vec<Value> = channels
+                    .split('|')
+                    .map(|channel| {
+                        json!({
+                            "c": &channel[4..channel.len() - 3],
+                            "tlong": now.to_string(),
+                            "d": "20261123",
+                            "z": "100.0000",
+                            "v": next.to_string(),
+                            "a": "100.5000_",
+                            "f": "1_",
+                            "b": "100.0000_",
+                            "g": "2_",
+                        })
+                    })
+                    .collect();
+                Json(json!({"rtcode": "0000", "msgArray": records})).into_response()
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        origin
     }
 
     /// Builds a recorded bar starting at `start_ms` closing at `close`,
@@ -1004,5 +1699,248 @@ mod tests {
         // A venue the archive does not record stays the inner's.
         let other: Instrument = "binance:spot:BTC-USD".parse().unwrap();
         assert!(port.capabilities(&other).is_err());
+    }
+
+    /// The recorder waits outside the sessions, polls inside and drops
+    /// stale watches, as Python's recorder test does.
+    #[tokio::test]
+    async fn recorder_window_and_watch_expiry() {
+        let archive = archive().await;
+        let open = fixture_open();
+        let clock = Arc::new(ManualClock(AtomicU64::new(open - 3_600_000)));
+        let origin = mis_feed(clock.clone()).await;
+        let recorder = Arc::new(
+            MisRecorder::new(archive, clock.clone())
+                .unwrap()
+                .with_mis_origin(&origin)
+                .with_pacer(Arc::new(MisPacer::new(Duration::ZERO)))
+                .with_poll_interval(Duration::from_millis(10)),
+        );
+        let instrument: Instrument = "twse:stock:2330".parse().unwrap();
+        // An hour before the open, the window waits until it opens.
+        assert!(recorder.recording_window(clock.now_ms()) > 0);
+        // Inside the session the window is open.
+        clock.0.store(open + 200_000, Ordering::SeqCst);
+        assert_eq!(recorder.recording_window(clock.now_ms()), 0);
+        recorder.watch(&instrument);
+        {
+            let mut state = recorder.inner.state.lock().unwrap();
+            state.watch[0].insert("2330".to_owned(), clock.now_ms() - 31 * 60_000);
+        }
+        // The stale watch expires before any poll.
+        assert_eq!(recorder.poll_once(Venue::Twse).await.unwrap(), 0);
+        assert!(recorder.inner.state.lock().unwrap().watch[0].is_empty());
+        // A code nobody watches is ignored.
+        let unknown = quote_at("9999", 0, 1, Some("100"), open);
+        assert_eq!(recorder.ingest(Venue::Twse, vec![unknown]), 0);
+        recorder.stop().await;
+    }
+
+    /// The pollers record growing snapshots for both venues until the
+    /// recorder stops.
+    #[tokio::test]
+    async fn recorder_polls_the_mock_feed() {
+        let archive = archive().await;
+        let open = fixture_open();
+        let clock = Arc::new(ManualClock(AtomicU64::new(open + 200_000)));
+        let origin = mis_feed(clock.clone()).await;
+        let recorder = Arc::new(
+            MisRecorder::new(archive, clock.clone())
+                .unwrap()
+                .with_mis_origin(&origin)
+                .with_pacer(Arc::new(MisPacer::new(Duration::ZERO)))
+                .with_poll_interval(Duration::from_millis(10)),
+        );
+        let twse: Instrument = "twse:stock:2330".parse().unwrap();
+        let tpex: Instrument = "tpex:stock:6488".parse().unwrap();
+        recorder.watch(&twse);
+        recorder.watch(&tpex);
+        // Both pollers record until each passed its baseline. The clock
+        // advances past the 4 s cache each round, as Python's injected
+        // sleep does, so every poll fetches fresh snapshots.
+        for _ in 0..200 {
+            clock.0.fetch_add(4_100, Ordering::SeqCst);
+            let ready: bool = {
+                let state = recorder.inner.state.lock().unwrap();
+                state.builders[0]
+                    .get("2330")
+                    .is_some_and(|b| b.applied() > 1)
+                    && state.builders[1]
+                        .get("6488")
+                        .is_some_and(|b| b.applied() > 1)
+            };
+            if ready {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        {
+            let state = recorder.inner.state.lock().unwrap();
+            assert!(state.builders[0].get("2330").unwrap().applied() > 1);
+            assert!(state.builders[1].get("6488").unwrap().applied() > 1);
+        }
+        recorder.stop().await;
+    }
+
+    /// MIS recordings are archived with their coverage and read back by a
+    /// new process, as Python's restart test does. The recorder clocks
+    /// sit before the session so their pollers park — Python parks them
+    /// with an injected sleep — and every recorded time is explicit.
+    #[tokio::test]
+    async fn recorded_minutes_and_coverage_survive_a_restart() {
+        let archive = archive().await;
+        let open = fixture_open();
+        let parked = Arc::new(ManualClock(AtomicU64::new(open - 3_600_000)));
+        let serving = Arc::new(ManualClock(AtomicU64::new(open + 200_000)));
+        let first = Arc::new(MisRecorder::new(archive.clone(), parked.clone()).unwrap());
+        let instrument: Instrument = "twse:stock:2330".parse().unwrap();
+        first.watch(&instrument);
+        let sequence = [
+            (-30, 0, None),
+            (5, 1, Some("100")),
+            (70, 3, Some("101")),
+            (190, 3, None),
+        ];
+        for (offset_s, lots, z) in sequence {
+            first.ingest(Venue::Twse, vec![quote_at("2330", offset_s, lots, z, open)]);
+        }
+        let minutes = RecordedMinutes::new(Arc::new(Reports), archive.clone(), serving.clone())
+            .with_recorder(first.clone());
+        let live = minutes
+            .intraday(&instrument, Timeframe::Minute, open, open + 600_000)
+            .await
+            .unwrap();
+        assert_eq!(
+            live.0.iter().map(|bar| bar.start_ms).collect::<Vec<_>>(),
+            vec![open, open + MINUTE_MS, open + 2 * MINUTE_MS]
+        );
+        assert_eq!(
+            first
+                .persist_recordings(Venue::Twse, open + 200_000, false)
+                .await,
+            3
+        );
+        assert_eq!(
+            first
+                .persist_recordings(Venue::Twse, open + 200_000, false)
+                .await,
+            0
+        ); // Written recently.
+        first.stop().await;
+        let stored = archive
+            .minutes(&instrument, TWSE_PROVIDER, open, open + 600_000)
+            .await
+            .unwrap();
+        assert_eq!(
+            stored.iter().map(|bar| bar.start_ms).collect::<Vec<_>>(),
+            vec![open, open + MINUTE_MS, open + 2 * MINUTE_MS]
+        );
+        assert_eq!(
+            archive
+                .coverage(&instrument, TWSE_PROVIDER, 0, 1u64 << 62)
+                .await
+                .unwrap(),
+            vec![Span::new(open, open + 180_000)]
+        );
+        // A new process: nothing recorded, the archive serves it back.
+        let restarted = Arc::new(MisRecorder::new(archive.clone(), parked).unwrap());
+        let after = RecordedMinutes::new(Arc::new(Reports), archive.clone(), serving)
+            .with_recorder(restarted.clone());
+        let again = after
+            .intraday(&instrument, Timeframe::Minute, open, open + 600_000)
+            .await
+            .unwrap();
+        assert_eq!(
+            again.0.iter().map(|bar| bar.start_ms).collect::<Vec<_>>(),
+            live.0
+                .iter()
+                .filter(|bar| bar.is_final)
+                .map(|bar| bar.start_ms)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(again.1, vec![Span::new(open, open + 180_000)]);
+        let five = after
+            .intraday(&instrument, Timeframe::FiveMinutes, open, open + 600_000)
+            .await
+            .unwrap();
+        assert_eq!(five.0.len(), 1);
+        assert_eq!(five.0[0].start_ms, open);
+        assert_eq!(five.0[0].base_volume.to_string(), "3000");
+        assert!(!five.0[0].is_final);
+        restarted.stop().await;
+    }
+
+    /// A bar archive whose every call fails, as the Python test's does.
+    struct BrokenArchive;
+
+    impl SparseBarArchive for BrokenArchive {
+        /// Fails like a full disk.
+        fn put<'a>(
+            &'a self,
+            _instrument: &'a Instrument,
+            _provider: &'a str,
+            _bars: &'a [SparseBar],
+            _covered: &'a [Span],
+        ) -> StoreFuture<'a, ()> {
+            Box::pin(async { Err(StoreError::Database("disk full".into())) })
+        }
+
+        /// Fails like a full disk.
+        fn minutes<'a>(
+            &'a self,
+            _instrument: &'a Instrument,
+            _provider: &'a str,
+            _from_ms: u64,
+            _to_ms: u64,
+        ) -> StoreFuture<'a, Vec<SparseBar>> {
+            Box::pin(async { Err(StoreError::Database("disk full".into())) })
+        }
+
+        /// Fails like a full disk.
+        fn coverage<'a>(
+            &'a self,
+            _instrument: &'a Instrument,
+            _provider: &'a str,
+            _from_ms: u64,
+            _to_ms: u64,
+        ) -> StoreFuture<'a, Vec<Span>> {
+            Box::pin(async { Err(StoreError::Database("disk full".into())) })
+        }
+
+        /// Fails like a full disk.
+        fn prune(&self, _before_ms: u64) -> StoreFuture<'_, u64> {
+            Box::pin(async { Err(StoreError::Database("disk full".into())) })
+        }
+    }
+
+    /// A broken archive is logged and the in-memory recording still
+    /// serves, as Python's isolation test does.
+    #[tokio::test]
+    async fn archive_failures_never_stop_the_recorder() {
+        let open = fixture_open();
+        // The parked clock keeps the poller from polling; the snapshots
+        // are applied directly, as the Python test does.
+        let clock = Arc::new(ManualClock(AtomicU64::new(open - 3_600_000)));
+        let recorder = Arc::new(MisRecorder::new(Arc::new(BrokenArchive), clock.clone()).unwrap());
+        let instrument: Instrument = "twse:stock:2330".parse().unwrap();
+        recorder.watch(&instrument);
+        let sequence = [(-30, 0, None), (5, 1, Some("100")), (70, 3, Some("101"))];
+        for (offset_s, lots, z) in sequence {
+            recorder.ingest(Venue::Twse, vec![quote_at("2330", offset_s, lots, z, open)]);
+        }
+        assert_eq!(
+            recorder
+                .persist_recordings(Venue::Twse, open + 200_000, true)
+                .await,
+            0
+        );
+        let (bars, covered) =
+            recorder.live_minutes(&instrument, open, open + 600_000, open + 200_000);
+        assert_eq!(
+            bars.iter().map(|bar| bar.start_ms).collect::<Vec<_>>(),
+            vec![open, open + MINUTE_MS]
+        );
+        assert!(!covered.is_empty());
+        recorder.stop().await;
     }
 }
