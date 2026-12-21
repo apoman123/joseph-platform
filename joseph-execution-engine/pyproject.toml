@@ -36,7 +36,7 @@ hyperliquid = [
 # native signer for Linux x86_64/arm64. Pinned: the ctypes ABI changes
 # between releases.
 lighter = [
-  "lighter-sdk==1.1.9",
+  "lighter-sdk==1.2.0",
 ]
 # Every crypto venue signer; the container image always installs it.
 venues = [
