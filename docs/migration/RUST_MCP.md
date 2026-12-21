@@ -5,8 +5,13 @@ server in `joseph-market-engine/src/joseph/mcp`. It uses the official Rust MCP
 SDK (`rmcp` 3.12). It lists the same tools, resources and prompts as the Python
 server and forwards every tool call to the Market or Execution HTTP API with the
 calling tenant's bearer token. It never connects to a market data provider or
-broker. This is stage 4 of the
-[migration proposal](OPENTERN_RUST_MIGRATION_PROPOSAL.md) ("MCP 與交易").
+broker. The market engine also serves the MCP endpoint in-process:
+`crates/market-engine/src/mcp/endpoint.rs` mounts this crate's catalog and gate
+on the engine's own origin, together with the browser-control WebSocket and the
+OAuth protected-resource metadata (see
+[RUST_WORKSPACE.md](RUST_WORKSPACE.md#full-rust-stack-in-compose)). This is
+stage 4 of the [migration proposal](OPENTERN_RUST_MIGRATION_PROPOSAL.md)
+("MCP 與交易").
 
 - [Run over stdio](#run-over-stdio)
 - [Run over Streamable HTTP](#run-over-streamable-http)

@@ -697,10 +697,13 @@ Python's own tables stay as they are while Rust runs, and Rust's candle
 cache stays while Python runs.
 
 What the Rust stack does not serve yet, compared with the Python Market
-service: recorded trades and seconds bars, timeframes a venue does not publish, `feed_health`, the
-heatmaps and the MCP server of the Python service, and instrument
-metadata from the venues (seed the catalog, above). The Terminal answers
-those routes' 404s as it does for a venue that is not enabled.
+service: recorded trades and seconds bars, timeframes a venue does not
+publish, `feed_health`, and instrument metadata from the venues (seed the
+catalog, above). The Terminal answers those routes' 404s as it does for a
+venue that is not enabled. The heatmaps and the MCP server are served: the
+engine answers `/mcp` (the Streamable HTTP MCP transport), its OAuth
+protected-resource metadata and the `/v1/terminal/control` browser
+WebSocket, with the base file's MCP connection settings.
 
 ## Read candle history from Rust
 
