@@ -210,7 +210,7 @@
     "ChartType": {
       "title": "ChartType",
       "type": "string",
-      "description": "Chart rendering style. Renko draws bricks transformed from the raw bars; every other style draws the raw bars. Bricks are display only.",
+      "description": "Chart rendering style. Renko, Kagi, Line Break and Point & Figure draw series transformed from the raw bars; every other style draws the raw bars. Transformed series are display only.",
       "enum": [
         "candles",
         "bars",
@@ -223,7 +223,10 @@
         "step_line",
         "baseline",
         "columns",
-        "high_low"
+        "high_low",
+        "kagi",
+        "line_break",
+        "point_figure"
       ]
     },
     "PriceScaleMode": {

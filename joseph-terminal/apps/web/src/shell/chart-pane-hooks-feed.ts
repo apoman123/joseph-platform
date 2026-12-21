@@ -13,12 +13,22 @@
  */
 
 'use client';
-import {type ChartBar, type ChartPort} from '@joseph/chart-core';
+import {
+  DEFAULT_LINE_BREAK_LINES,
+  DEFAULT_PNF_REVERSAL,
+  type ChartBar,
+  type ChartPort,
+  autoBoxSize,
+  toKagiStrokes,
+  toLineBreaks,
+  toPointFigureColumns,
+} from '@joseph/chart-core';
 import {
   type BarCalendar,
   type CalendarId,
   type Candle,
   type ChartState,
+  type ChartType,
   type FeedMode,
   type FeedState,
   type InstrumentId,
@@ -95,11 +105,20 @@ export interface CandleHistoryState {
   setLoadAttempt: Dispatch<SetStateAction<number>>;
 }
 
+/** Chart types whose display series is transformed from the raw bars. */
+const TRANSFORM_CHART_TYPES: ReadonlySet<ChartType> = new Set([
+  'renko',
+  'kagi',
+  'line_break',
+  'point_figure',
+]);
+
 /**
- * Feeds `bars` to the port as the chart's display series: a Renko chart
- * draws bricks derived from the raw bars, every other chart type draws
- * the raw bars themselves. Bricks are display only — `barsRef`, the
- * series cache and the engine stream always carry the raw series.
+ * Feeds `bars` to the port as the chart's display series: Renko, Kagi,
+ * Line Break and Point & Figure draw series transformed from the raw
+ * bars, every other chart type draws the raw bars themselves. Transformed
+ * series are display only — `barsRef`, the series cache and the engine
+ * stream always carry the raw series.
  * @param port Chart port to feed.
  * @param chart Latest chart state (the display mode).
  * @param bars Bars to display, ascending.
@@ -109,15 +128,29 @@ function feedDisplay(
   chart: ChartState,
   bars: readonly ChartBar[]
 ): void {
-  if (chart.chart_type !== 'renko') {
-    port.setBars(bars);
-    return;
+  switch (chart.chart_type) {
+    case 'renko': {
+      const stored = chart.settings?.renko?.brick_size;
+      const size = isValidRenkoBrickSize(stored)
+        ? stored
+        : autoRenkoBrickSize(bars);
+      port.setBars(toRenkoBricks(bars, size));
+      return;
+    }
+    case 'kagi':
+      port.setBars(toKagiStrokes(bars, autoBoxSize(bars)));
+      return;
+    case 'line_break':
+      port.setBars(toLineBreaks(bars, DEFAULT_LINE_BREAK_LINES));
+      return;
+    case 'point_figure':
+      port.setBars(
+        toPointFigureColumns(bars, autoBoxSize(bars), DEFAULT_PNF_REVERSAL)
+      );
+      return;
+    default:
+      port.setBars(bars);
   }
-  const stored = chart.settings?.renko?.brick_size;
-  const size = isValidRenkoBrickSize(stored)
-    ? stored
-    : autoRenkoBrickSize(bars);
-  port.setBars(toRenkoBricks(bars, size));
 }
 
 /**
@@ -463,9 +496,10 @@ export function useCandleHistory(
         // During replay new bars are kept but stay hidden behind the cursor.
         if (replayRef.current) return;
         shownRef.current = bars;
-        if (chartRef.current.chart_type === 'renko') {
-          // Bricks are not a per-bar patch: one candle can finish none,
-          // one or many of them, so the display series is re-fed whole.
+        if (TRANSFORM_CHART_TYPES.has(chartRef.current.chart_type)) {
+          // A transformed series is not a per-bar patch: one candle can
+          // extend or finish none, one or many strokes, lines or columns,
+          // so the display series is re-fed whole.
           feedDisplay(port, chartRef.current, bars);
         } else {
           port.updateBar(bar);

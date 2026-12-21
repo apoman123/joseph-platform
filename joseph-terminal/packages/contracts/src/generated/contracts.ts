@@ -2153,7 +2153,7 @@ export type WatchlistId1 = string;
  */
 export type WatchlistSectionId = string;
 /**
- * Chart rendering style. Renko draws bricks transformed from the raw bars; every other style draws the raw bars. Bricks are display only.
+ * Chart rendering style. Renko, Kagi, Line Break and Point & Figure draw series transformed from the raw bars; every other style draws the raw bars. Transformed series are display only.
  *
  * This interface was referenced by `JosephContracts`'s JSON-Schema
  * via the `definition` "ChartType".
@@ -2170,7 +2170,10 @@ export type ChartType =
   | 'step_line'
   | 'baseline'
   | 'columns'
-  | 'high_low';
+  | 'high_low'
+  | 'kagi'
+  | 'line_break'
+  | 'point_figure';
 /**
  * Price axis mode: linear, logarithmic, percent from the first visible bar, or indexed to 100 at the first visible bar.
  *

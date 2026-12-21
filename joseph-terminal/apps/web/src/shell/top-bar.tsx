@@ -77,6 +77,9 @@ const CHART_TYPES: ReadonlyArray<[ChartType, string]> = [
   ['high_low', 'High-Low'],
   ['heikin_ashi', 'Heikin Ashi'],
   ['renko', 'Renko'],
+  ['kagi', 'Kagi'],
+  ['line_break', 'Line Break'],
+  ['point_figure', 'Point & Figure'],
 ];
 
 /** Price scale modes in menu order, with their labels. */
