@@ -95,12 +95,20 @@ fn worker_env() -> Vec<(String, String)> {
     )]
 }
 
-/// Removes `created_at_ms`, `etag`, `trace_id` and `run_id` from `value`
-/// at any depth; `run_id` is freshly generated per persisted run.
+/// Removes `created_at_ms`, `etag`, `trace_id`, `run_id` and
+/// `rust_enabled` from `value` at any depth; `run_id` is freshly generated
+/// per persisted run, and `rust_enabled` is the Rust engine's additive
+/// runtime report (`dfc11ee4`) that the Python golden cannot emit.
 fn strip(value: &mut Value) {
     match value {
         Value::Object(map) => {
-            for key in ["created_at_ms", "etag", "trace_id", "run_id"] {
+            for key in [
+                "created_at_ms",
+                "etag",
+                "trace_id",
+                "run_id",
+                "rust_enabled",
+            ] {
                 map.remove(key);
             }
             map.values_mut().for_each(strip);
