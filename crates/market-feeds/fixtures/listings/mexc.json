@@ -1,0 +1,71 @@
+{
+  "as_of_ms": 1795277530000,
+  "instruments": [
+    {
+      "instrument_id": "mexc:perp:BTC_USDT",
+      "key": {
+        "venue": "mexc",
+        "market_type": "perp",
+        "venue_market_id": "BTC_USDT",
+        "canonical_base": "BTC",
+        "quote": "USDT",
+        "settlement": "USDT",
+        "instrument_version": 1
+      },
+      "display_symbol": "BTC_USDT",
+      "tick_size": "0.1",
+      "lot_size": "0.0001",
+      "min_qty": "0.0001",
+      "max_qty": "40",
+      "min_notional": null,
+      "contract_multiplier": "0.0001",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": "500",
+      "asset_class": "CRYPTO",
+      "source": "mexc.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "24x7",
+      "listing_exchange": null,
+      "tick_ladder": [],
+      "price_limit_pct": null,
+      "board_lot": null,
+      "name": null,
+      "local_name": null
+    },
+    {
+      "instrument_id": "mexc:perp:ETH_USDT",
+      "key": {
+        "venue": "mexc",
+        "market_type": "perp",
+        "venue_market_id": "ETH_USDT",
+        "canonical_base": "ETH",
+        "quote": "USDT",
+        "settlement": "USDT",
+        "instrument_version": 1
+      },
+      "display_symbol": "ETH_USDT",
+      "tick_size": "0.01",
+      "lot_size": "0.01",
+      "min_qty": "0.01",
+      "max_qty": "700",
+      "min_notional": null,
+      "contract_multiplier": "0.01",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": "500",
+      "asset_class": "CRYPTO",
+      "source": "mexc.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "24x7",
+      "listing_exchange": null,
+      "tick_ladder": [],
+      "price_limit_pct": null,
+      "board_lot": null,
+      "name": null,
+      "local_name": null
+    }
+  ]
+}

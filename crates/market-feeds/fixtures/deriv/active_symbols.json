@@ -1,0 +1,41 @@
+{
+  "active_symbols": [
+    {
+      "underlying_symbol": "frxEURGBP",
+      "underlying_symbol_name": "EUR/GBP",
+      "market": "forex",
+      "pip_size": "0.00001",
+      "is_trading_suspended": false
+    },
+    {
+      "underlying_symbol": "cryBTCUSD",
+      "underlying_symbol_name": "BTC/USD",
+      "market": "cryptocurrency",
+      "pip_size": "0.01"
+    },
+    {
+      "underlying_symbol": "frxXAUUSD",
+      "underlying_symbol_name": "Gold/USD",
+      "market": "commodities",
+      "pip": "0.01",
+      "is_trading_suspended": true
+    },
+    {
+      "symbol": "frxUSDJPY",
+      "display_name": "USD/JPY",
+      "market": "forex",
+      "pip_size": "0"
+    },
+    {
+      "underlying_symbol": "frxUS100",
+      "underlying_symbol_name": "US 100",
+      "market": "indices"
+    },
+    {
+      "underlying_symbol": "R_100",
+      "underlying_symbol_name": "Volatility 100 Index",
+      "market": "synthetic_index",
+      "pip_size": "0.001"
+    }
+  ]
+}
