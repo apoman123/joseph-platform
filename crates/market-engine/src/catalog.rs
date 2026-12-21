@@ -19,7 +19,8 @@ use joseph_contracts::Venue;
 use joseph_market_core::{Clock, MarketError};
 use joseph_market_feeds::listings::{
     self, BinanceListing, BitgetListing, BybitListing, CoinbaseListing, DerivListing,
-    HyperliquidListing, KrakenListing, LighterListing, MexcListing, OkxListing, VenueListing,
+    HyperliquidListing, KrakenListing, LighterListing, MexcListing, OkxListing, TreasuryListing,
+    VenueListing,
 };
 use joseph_market_store::{CatalogEntry, InstrumentCatalog};
 use std::{
@@ -123,6 +124,42 @@ impl CatalogSink for StoreSink {
     }
 }
 
+/// The last discovery error of each venue, as Python's `registry.errors`
+/// is: the refresher records it, the venue listings merge it into their
+/// health, and a successful listing clears it.
+#[derive(Default)]
+pub struct CatalogErrors {
+    /// Last error message per venue whose listing failed.
+    errors: Mutex<HashMap<Venue, String>>,
+}
+
+impl CatalogErrors {
+    /// Records the `venue` listing failure with `message`.
+    pub fn record(&self, venue: Venue, message: String) {
+        self.errors
+            .lock()
+            .expect("catalog errors lock is never poisoned")
+            .insert(venue, message);
+    }
+
+    /// Clears the `venue` error after its listing succeeds.
+    pub fn clear(&self, venue: Venue) {
+        self.errors
+            .lock()
+            .expect("catalog errors lock is never poisoned")
+            .remove(&venue);
+    }
+
+    /// Returns the last error of `venue`, if its listing failed.
+    pub fn get(&self, venue: Venue) -> Option<String> {
+        self.errors
+            .lock()
+            .expect("catalog errors lock is never poisoned")
+            .get(&venue)
+            .cloned()
+    }
+}
+
 /// Outcome of one venue in a refresh round.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Refreshed {
@@ -149,6 +186,8 @@ pub struct CatalogRefresher {
     loaded_at: Mutex<HashMap<Venue, u64>>,
     /// Longest wait for one listing.
     timeout: Duration,
+    /// Discovery errors shared with the venue listings.
+    errors: Arc<CatalogErrors>,
 }
 
 impl CatalogRefresher {
@@ -164,6 +203,7 @@ impl CatalogRefresher {
             clock,
             loaded_at: Mutex::default(),
             timeout: LISTING_TIMEOUT,
+            errors: Arc::new(CatalogErrors::default()),
         }
     }
 
@@ -171,6 +211,14 @@ impl CatalogRefresher {
     #[must_use]
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
+        self
+    }
+
+    /// Returns the refresher recording its discovery errors into `errors`,
+    /// the handle the venue listings merge into their health.
+    #[must_use]
+    pub fn with_errors(mut self, errors: Arc<CatalogErrors>) -> Self {
+        self.errors = errors;
         self
     }
 
@@ -237,6 +285,7 @@ impl CatalogRefresher {
         if let Err(err) = self.sink.replace_venue(venue, rows).await {
             return self.failed(venue, format!("catalog write failed: {err}"));
         }
+        self.errors.clear(venue);
         self.loaded_at
             .lock()
             .expect("refresh state lock is never poisoned")
@@ -247,9 +296,11 @@ impl CatalogRefresher {
         }
     }
 
-    /// Reports the failed listing of `venue` with `message`.
+    /// Reports the failed listing of `venue` with `message`, recording it
+    /// as the venue's discovery error until its next listing succeeds.
     fn failed(&self, venue: Venue, message: String) -> Refreshed {
         eprintln!("instrument refresh of {venue} failed: {message}");
+        self.errors.record(venue, message.clone());
         Refreshed::Failed(message)
     }
 
@@ -268,8 +319,10 @@ impl CatalogRefresher {
 
 /// Returns the listing sources of the enabled `venues` that have one
 /// (Binance USDⓈ-M and spot, Bitget, Bybit, OKX spot and USDT swaps,
-/// Coinbase, Deriv, Kraken, Hyperliquid, Lighter and MEXC), on the venues'
-/// public origins, stamping fetch times with `clock`.
+/// Coinbase, Deriv, Kraken, Hyperliquid, Lighter, MEXC and Treasury), on
+/// the venues' public origins, stamping fetch times with `clock`. Treasury
+/// lists the published tenors with no request, and the FRED series only
+/// with a configured key, as the Python factory does.
 pub fn live_sources(
     venues: &[Venue],
     clock: &Arc<dyn Clock>,
@@ -300,6 +353,10 @@ pub fn live_sources(
                 clock,
             )?),
             Venue::Mexc => Arc::new(MexcListing::new(listings::mexc::DEFAULT_ORIGIN, clock)?),
+            Venue::Treasury => Arc::new(TreasuryListing::new(
+                clock,
+                joseph_market_feeds::credentials::Secret::from_env("JOSEPH_FRED_API_KEY").is_some(),
+            )),
             _ => continue,
         };
         sources.push(source);
@@ -407,5 +464,35 @@ mod tests {
         let rows = directory.listings(Some(Venue::Kraken)).await.unwrap();
         assert_eq!(rows[0].body["tick_size"], "0.5");
         assert_eq!(venue.calls.load(Ordering::SeqCst), 3);
+    }
+
+    /// Discovery errors are recorded and cleared like Python's
+    /// `registry.errors`: the shared `with_errors` handle is the one the
+    /// venue listings merge into their health.
+    #[tokio::test]
+    async fn records_and_clears_discovery_errors() {
+        let directory = Arc::new(SharedDirectory::new(Vec::new()));
+        let venue = Arc::new(Scripted {
+            reply: Mutex::new(Ok(vec![body("XBTUSD", "0.1")])),
+            calls: AtomicUsize::new(0),
+        });
+        let clock = Arc::new(TestClock(AtomicU64::new(1_000)));
+        let errors = Arc::new(CatalogErrors::default());
+        let refresher = CatalogRefresher::new(vec![venue.clone()], directory, clock.clone())
+            .with_errors(errors.clone());
+        refresher.refresh_due().await;
+        assert_eq!(errors.get(Venue::Kraken), None);
+        *venue.reply.lock().unwrap() = Err(MarketError::Unavailable);
+        clock.0.store(1_001 + LISTING_TTL_MS, Ordering::SeqCst);
+        refresher.refresh_due().await;
+        assert_eq!(
+            errors.get(Venue::Kraken),
+            Some("venue data unavailable".to_owned())
+        );
+        // A successful listing clears the error.
+        *venue.reply.lock().unwrap() = Ok(vec![body("XBTUSD", "0.5")]);
+        clock.0.store(2_001 + LISTING_TTL_MS, Ordering::SeqCst);
+        refresher.refresh_due().await;
+        assert_eq!(errors.get(Venue::Kraken), None);
     }
 }

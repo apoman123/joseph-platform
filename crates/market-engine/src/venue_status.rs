@@ -16,7 +16,7 @@
 //! recorded by `tools/market_v1_goldens.py`) with the market types and
 //! timeframes this service actually routes and serves.
 
-use crate::api::venues::VenueStatusPort;
+use crate::{api::venues::VenueStatusPort, catalog::CatalogErrors};
 use futures_util::{StreamExt, future::BoxFuture};
 use joseph_contracts::{Candle, FeedState, Instrument, MarketType, Source, Timeframe, Venue};
 use joseph_market_core::{
@@ -576,6 +576,9 @@ pub struct LiveVenue {
     book: bool,
     /// The trade recorder's contribution, when it records the venue.
     recording: Option<RecordingNotes>,
+    /// The catalog's discovery errors, merged into the health the Python
+    /// way; None when no catalog refresher runs.
+    catalog_errors: Option<Arc<CatalogErrors>>,
 }
 
 impl LiveVenue {
@@ -601,6 +604,7 @@ impl LiveVenue {
             recorded,
             book: false,
             recording: None,
+            catalog_errors: None,
         })
     }
 
@@ -610,6 +614,14 @@ impl LiveVenue {
     #[must_use]
     pub fn with_book(mut self, book: bool) -> Self {
         self.book = book;
+        self
+    }
+
+    /// Returns the venue listed with `errors` merged into its health, as
+    /// the Python service merges `registry.errors` into `venue_status`.
+    #[must_use]
+    pub fn with_catalog_errors(mut self, errors: Arc<CatalogErrors>) -> Self {
+        self.catalog_errors = Some(errors);
         self
     }
 
@@ -759,9 +771,24 @@ impl VenueStatusPort for LiveVenue {
         record
     }
 
-    /// Returns the venue's observed feed health.
+    /// Returns the venue's observed feed health, with the catalog's
+    /// discovery error merged the Python way: a failed listing shows as
+    /// UNAVAILABLE with its message only while the venue reports no
+    /// transport, so it never overrides a functioning price connection
+    /// (`service.venue_status`).
     fn health(&self, _now_ms: u64) -> Value {
-        self.health.snapshot()
+        let mut snapshot = self.health.snapshot();
+        if snapshot["transport"] == json!("NONE")
+            && let Some(error) = self
+                .catalog_errors
+                .as_ref()
+                .and_then(|errors| errors.get(self.health.venue()))
+        {
+            snapshot["state"] = json!("UNAVAILABLE");
+            snapshot["feed_state"] = json!("UNAVAILABLE");
+            snapshot["last_error"] = json!(error);
+        }
+        snapshot
     }
 }
 
@@ -903,6 +930,43 @@ mod tests {
             seen.lock().unwrap()[1]["last_error"],
             "venue data unavailable"
         );
+    }
+
+    /// Merges the catalog's discovery error the Python way: UNAVAILABLE
+    /// with the message only while the venue reports no transport, never
+    /// overriding a functioning price connection or another venue's state.
+    #[test]
+    fn merges_catalog_discovery_errors() {
+        let clock = Arc::new(Fixed);
+        let errors = Arc::new(CatalogErrors::default());
+        let health = Arc::new(VenueHealth::new(Venue::Binance, clock.clone(), 30_000));
+        let listed = LiveVenue::new(health.clone(), vec![MarketType::Spot], Arc::new(Silent))
+            .expect("the fixture describes the crypto venues")
+            .with_catalog_errors(errors.clone());
+        // Without a discovery error the listing keeps its derived health.
+        assert_eq!(listed.health(0)["state"], "DEGRADED");
+        errors.record(
+            Venue::Binance,
+            "instrument discovery timed out; retrying".into(),
+        );
+        let merged = listed.health(0);
+        assert_eq!(merged["state"], "UNAVAILABLE");
+        assert_eq!(merged["feed_state"], "UNAVAILABLE");
+        assert_eq!(
+            merged["last_error"],
+            "instrument discovery timed out; retrying"
+        );
+        // A functioning transport keeps its health: the discovery failure
+        // never overrides a working price connection.
+        health.record_rest(Ok("LIVE"));
+        assert_eq!(listed.health(0)["state"], "HEALTHY");
+        // Another venue's error does not leak into this listing.
+        let idle = Arc::new(VenueHealth::new(Venue::Okx, clock, 30_000));
+        let other = LiveVenue::new(idle, vec![MarketType::Spot], Arc::new(Silent))
+            .expect("the fixture describes the crypto venues")
+            .with_catalog_errors(errors.clone());
+        errors.record(Venue::Coinbase, "venue data unavailable".into());
+        assert_eq!(other.health(0)["state"], "DEGRADED");
     }
 
     /// Trade port double: supports the history flag it is built with and

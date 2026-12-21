@@ -38,11 +38,11 @@ use joseph_market_engine::{
     },
     app_with,
     cache::{self, CachedMarketData, TrackedBasis},
-    catalog::{self, CatalogRefresher, CatalogSink, SharedDirectory, StoreSink},
+    catalog::{self, CatalogErrors, CatalogRefresher, CatalogSink, SharedDirectory, StoreSink},
     choose, cors,
     demo::{self, DemoVenue},
     fixture::FixtureFeed,
-    recorded_minutes::RecordedMinutes,
+    recorded_minutes::{MisRecorder, RecordedMinutes},
     recorder::{
         RecorderSettings, TradeRecorder, TradeVenue, parse_flag, recording_settings_note,
         trade_archive_url, trade_recording_enabled,
@@ -149,6 +149,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // VenueHealth handles of the live venues, kept for the feed-health
     // notifier registration after the app is assembled.
     let mut health_handles: Vec<Arc<VenueHealth>> = Vec::new();
+    // The catalog refresher's discovery errors, shared with the live
+    // venues' health listings the Python way; empty when no refresher
+    // runs, so the merge stays a no-op.
+    let catalog_errors = Arc::new(CatalogErrors::default());
     // The trade recorder of the live venues, kept for the whole process:
     // the feed sessions touch its lease, the serving side reads the
     // recorded bars from it, and the shutdown flushes it.
@@ -249,11 +253,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     .filter_map(|(health, market_types)| {
                         let book = booked.contains(&health.venue());
                         LiveVenue::new(health, market_types, router.clone()).map(|venue| {
+                            let venue = venue
+                                .with_book(book)
+                                .with_catalog_errors(catalog_errors.clone());
                             match recorder.as_deref() {
-                                Some(recorder) => venue
-                                    .with_book(book)
-                                    .with_recording(recorder, &settings_note),
-                                None => venue.with_book(book),
+                                Some(recorder) => venue.with_recording(recorder, &settings_note),
+                                None => venue,
                             }
                         })
                     })
@@ -311,8 +316,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let tick: u64 = env_or("JOSEPH_RUST_INSTRUMENT_REFRESH_S", 60)?;
             if !fixture && tick > 0 {
                 let sources = catalog::live_sources(&venues, &clock)?;
-                Arc::new(CatalogRefresher::new(sources, sink, clock.clone()))
-                    .spawn(Duration::from_secs(tick));
+                Arc::new(
+                    CatalogRefresher::new(sources, sink, clock.clone())
+                        .with_errors(catalog_errors.clone()),
+                )
+                .spawn(Duration::from_secs(tick));
             }
             directory
         }
@@ -1149,10 +1157,16 @@ impl SharedSources {
                 // Python records MIS intraday minutes into the bar archive
                 // and serves them from it; only the official path is wrapped,
                 // because Python routes intraday to Fugle instead of MIS when
-                // Fugle is the configured source.
+                // Fugle is the configured source. The recorder polls MIS for
+                // the watched codes and the read side merges the live
+                // recording over the archive, as `_mis_minutes` does.
                 match store {
                     Some(store) => {
-                        Arc::new(RecordedMinutes::new(official, store.clone(), clock.clone()))
+                        let recorder = Arc::new(MisRecorder::new(store.clone(), clock.clone())?);
+                        Arc::new(
+                            RecordedMinutes::new(official, store.clone(), clock.clone())
+                                .with_recorder(recorder),
+                        )
                     }
                     None => official,
                 }
