@@ -545,6 +545,14 @@ describe('HttpStrategyClient', () => {
       subscription_id: 'sub/1',
     } as unknown as AlertSubscription;
     await client.backtestStrategy('s 1', run);
+    await client.walkForward({
+      instrument_id: 'i',
+      timeframe: '1d',
+      script_id: 's',
+      n_splits: 3,
+      train_ratio: 0.7,
+      settings: {initial_capital: 1000, commission_pct: 0.05},
+    });
     await client.listBacktestRuns();
     await client.getBacktestRun('r/1');
     await client.deleteBacktestRun('r/1');
@@ -570,6 +578,7 @@ describe('HttpStrategyClient', () => {
       calls.map(call => `${call.init.method} ${new URL(call.url).pathname}`)
     ).toEqual([
       'POST /v1/scripts/s%201/run',
+      'POST /v1/backtests/walk-forward',
       'GET /v1/backtests',
       'GET /v1/backtests/r%2F1',
       'DELETE /v1/backtests/r%2F1',
@@ -585,7 +594,15 @@ describe('HttpStrategyClient', () => {
       'POST /v1/alerts/subscriptions/sub%2F1/test',
       'GET /v1/alerts/deliveries/d',
     ]);
-    const signals = queryOf(calls[9] as Call);
+    expect(JSON.parse(String(calls[1]?.init.body))).toEqual({
+      instrument_id: 'i',
+      timeframe: '1d',
+      script_id: 's',
+      n_splits: 3,
+      train_ratio: 0.7,
+      settings: {initial_capital: 1000, commission_pct: 0.05},
+    });
+    const signals = queryOf(calls[10] as Call);
     expect(signals.get('strategy_id')).toBe('s');
     expect(signals.get('kind')).toBe('ENTRY_CONFIRMED');
     expect(signals.get('instrument_id')).toBe('i');

@@ -450,6 +450,131 @@ export interface StrategyScriptList {
   runtime_enabled: boolean;
 }
 
+/** The capital and cost knobs of a walk-forward validation. */
+export interface WalkForwardSettings {
+  /** Starting simulated cash, in quote units. */
+  initial_capital?: number;
+  /** Commission, percent of value per side. */
+  commission_pct?: number;
+  /** Slippage, percent of price per side. */
+  slippage_pct?: number;
+}
+
+/** One walk-forward validation of a single strategy. */
+export interface WalkForwardRequest {
+  /** Canonical venue:market:symbol identifier. */
+  instrument_id: string;
+  /** Bar resolution such as `1d`. */
+  timeframe: string;
+  /** Maximum closed bars, two through five thousand. */
+  limit?: number;
+  /** Optional inclusive UTC epoch millisecond lower boundary. */
+  from_ms?: number;
+  /** Optional exclusive UTC epoch millisecond upper boundary. */
+  to_ms?: number;
+  /** The strategy to validate. */
+  script_id: string;
+  /** Fold count, two through ten. */
+  n_splits?: number;
+  /** The train share of each fold, 0.5 through 0.9. */
+  train_ratio?: number;
+  /** Input overrides for the strategy. */
+  inputs?: Record<string, unknown>;
+  /** Capital and cost knobs. */
+  settings?: WalkForwardSettings;
+}
+
+/**
+ * One fold's train and test windows and their robustness score (the
+ * engine's `FoldResult`).
+ */
+export interface WalkForwardFold {
+  /** 1-based fold number. */
+  fold: number;
+  /** First train bar start, epoch ms. */
+  train_from_ms: number;
+  /** Last train bar start, epoch ms. */
+  train_to_ms: number;
+  /** Train window bar count. */
+  train_candles: number;
+  /** Train window total return, percent. */
+  train_return_pct: number;
+  /** Train window trade count. */
+  train_trades: number;
+  /** Train window per-trade Sharpe. */
+  train_sharpe: number;
+  /** First test bar start, epoch ms. */
+  test_from_ms: number;
+  /** Last test bar start, epoch ms. */
+  test_to_ms: number;
+  /** Test window bar count. */
+  test_candles: number;
+  /** Test window total return, percent. */
+  test_return_pct: number;
+  /** Test window trade count. */
+  test_trades: number;
+  /** Test window per-trade Sharpe. */
+  test_sharpe: number;
+  /** The score, null when insufficient data. */
+  fold_robustness_score: number | null;
+  /** True when the test window could not warm up. */
+  insufficient_data: boolean;
+}
+
+/** A strategy's walk-forward validation. */
+export interface WalkForwardResponse {
+  /** The validated instrument. */
+  instrument_id: string;
+  /** The validated strategy. */
+  script_id: string;
+  /** The bar resolution. */
+  timeframe: string;
+  /** Bars of the full history. */
+  total_candles: number;
+  /** The fold count. */
+  n_splits: number;
+  /** The train share. */
+  train_ratio: number;
+  /** The history's first bar start, epoch ms. */
+  from_ms: number;
+  /** The history's last bar start, epoch ms. */
+  to_ms: number;
+  /** Mean train return over scored folds. */
+  avg_train_return_pct: number;
+  /** Mean test return over scored folds. */
+  avg_test_return_pct: number;
+  /** Mean fold robustness score. */
+  robustness_score: number;
+  /** Folds that were scored. */
+  scored_folds: number;
+  /** Folds excluded for lack of warmup. */
+  insufficient_data_folds: number;
+  /** The robustness verdict band. */
+  verdict: string;
+  /** What the score measures. */
+  caveat: string;
+  /** Out-of-sample trade count across folds. */
+  oos_total_trades: number;
+  /** Out-of-sample win rate. */
+  oos_win_rate_pct: number;
+  /** Out-of-sample per-trade Sharpe. */
+  oos_sharpe_ratio: number;
+  /** Out-of-sample max drawdown, percent. */
+  oos_max_drawdown_pct: number;
+  /** Out-of-sample compounded return, percent. */
+  oos_total_return_pct: number;
+  /** The period's buy-and-hold return. */
+  buy_and_hold_return_pct: number;
+  /** The starting cash. */
+  initial_capital: number;
+  /** The per-side commission, percent. */
+  commission_pct: number;
+  /** The per-side slippage, percent. */
+  slippage_pct: number;
+  /** The per-fold results. */
+  folds: WalkForwardFold[];
+}
+
 /**
  * Authenticated Python strategy backtests, live activations, signal history
  * and notification subscriptions. Activations never enable automatic live
@@ -481,6 +606,16 @@ export interface StrategyClient {
    * @return Fills, orders, trades, equity and metrics.
    */
   backtestStrategy(scriptId: string, request: ScriptRun): Promise<ScriptResult>;
+  /**
+   * Validates a strategy out-of-sample across walk-forward folds (`POST
+   * /v1/backtests/walk-forward`): the engine splits the history into
+   * folds, runs the strategy in-sample and out-of-sample on each and
+   * scores how well the test window held up against the train window.
+   * @param request Instrument, timeframe, bars, strategy, fold count,
+   *     train share, inputs and the capital and cost knobs.
+   * @return The fold results, the robustness score and the verdict.
+   */
+  walkForward(request: WalkForwardRequest): Promise<WalkForwardResponse>;
   /**
    * Lists the tenant's persisted backtest runs, newest first.
    * @return History rows with their Summary.

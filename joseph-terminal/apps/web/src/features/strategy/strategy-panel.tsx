@@ -39,6 +39,7 @@ import type {
   StrategyProperties,
 } from './strategy-store';
 import {SweepSection} from './sweep';
+import {WalkForwardSection} from './walk-forward';
 import {HistoryTab} from './history-tab';
 import styles from './strategy.module.css';
 
@@ -630,6 +631,15 @@ function BacktestTab({
       )}
       {script && (
         <SweepSection
+          ctx={ctx}
+          controller={controller}
+          script={script}
+          instrumentId={instrumentId}
+          tf={tf}
+        />
+      )}
+      {script && (
+        <WalkForwardSection
           ctx={ctx}
           controller={controller}
           script={script}

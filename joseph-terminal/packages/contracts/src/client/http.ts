@@ -84,6 +84,8 @@ import type {
   StrategyClient,
   StrategyScript,
   StrategyScriptList,
+  WalkForwardRequest,
+  WalkForwardResponse,
   WatchlistsClient,
   WorkspaceSetClient,
   ScreenerClient,
@@ -849,6 +851,22 @@ export class HttpStrategyClient implements StrategyClient {
     return this.http.request(
       'POST',
       `/v1/scripts/${encodeURIComponent(scriptId)}/run`,
+      undefined,
+      request
+    );
+  }
+
+  /**
+   * Validates a strategy out-of-sample across walk-forward folds
+   * (`POST /v1/backtests/walk-forward`).
+   * @param request Instrument, timeframe, bars, strategy, fold count,
+   *     train share, inputs and the capital and cost knobs.
+   * @return The fold results, the robustness score and the verdict.
+   */
+  walkForward(request: WalkForwardRequest): Promise<WalkForwardResponse> {
+    return this.http.request(
+      'POST',
+      '/v1/backtests/walk-forward',
       undefined,
       request
     );

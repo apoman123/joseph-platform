@@ -34,6 +34,8 @@ import {
   type StrategyClient,
   type StrategyScript,
   type StrategyScriptList,
+  type WalkForwardRequest,
+  type WalkForwardResponse,
 } from '@joseph/contracts';
 import {
   DEMO_BUILTIN_STRATEGIES,
@@ -252,6 +254,20 @@ export class DemoStrategyClient implements StrategyClient {
       });
     }
     return demoBacktest(scriptId, request, this.now());
+  }
+
+  /**
+   * Refuses walk-forward validation: the fold splits, the warmed slice
+   * runs and the robustness score are the market engine's, and DEMO has
+   * no engine to run them on.
+   * @param request The validation the caller asked for.
+   * @return Rejected promise without a fabricated validation.
+   * @throws Error explaining that the market engine must be connected.
+   */
+  async walkForward(request: WalkForwardRequest): Promise<WalkForwardResponse> {
+    throw new Error(
+      `Walk-forward validation of ${request.script_id} runs on the market engine; connect it to validate the strategy out-of-sample. DEMO mode does not simulate the folds.`
+    );
   }
 
   /**
