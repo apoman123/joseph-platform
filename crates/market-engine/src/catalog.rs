@@ -18,8 +18,8 @@ use futures_util::future::{BoxFuture, join_all};
 use joseph_contracts::Venue;
 use joseph_market_core::{Clock, MarketError};
 use joseph_market_feeds::listings::{
-    self, BinanceListing, BybitListing, CoinbaseListing, HyperliquidListing, KrakenListing,
-    OkxListing, VenueListing,
+    self, BinanceListing, BitgetListing, BybitListing, CoinbaseListing, DerivListing,
+    HyperliquidListing, KrakenListing, LighterListing, MexcListing, OkxListing, VenueListing,
 };
 use joseph_market_store::{CatalogEntry, InstrumentCatalog};
 use std::{
@@ -267,9 +267,9 @@ impl CatalogRefresher {
 }
 
 /// Returns the listing sources of the enabled `venues` that have one
-/// (Binance USDⓈ-M and spot, Bybit, OKX spot and USDT swaps, Coinbase,
-/// Kraken and Hyperliquid), on the venues' public origins, stamping fetch
-/// times with `clock`.
+/// (Binance USDⓈ-M and spot, Bitget, Bybit, OKX spot and USDT swaps,
+/// Coinbase, Deriv, Kraken, Hyperliquid, Lighter and MEXC), on the venues'
+/// public origins, stamping fetch times with `clock`.
 pub fn live_sources(
     venues: &[Venue],
     clock: &Arc<dyn Clock>,
@@ -293,6 +293,13 @@ pub fn live_sources(
                 listings::hyperliquid::DEFAULT_ORIGIN,
                 clock,
             )?),
+            Venue::Bitget => Arc::new(BitgetListing::new(listings::bitget::DEFAULT_ORIGIN, clock)?),
+            Venue::Deriv => Arc::new(DerivListing::new(listings::deriv::DEFAULT_WS_URL, clock)?),
+            Venue::Lighter => Arc::new(LighterListing::new(
+                listings::lighter::DEFAULT_ORIGIN,
+                clock,
+            )?),
+            Venue::Mexc => Arc::new(MexcListing::new(listings::mexc::DEFAULT_ORIGIN, clock)?),
             _ => continue,
         };
         sources.push(source);
