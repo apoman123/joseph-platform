@@ -32,13 +32,13 @@ cargo run --locked -p joseph-market-mcp -- stdio
 
 The defaults match the Python adapter: Market at `http://localhost:8000`,
 Execution at `http://localhost:8100`, read-only. Options apply to both
-transports:
+transports unless noted:
 
 | Option | Default | Effect |
 | --- | --- | --- |
 | `--market-url`, `--execution-url` | `http://localhost:8000`, `http://localhost:8100` | Fixed API origins. A model can never choose an origin. |
-| `--allow-write` | off | Allows tools that change user state. |
-| `--allow-trading` | off | Allows trading tools. Requires `--allow-write`. |
+| `--allow-write` | off | Allows tools that change user state (stdio only; on HTTP the write and trade capabilities come from the connection grant's scopes). |
+| `--allow-trading` | off | Allows trading tools. Requires `--allow-write` (stdio only, as above). |
 | `--confirm per-call\|grant` | `per-call` | How side-effecting calls are confirmed; see below. |
 | `--max-concurrent-calls` | 8 | Most upstream requests in flight across all sessions. Further calls wait and stay cancellable. |
 | `--timeout-secs` | 45 | Upstream request timeout. Requests are never retried. |
@@ -52,10 +52,17 @@ include the token. The process exits when the client closes stdin.
 cargo run --locked -p joseph-market-mcp -- http
 ```
 
-The endpoint is `http://127.0.0.1:8765/mcp`. Each request must send the
-tenant's Market API token as `Authorization: Bearer <token>`. Missing tokens get
-401 with `WWW-Authenticate`. The server forwards the token upstream and never
-stores it.
+The endpoint is `http://127.0.0.1:8765/mcp`. Each request must send an
+audience-bound, revocable connection grant as `Authorization: Bearer <grant>`
+— the HS256 JWTs the Market APIs issue and revoke (Python's `/mcp` accepts
+only these and refuses ordinary API tokens, and so does this transport,
+with the Python SDK's error shape). The server verifies signature,
+audience, issuer, the required claims, expiry, store revocation and scope
+match against the Market database — `JOSEPH_RUST_DATABASE_URL` is required
+— resolves the call to the stored user token the `JOSEPH_RUST_DEV_TOKENS`
+identity maps the grant owner to, and never stores the token. Write and
+trade capabilities come from the grant's scopes, not the launch flags.
+Missing or unverified tokens get 401 with `WWW-Authenticate`.
 
 - **Loopback by default.** `--bind` takes a socket address. A non-loopback
   address also needs `--allow-remote`; put TLS in front of it.
@@ -131,17 +138,17 @@ messages are cut to 400 characters, with any echo of the token replaced by
 
 | Area | Status |
 | --- | --- |
-| Tool names, input schemas, output schemas, annotations, descriptions | Equal for all 92 tools (`tool_parity` test). |
+| Tool names, input schemas, output schemas, annotations, descriptions | Equal for all 116 tools (`tool_parity` test). |
 | Result shape | Equal: `structuredContent` `{status, data}` and the same JSON as text. Browser screenshots return a caption and PNG image content. |
 | Resources and prompts | Same URIs, names and text: `joseph://capabilities`, `joseph://scripts/sdk`, `analyze_market`, `review_script`. |
 | Server name and instructions | Same (`joseph-platform`). |
 | Validation order and messages | Same checks and messages. Errors are wrapped in the structured object above instead of plain text. |
-| Read/write/trade scopes | Same rules. Grants come from launch flags on both transports. |
+| Read/write/trade scopes | Same rules. Stdio grants come from the launch flags; the HTTP transport takes them from the connection grant's scopes (`cd9e9650`). |
 | Protocol negotiation | Both target 2026-07-28 and negotiate legacy revisions. `rmcp` accepts 2024-11-05 through 2026-07-28; the tests cover 2025-11-25 and 2026-07-28. |
 | Explicit confirmation | Superset: `--confirm grant` matches Python, and the default adds per-call elicitation. |
-| HTTP credentials | **Different.** Python `/mcp` accepts only audience-bound, revocable connection grants (HS256 JWTs checked against the Market database), resolves them to the stored user token and refuses ordinary API tokens. The Rust HTTP transport accepts the tenant's ordinary bearer token and forwards it. It does not issue, verify or revoke grants. Until it does, use it on loopback for one operator. |
-| `/v1/mcp/connections` | Not ported. Grant issuance stays in the Python Market API, which owns the database. |
-| OAuth protected-resource metadata | Not served; Python serves manual-bearer metadata only. |
+| HTTP credentials | **Same.** The HTTP transport verifies audience-bound, revocable connection grants exactly like the engine and Python — HS256, aud/iss, the required claims, expiry, store revocation and scope match — resolves the call to the stored user token and refuses ordinary API tokens with the Python SDK's error shape (`cd9e9650`). It reads the Market database (`JOSEPH_RUST_DATABASE_URL`) and the dev-token identities (`JOSEPH_RUST_DEV_TOKENS`); stdio is unchanged and still runs on `JOSEPH_MCP_USER_TOKEN`. |
+| `/v1/mcp/connections` | Not served by the standalone server. Issuance and revocation live with the Market services — Python's API and the engine's `mcp/connections.rs` — and share one connection store and signing key, so a grant issued through either Market API verifies here. |
+| OAuth protected-resource metadata | Served by the standalone HTTP transport at the RFC 9728 path, in the same manual-bearer shape as Python: the resource, `scopes_supported` read/write/trade, header bearer only. |
 | `joseph-candles-client` | Not used. Tools return the single upstream response unchanged, while the client pages, validates and reshapes history. |
 
 ## Update the tool catalog
@@ -173,5 +180,5 @@ cargo test --locked -p joseph-market-mcp
 | `tests/tool_parity.rs` | Tool list over MCP equals the Python fixture: names, input/output schemas, annotations, descriptions and routes. |
 | `tests/gates.rs` | Scope denial, invalid params, confirmation required, elicitation accept/decline, the 2026-07-28 `input_required` round trip with replay and argument-swap refusal, the grant policy, upstream 401/429/timeout/refused mapping, cancellation of a long call, bounded concurrency, resources and prompts. |
 | `tests/stdio_e2e.rs` | The real binary over stdio with JSON-RPC against a mock Market HTTP API: negotiation, discovery, a read, a confirmed write, clean exit, and startup validation. |
-| `tests/http_transport.rs` | Bearer enforcement, session binding and reuse over new connections, 403/404 on foreign or unknown sessions, stateless 2026-07-28 calls, and Host/Origin refusal. |
+| `tests/http_transport.rs` | Connection-grant verification (signature, audience, expiry, revocation, scope match), resolution to the stored user token, refusal of ordinary API tokens, grant-scope write/trade gating, bearer enforcement, session binding and reuse over new connections, 403/404 on foreign or unknown sessions, stateless 2026-07-28 calls, and Host/Origin refusal. |
 | Unit tests in `src/` | Name hashing, `$defs` reachability, argument encoding, path injection, terminal command classes, status mapping, PNG checks. |

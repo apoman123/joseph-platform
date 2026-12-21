@@ -13,7 +13,7 @@ plugin packages. There is no other way to define these four things.
 | [Alerts](ALERTS.md) | `joseph_script.Alert` | `on_bar(self, ctx)`: `ctx.alert` / `ctx.alertcondition` |
 | [Filters](FILTERS.md) | `joseph_script.Filter` | `matches(self, ctx) -> bool` |
 | [Plugin packages](PLUGIN_PACKAGES.md) | any of the above | ship scripts as an installable package |
-| [Rust scripts](RUST_SCRIPTS.md) | `joseph_script_sdk` traits | the same four roles in Rust, run as sandboxed Wasm (SDK and runner crates; installed modules run as catalog scripts `plugin:wasm:<id>` through the normal script API — tenant script versions do not accept Rust source) |
+| [Rust scripts](RUST_SCRIPTS.md) | `joseph_script_sdk` traits | the same four roles in Rust, run as sandboxed Wasm (SDK and runner crates; installed modules run as catalog scripts `plugin:wasm:<id>` through the normal script API — tenant script versions accept Rust source too, compiled by the offline build sandbox; see [Tenant Rust source](RUST_SCRIPTS.md#tenant-rust-source)) |
 | [Pine scripts](PINE_SCRIPTS.md) | `indicator()`, `strategy()`, `library()` | Pine Script v5/v6 source with `language: "pine"`, run by Joseph's Rust engine |
 
 A fifth base class, `joseph_script.Library`, shares code between your own

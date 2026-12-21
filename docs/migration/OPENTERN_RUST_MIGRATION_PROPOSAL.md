@@ -320,6 +320,29 @@ Joseph 專有登入、分享、租戶、策略部署和交易權限用同套元�
 | Agent 與 MCP | `claude/{agent,process,codex,acp,tools,markets,control}.rs` | 同位置的聊天、Claude Code/Codex/Antigravity 接合、選用登入/帳號、聊天紀錄、附件、工具進度、用量、停止與確認。透過 Joseph 的租戶及 MCP 集中授權，讀圖、取行情、畫線、設警報、操作導航、篩選與建立/回測 Rust 或 Python 策略。CLI 登入與本機檔案由本機接合管理。 |
 | 外觀、設定、可攜與更新 | `theme.rs`、`widgets.rs`、`settings.rs`、`i18n.rs`、`onboarding.rs`、`transfer.rs`、`updater.rs`、`core/src/{db,transfer,handoff,update}.rs` | 六對 12 主題、明暗切換、9 字型、原有 10 語系配合 Joseph 語系、主題專屬圖表色。資料來源、時區、數字格式、logo、folders、shortcuts、startup/onboarding、離線 DEMO、What's New。篩選選項的匯入/匯出、JSON templates 及加密 LAN handoff 以同語意實作；桌面交付含 OS keychain、Linux/macOS/Windows 封裝、校驗、經同意更新與 app lifecycle。 |
 
+### 2026-12-21/22 交付更新
+
+本波交付了上表所列的以下項目（產品 Terminal； commit 證據見
+[遷移基準](OPENTERN_RUST_BASELINE.md#acceptance-by-stage)與
+[功能狀態](../FEATURE_STATUS.md)）：
+
+- **價格圖**：六個變體樣式（hollow candles、line with markers、step
+  line、baseline、columns、high-low，`ed2d3170`）與三個真實轉換
+  （Kagi、Line Break、Point & Figure，`ae2d9646`）加入圖表選單——連同
+  既有的 candles、bars、line、area、Heikin-Ashi 與 Renko，本列列出的
+  15 個樣式已全部實作；逐樣式設定（baseline 位準、三個轉換參數與
+  Renko 磚塊尺寸）進入圖表設定（`20a4a0f4`）。
+- **右側 widgets**：新聞與情緒 widget（`3d39233e`）、order-flow 深度
+  ladder（`74f269ec`；tick 分組與 value/coin 切換未含於本切片）與
+  watchlist 旗標、盤前/盤後 session 徽章（`495304be`）。
+- **Strategy Lab**：walk-forward——fold 與 train-share 控制、verdict
+  banner、robustness score、fold 平均與 OOS 對 buy-and-hold 比較
+  grid（`b9a17cb8`）。
+- **指標與 Script Editor**：`correlation` 的 peer-symbol 路徑端對端
+  驗證（`477712ba`）；tenant `/v1/scripts` 接受 Rust 原始碼，建置沙盒
+  以離線單次工作目錄編譯（`35c9e6ed`）；editor 的 Rust 語言分支與
+  engine 的 `rust_enabled` 旗標（`dfc11ee4`）。
+
 此表按固定版的畫面、路由、功能 registry 與原始碼建立驗收面。交付逐條
 標記 binding、測試與上線資格。上游的 Pine 由原生 Rust 引擎交付；Luau、JS/TS 語言執行器以
 本提案的 Rust/Python 四角色交付對應功能。原生功能納入桌面階段，Joseph

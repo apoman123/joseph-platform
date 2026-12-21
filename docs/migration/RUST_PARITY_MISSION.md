@@ -1,12 +1,31 @@
 # Rust parity mission — working state
 
-**Working state document** (updated 2026-12-21 after slice 1 landed on the
-Linux machine). It records where the
-gap-closing mission stands so the work can continue on another machine: what is
-committed and verified, what is in flight, the slice queue with its design decisions,
-and the environment disciplines that keep the run stable. Update this file as slices
-land; the authoritative gap list stays in
-[RUST_WORKSPACE.md](RUST_WORKSPACE.md#full-rust-stack-in-compose).
+**Working state document** (updated 2026-12-22 after the final slice landed:
+the mission is complete). It records where the
+gap-closing mission stands: what is committed and verified, the slice log with
+its commit evidence, and the environment disciplines that kept the run stable.
+The authoritative gap list stays in
+[RUST_WORKSPACE.md](RUST_WORKSPACE.md#full-rust-stack-in-compose); the
+2026-12-21 pause record is kept below as history.
+
+## Mission status — complete
+
+Every documented Rust-vs-Python parity gap has closed. Slices 1–5 landed in
+sequence (the slice log below carries the commit evidence), and the wave that
+closed them also landed the adjacent families (alpaca US seconds and daily
+stream, TWSE/TPEx recorded minutes), the venue listings with byte-identical
+goldens, the completed 16-venue capabilities fixture, the MCP connection
+grants on the standalone HTTP transport, the correlation peer-symbol guest,
+tenant Rust script acceptance with the build sandbox, the runner-image
+indicators wheel, the trade-recorder compose passthrough and the terminal
+wave (nine chart styles with settings, the news widget, the order-flow
+ladder, walk-forward, watchlist flags, Rust-script editor support), plus the
+`books.rs` fix keeping a stream refusal from poisoning the REST snapshot path
+(`a7ab2453`). What remains are user decisions, not gaps — the indices
+float-share source, the agent-chat scope, the theme/i18n scope, the Rust-shell
+positioning and the multi-worker-leases redefinition — and the small seams the
+living docs name where they live (the `.rs` import path, the WP-F10/F11
+order-flow sub-features, tick-aware formatting).
 
 ## Mission
 
@@ -17,13 +36,13 @@ sandbox). The user directive: the listed gaps must not exist.
 | Gap | Status |
 | --- | --- |
 | `feed_health` stream channel | **DONE** (22feabdf + c49b22eb): subscribe-time snapshot + transition-driven sequenced pushes with retention/replay; docs updated (c1aac662) |
-| Timeframes a venue does not publish | **DONE** (pre-existing `Aggregated` provider, commit 040a3c72; docs corrected c1aac662). Residual micro-fix: deriv native 10m (Rust folds 10m←5m, provenance differs) |
+| Timeframes a venue does not publish | **DONE** (pre-existing `Aggregated` provider, commit 040a3c72; docs corrected c1aac662). The deriv residual micro-fix landed too: 217a2a63 serves the venue's native 10m bars, so the provenance matches Python |
 | MCP server (`/mcp` + well-known + control WS) | **DONE** (f8fa4104 + wiring; 116-tool catalog regenerated) |
 | Heatmaps | **DONE** (f8fa4104) |
 | 28 missing OpenAPI operations | **DONE** (f8fa4104) |
-| Seconds bars + recorded trades (Bitget/Lighter/MEXC) | **Live seconds bars DONE** (adapters `e7278f8d`, wiring + engine tests `5c82f5c1`, adapter test gaps `9a18d194`); recorded-trade persistence + true deltas remain slices 2–3 |
-| Instrument metadata from the venues | **QUEUED** (slice 4/5 territory, discovery pending) |
-| Adjacent families (alpaca US seconds, TWSE/TPEx recorded minutes) | **QUEUED** as slices 4/5 per the full-parity reading |
+| Seconds bars + recorded trades (Bitget/Lighter/MEXC) | **DONE** (live seconds bars: adapters `e7278f8d`, wiring + engine tests `5c82f5c1`, adapter test gaps `9a18d194`; recorded-trade persistence, day archives and true deltas: slices 2–3 in the slice log) |
+| Instrument metadata from the venues | **DONE** (TWSE/TPEx parsers and the Nasdaq-Trader directory `c19a45cd`, treasury listings `44f316bd`, live wiring behind the Python's gates `81791370`, bitget/deriv/lighter/mexc goldens `85e5751d` replayed by the listings tests `ceffa694`) |
+| Adjacent families (alpaca US seconds, TWSE/TPEx recorded minutes) | **DONE** (alpaca multiplexed minute stream + trade preview `1073e3e7`, daily-bars stream + multiplexed seconds/trades `7e017b1f`; MIS client `1b692af1`, recorded minutes from the sparse store `24f1f10f`, MIS recorder + live intraday layer `9aca6aad`, engine wiring `29969ea9`, recorder shutdown flush `81791370`) |
 
 ## Committed and CI-verified (pushed to `origin/main`)
 
@@ -93,81 +112,75 @@ fullstack e2e against the Rust engines 30 ✓ / 3 skipped (docker-gated),
 the Python network suite, terminal vitest 1993, `cargo fmt --all` and
 clippy `-D warnings` on every touched target.
 
-Follow-ups discovered, deliberately not fixed here:
+Follow-ups discovered here, both resolved by `e2c2ace8` (2026-12-21):
+`LighterEndpoints` grew the injectable `ws` field every other trade port
+has (default `wss://mainnet.zklighter.elliot.ai/stream?readonly=true`),
+so the trade-stream path is hermetically engine-tested (a local socket
+replay pins it) and regionally overridable; and the taker side reads
+`is_maker_ask` with Python's any-truthy-is-BUY semantics (`python_truthy`
+in `lighter_trades.rs`) instead of JSON-boolean-only `as_bool()`.
 
-* Lighter's trade-stream origin is a hardcoded `const WS_URL`
-  (`lighter_trades.rs` L50), unlike every other trade port — including
-  Lighter's own book port — which takes it from injectable endpoints.
-  The stream path therefore cannot be hermetically engine-tested (its
-  test covers the REST history end to end) and no regional override
-  exists. Give `LighterEndpoints` a ws field when a slice next touches
-  Lighter.
-* Lighter's taker side reads `is_maker_ask` with `as_bool()` (any
-  non-boolean → SELL) where Python treats any truthy value as BUY. The
-  venue sends real booleans; the divergence is unpinned (nice-to-have).
+## Slice log — drained (all slices landed)
 
-## Slice queue (serialized across slices)
+Nothing is in flight. The pre-implementation planning detail (file maps,
+line estimates, test-mirror counts) was a working artifact of the queue and
+is dropped — the landed code and its module docs are the record now. The
+concurrency discipline that ran the mission is kept: the shared qwen4
+inference server saturates under multiple concurrent agent conversations
+(2026-12-21: a child was interrupted mid-run at two concurrent children;
+`delegate_task(action='continue')` resumed it with its full context intact)
+— parallelize within one slice, keep the concurrency modest, verify each
+delivery before the next slice starts.
 
-The shared qwen4 inference server saturates under multiple concurrent agent
-conversations (2026-12-21: a child was interrupted mid-run at two concurrent
-children; `delegate_task(action='continue')` resumed it with its full context
-intact). Parallelize within one slice, keep the concurrency modest, verify
-each delivery before the next slice starts.
+* **Slice 2 — recorder + archive persistence + read types: DONE.**
+  The pure recorded-trade rules (`market-core/src/recorded.rs`, `f0258219`),
+  the Python-compatible archive tables (`market-store/src/trade_archive.rs`,
+  `ff0e7b9b`), the engine recorder — live recording, retention, the
+  day-archive hook and the single-writer serialization
+  (`market-engine/src/recorder.rs`, `1ded50da`) — and the recorder-lease
+  touch on every produced candle (`b8021ce0`). **Design decision kept**:
+  the touch hook rides Rust's per-series `SharedFeed` lease points —
+  Python's "feed session produces candles → touch(lease_ms ~5min)" ≈
+  "the series is actively in use" — plus the always-on env list and
+  startup backfill; segment semantics: a second is complete once delivery
+  is proven past it (any frame minus grace), and un-backfillable outages
+  END segments (the archive never bridges).
+* **Slice 3 — serving + day files: DONE.** The day-archive hook
+  (`market-feeds/src/day_archive.rs`, `c7e50201`), the Binance Vision and
+  Bitget day archives (`61e98f28`) and the Lighter parquet archive
+  (`70a9cb5d`); `RecordedServing` seeds archive seconds history under
+  `Aggregated`, enriches the delta venues with true taker volume behind
+  the `volumes_agree` guard and carries the recording notes and the
+  `trade_delta` capability (`53e69981`); the compose passthrough of the
+  `JOSEPH_TRADE_*` settings and the Binance/Bitget archive switches
+  (`7e88534f`).
+* **Slice 4/5 — adjacent families: DONE.** Alpaca: the multiplexed minute
+  stream and trade preview (`1073e3e7`), then the daily-bars stream and
+  the multiplexed seconds/trades (`7e017b1f` — day, week and month stop
+  polling; the free-plan connection violation is gone). TWSE/TPEx
+  recorded minutes: the MIS quote client and snapshot-bar builders
+  (`1b692af1`), the `Mis` transport label on recorded minutes
+  (`2586b8a4`), the engine read path over the sparse store
+  (`24f1f10f` — closing the "the engine never reads it" gap), the MIS
+  recorder write side and live intraday layer (`9aca6aad`), the engine
+  wiring (`29969ea9`) and the MIS recorder shutdown flush (`81791370`).
+  The deriv native 10m micro-fix rode along (`217a2a63`).
+* **Docs batch at the end: done** — this update (2026-12-22). The gap list
+  lives in RUST_WORKSPACE.md; this document stays as the mission record and
+  the disciplines below.
 
-* **Slice 2 — recorder + archive persistence + read types** (~2.2–2.6k lines, no new
-  external deps; the `trade_seconds`/`trade_minutes`/`trade_coverage` tables already
-  exist in the 0001 baseline and Rust migrates them):
-  * `crates/market-store/src/trade_archive.rs` — TradeArchive trait + SqlStore impl
-    (chunked delete/insert mirroring `adapters/trade_archive_sql.py` 532 lines;
-    Python-compatible decimal strings; **`$N` placeholders only** — c5ad9ca2 lesson);
-    extend `crates/market-store/tests/python_compat.rs`.
-  * `crates/market-core/src/recorded.rs` — pure rules from `domain/recorded_trades.py`
-    (472): whole_seconds/merge/clip (reuse `coverage.rs`)/archivable/rebuild_seconds/
-    minute_flows/span_flow/volumes_agree (1e-6 relative)/with_true_delta.
-  * `crates/market-engine/src/recorder.rs` — settings env, lease/touch, live recording
-    tasks consuming TradePort frames (coverage-segment semantics reuse `seconds.rs`),
-    backfill (DayArchive hook trait defined here, implemented in slice 3), retention
-    prune, single-writer serialization (dedicated tokio task + channel).
-  * **Parent design decision (confirmed)**: the touch hook rides Rust's per-series
-    `SharedFeed` lease points — equivalence: Python's "feed session produces candles
-    → touch(lease_ms ~5min)" ≈ "the series is actively in use". Plus the always-on
-    env list and startup backfill of archived instruments. Python contract:
-    `RecorderSettings{lease_ms, flush_interval_ms, backfill_max_calls=20,
-    max_instruments=16, retention=trade_bar_retention_days(30d), always}` from
-    `bootstrap._trade_recorder` (L662-709) ← `settings.py` `JOSEPH_TRADE_*` envs
-    (read exact names there); day archives per-venue env switches. Segment semantics:
-    a second is complete once delivery is proven past it (any frame minus grace);
-    un-backfillable outages END segments (the archive never bridges).
-  * Test mirrors: `test_recorded_trades.py` (321), `test_trade_archive.py` (277),
-    `test_trade_recorder.py` (905, injected clock/sleep/fake ports), wiring (147);
-    compat: Python writes → Rust reads and the reverse.
-* **Slice 3 — serving + day files** (~2–2.6k): archive seconds-history seeding under
-  `Aggregated`, true-delta enrichment on REST + stream finals (delta venues, ≤4s wait
-  for the recorder), `venue_status` trade_delta flags + recording notes. Day files:
-  `binance_vision` (data.binance.vision zip+CSV+sha256 — zip dep new, sha2 present),
-  `bitget_archive` (getPublicDataV2 + zip parts, UTC+8 day boundary, 1D-kline
-  verification, 429 throttle), `lighter_archive` (AWS Parquet Range/If-Match —
-  **arrow/parquet dep is the heaviest; splittable/deferrable per venue**).
-  Tests: `test_recorded_service.py` (203), day-file tests (395/415/830 — Python uses
-  synthetic zip/pyarrow + respx doubles + opt-in network suite).
-  **Infra note**: `deploy/docker-compose.rust-market-service.yml` needs
-  `JOSEPH_TRADE_*` passthrough (deploy/.env already carries values).
-* **Slice 4/5 — adjacent families** (full-parity reading): alpaca US-seconds
-  (`us_trade_bars.py` 841 lines, classified delta, 30min on-demand; Rust alpaca has
-  KLINES only, no TradePort) and TWSE/TPEx recorded minutes (`sparse.rs` exists
-  store-side; the engine never reads it). Deriv native 10m micro-fix rides along.
-* **Docs batch at the end**: gap-list updates as slices land; this document retired
-  or folded into RUST_WORKSPACE.md.
+Discovery essentials kept for reference: record venues =
+binance/bitget/hyperliquid/lighter/mexc (native trade stream,
+non-classified-delta); true-delta venues = bitget/hyperliquid/lighter/mexc
+(binance klines carry native taker volume); bybit/okx/coinbase/kraken/deriv
+have neither side's feature (parity); the fullstack seconds test covers the
+MOCK venue only (demo.rs synthetic trades) — the live path is exercised by
+the engine tests replaying captured venue frames (`5c82f5c1`, `9a18d194`).
 
-Discovery details (venue×feature matrix, pipeline mapping, per-slice file maps) live
-in the mission's discovery transcript and were summarized into the slice briefs; the
-matrix essentials: record venues = binance/bitget/hyperliquid/lighter/mexc (native
-trade stream, non-classified-delta); true-delta venues = bitget/hyperliquid/lighter/
-mexc (binance klines carry native taker volume); bybit/okx/coinbase/kraken/deriv have
-neither side's feature (parity); the fullstack seconds test covers the MOCK venue only
-(demo.rs synthetic trades) — it never exercised the live path.
+## Environment and disciplines (read before continuing the work)
 
-## Environment and disciplines (read before resuming)
+The mission phase ended 2026-12-22; these disciplines carry over to any
+follow-up work on the Rust stack.
 
 * Repo `/home/apoman123/joseph-platform` (native Linux, moved from the Windows
   machine on 2026-12-21; the old Windows paths and tooling no longer apply).
@@ -194,10 +207,20 @@ neither side's feature (parity); the fullstack seconds test covers the MOCK venu
 * Terminal vitest (`pnpm test`) is load-flaky (219 workers, 5 s timeouts):
   judge failures on a quiet machine, and check CI history for an
   identical-code green run before chasing a "regression".
+* The Rust live-alert forming-bar tests
+  (`script_alert_fires_on_the_forming_bar` and
+  `plot_condition_fires_on_the_forming_bar` in
+  `crates/market-engine/tests/live_alerts.rs`) are load-flaky too: a dual
+  candle-source race can miss the forming bar under parallel load.
+  Isolated re-runs pass (2026-12-22: 1/1 verified on the mission machine;
+  the terminal wave reported 10/10 isolated) — judge them on a quiet
+  machine like the vitest suite, not as regressions.
 * gitleaks: not installed here; the CI security workflow covers the
   full-history scans.
-* Agent ownership rule: agents own their slice's modules/tests, REPORT main.rs
-  seams (the parent wires), never touch docs/joseph-terminal/Python.
+* Agent ownership rule (slice-phase discipline): agents own their slice's
+  modules/tests, REPORT main.rs
+  seams (the parent wires), never touch docs/joseph-terminal/Python. (The
+  2026-12-22 docs batch was the sanctioned exception for docs.)
 * Fullstack e2e local run: `cd joseph-terminal/apps/web && pnpm test:e2e:fullstack`
   (~3 min; engines binaries must be rebuilt first: `cargo build --locked
   -p joseph-market-engine -p joseph-execution-engine --bins`). Screenshots and

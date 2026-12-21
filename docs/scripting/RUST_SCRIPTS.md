@@ -10,8 +10,11 @@ the [overview](README.md) first. Rust and Python scripts can run side by side.
 > **Status.** The SDK, the runner and the build helper exist as crates
 > (migration stage 4). The Rust Market service installs built modules as
 > catalog scripts (see [Installing a module](#installing-a-module)); tenant
-> `/v1/scripts` versions accept Python source and, with `language: "pine"`,
-> [Pine Script](PINE_SCRIPTS.md), not Rust modules.
+> `/v1/scripts` versions accept Python source, with `language: "pine"`
+> [Pine Script](PINE_SCRIPTS.md), and with `language: "rust"` Rust source —
+> validation compiles it in the offline build sandbox and runs execute
+> through the existing Wasm paths, no Docker needed
+> ([Tenant Rust source](#tenant-rust-source)).
 
 ## Contents
 
@@ -25,6 +28,8 @@ the [overview](README.md) first. Rust and Python scripts can run side by side.
 - [Filters](#filters)
 - [Built-in indicators](#built-in-indicators)
 - [Building a guest](#building-a-guest)
+- [Installing a module](#installing-a-module)
+- [Tenant Rust source](#tenant-rust-source)
 - [Running a job](#running-a-job)
 - [Limits](#limits)
 - [Differences from Python](#differences-from-python)
@@ -352,6 +357,51 @@ batch stream, scans and strategy activations. Integer input bounds of an
 integer input are listed as integers. The Python Market service does not
 load Wasm modules.
 
+## Tenant Rust source
+
+A tenant `/v1/scripts` version may carry `language: "rust"` source
+(`35c9e6ed`). Validation is compilation: the source is built into
+`wasm32-unknown-unknown` by the build sandbox, the stored version takes
+its shape from the module's manifest with the platform's content-hash
+identity, and runs execute through the existing Wasm paths — fuel, wall
+clock, memory and size bounds, no host imports — so no Docker runtime is
+involved. The engine reports the sandbox as `rust_enabled` beside the
+Docker runtime in the script list, and the editor grows a Rust language
+branch that gates on the flag (`dfc11ee4`). Without the sandbox the
+service refuses a Rust version with an actionable message instead of
+compiling anything.
+
+A deployment opts in with the `JOSEPH_SCRIPT_RUST_*` switches; with no
+`JOSEPH_SCRIPT_RUST_DIR` tenant Rust scripts stay off:
+
+| Switch | Default | Effect |
+| --- | --- | --- |
+| `JOSEPH_SCRIPT_RUST_DIR` | unset (off) | The build sandbox's root: its `modules`, `build` and `target` directories. |
+| `JOSEPH_SCRIPT_RUST_SDK` | the repository's `joseph-script-sdk` copy | The SDK crate directory the guests depend on. |
+| `JOSEPH_SCRIPT_RUST_BUILD_DIR` | `<dir>/build` | Root of the single-use build work directories. |
+| `JOSEPH_SCRIPT_RUST_TOOLCHAIN` | the service's own cargo | The rustup toolchain that compiles the guests. |
+| `JOSEPH_SCRIPT_RUST_TIMEOUT_S` | 300 (10–1800) | Wall-clock limit of one build; the whole cargo process tree is killed past it. |
+| `JOSEPH_SCRIPT_RUST_WORKERS` | 2 (1–16) | Builds in flight. |
+| `JOSEPH_SCRIPT_RUST_MEMORY_MB` | 4096 | Address-space backstop per build process (MiB, `RLIMIT_AS` on Unix; `RLIMIT_CPU` ends a runaway compile). |
+
+The bounds: one tenant source holds at most 64 KiB, the Python service's
+`ScriptInput.source` bound, refused before cargo starts; the build runs
+`cargo build --release --target wasm32-unknown-unknown --locked --offline`
+in a fresh single-use work directory that is removed afterwards — the
+network is never touched, the machine-dependent flags are scrubbed, and
+the guest depends on the script SDK alone, so a build can neither reach
+another tenant's files nor change what the SDK graph compiles to; and the
+build must produce a single `.wasm` within 32 MiB, the same module bound
+as installed guests ([Limits](#limits)). Compiled modules are cached (at
+most 64 in memory), keyed by the version's content hash.
+
+The guest is a single-crate guest implementing one of the four roles the
+SDK exports; the `library` kind the Python `ScriptKind` accepts is refused,
+and the stored version's declaration-derived fields are overwritten from
+the module on save. A script's language cannot change afterwards —
+"a script's language cannot change; create a new script" is the platform's
+answer (`scripts/tenant.rs`), in both directions.
+
 ## Running a job
 
 ```rust
@@ -411,7 +461,7 @@ new store and instance, so no state survives between jobs or tenants.
 
 ## Examples and tests
 
-`crates/script-sdk/guests/` is a separate workspace with one example per role — 27 crates today. The role examples: `indicator-ema`, `indicator-visuals` (one object of every visual category), `indicator-inputs` (one input of every typed kind, with UI parameters), `alert-cross`, `strategy-cross` (the original entry and close calls), `strategy-orders` (the order API: a limit entry, an exit bracket with a trailing stop, declared properties), `strategy-htf` (a higher-timeframe filter through a declared request), `strategy-readers` (the Pine-named aggregate readers, plotted), `order-alerts` (the order-level alert arguments, shared with its Python and Pine twins), `filter-trend` and `limits-probe` (which breaks each limit on purpose). The remaining strategy guests cover the broker emulator's corners: fills and cancels (`strategy-calc-on-fills`, `strategy-cancel`, `strategy-close-any`, `strategy-close-fifo`), commissions (`strategy-commission-per-contract`, `strategy-commission-per-order`), netting and reversals (`strategy-netting`, `strategy-reversal`), order types and OCA groups (`strategy-order-types`), risk rules (`strategy-risk-direction`, `strategy-risk-drawdown`, `strategy-risk-halts`), sessions (`strategy-session`) and position sizing (`strategy-sizing-cash`, `strategy-sizing-fixed`, `strategy-sizing-percent`). The
+`crates/script-sdk/guests/` is a separate workspace with one example per role — 28 crates today. The role examples: `indicator-ema`, `indicator-visuals` (one object of every visual category), `indicator-inputs` (one input of every typed kind, with UI parameters), `indicator-correlation` (the cross-symbol peer request paired with the `correlation` built-in — deliberately without a Python twin, see below), `alert-cross`, `strategy-cross` (the original entry and close calls), `strategy-orders` (the order API: a limit entry, an exit bracket with a trailing stop, declared properties), `strategy-htf` (a higher-timeframe filter through a declared request), `strategy-readers` (the Pine-named aggregate readers, plotted), `order-alerts` (the order-level alert arguments, shared with its Python and Pine twins), `filter-trend` and `limits-probe` (which breaks each limit on purpose). The remaining strategy guests cover the broker emulator's corners: fills and cancels (`strategy-calc-on-fills`, `strategy-cancel`, `strategy-close-any`, `strategy-close-fifo`), commissions (`strategy-commission-per-contract`, `strategy-commission-per-order`), netting and reversals (`strategy-netting`, `strategy-reversal`), order types and OCA groups (`strategy-order-types`), risk rules (`strategy-risk-direction`, `strategy-risk-drawdown`, `strategy-risk-halts`), sessions (`strategy-session`) and position sizing (`strategy-sizing-cash`, `strategy-sizing-fixed`, `strategy-sizing-percent`). The
 integration tests in `crates/script-runner/tests/guests.rs` build these
 guests and check:
 
@@ -420,7 +470,7 @@ guests and check:
 - the job and module checks;
 - the language matrix.
 
-For the matrix, each guest has a Python twin in `crates/script-runner/tests/parity/`, and 20 of them also have a Pine twin (`.pine`), which `joseph-pine-host` compiles and the tests check input by input against the other two languages — the matrix spans Rust, Python and Pine ([ADR 0012](../adr/0012-strategy-backtests-from-strategy-scripts.md)). `generate.py` runs the twins through
+For the matrix, every guest but one has a Python twin in `crates/script-runner/tests/parity/` — 27 of the 28 — and 20 of them also have a Pine twin (`.pine`), which `joseph-pine-host` compiles and the tests check input by input against the other two languages — the matrix spans Rust, Python and Pine ([ADR 0012](../adr/0012-strategy-backtests-from-strategy-scripts.md)). The exception is `indicator-correlation`: the Python `ta` binding is single-series and cannot feed the `correlation` built-in a second symbol, so the guest is the example of the peer-symbol path, not a catalog twin (`477712ba`); the engine test runs it on the DEMO venue end to end (`crates/market-engine/tests/scripts_wasm.rs`). `generate.py` runs the twins through
 the Python runner's worker (`joseph.scripts.worker.evaluate`) in process and
 records the outputs in `expected.json`. The test compares the Rust outputs
 with them on the same bars. After changing a twin, regenerate the file from

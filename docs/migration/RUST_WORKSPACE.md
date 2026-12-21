@@ -37,7 +37,7 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | --- | --- | --- |
 | `JOSEPH_RUST_BIND` | `127.0.0.1:8040` | Listen address for the validation server. |
 | `JOSEPH_RUST_SOURCE` | `fixture` | Synthetic Binance candles report `DEMO`. Set `mock` for the Market service's deterministic DEMO venue (see [DEMO venue](#demo-venue)), or `live` to read the public venue feeds without credentials. `binance` is an alias of `live`. |
-| `JOSEPH_RUST_VENUES` | `binance,bybit,okx,coinbase,kraken,hyperliquid` | Comma-separated venues served in `live` mode, in search-rank order. `bitget`, `mexc`, `lighter` and `deriv` are also available; add `twse`, `tpex`, `nasdaq`, `nyse`, `cboe` or `treasury` to serve equities and rates, and `nse` (needs `JOSEPH_YAHOO_ENABLED`) for NSE India. Other venues return `NOT_FOUND`. The fixture source serves `binance`. Listed crypto markets of every venue but Deriv also serve order books. |
+| `JOSEPH_RUST_VENUES` | `binance,bybit,okx,coinbase,kraken,hyperliquid` | Comma-separated venues served in `live` mode, in search-rank order. `bitget`, `mexc`, `lighter` and `deriv` are also available; add `twse`, `tpex`, `nasdaq`, `nyse`, `cboe` or `treasury` to serve equities and rates, and `nse` (needs `JOSEPH_YAHOO_ENABLED`) for NSE India. Other venues return `NOT_FOUND`. The fixture source serves `binance`. Listed crypto markets of every venue but Deriv also serve order books. The six-venue default is deliberate, not a gap: the Rust Compose stack defaults to these crypto venues while the Python Compose stack defaults to twelve (`JOSEPH_ENABLED_VENUES`); each compose file is self-consistent with its service. The exchange venues' instrument listings are catalog-fed behind their provider gates — the three US venues list from the shared Nasdaq-Trader directory only with their Alpaca keys, and TWSE/TPEx only with Fugle as the configured data source and a Fugle key configured, as Python's `active_venues` gating does (`live_sources` in `catalog.rs`). |
 | `JOSEPH_TW_DATA_SOURCE` | `twse` | `twse` reads the official TWSE and TPEx daily reports. `fugle` reads Fugle for every Taiwan timeframe. |
 | `JOSEPH_FUGLE_API_KEY` | Unset | Fugle market-data key, or `JOSEPH_FUGLE_API_KEY_FILE` naming a file that holds it. |
 | `JOSEPH_FUGLE_ADJUSTED_DAILY` | `true` | `1`, `true`, `yes` or `on` serves Fugle history on its confirmed corporate-action basis (`ALL`) at every timeframe. Any other value serves raw prices (`RAW`). Live quotes and volume stay native. |
@@ -285,7 +285,7 @@ define the shapes.
 | `GET /v1/candles` | Returns a `CandleBatch` with gaps and the price basis. `REPLAY` returns `MISSING_DATA`. A venue that is not enabled returns `NOT_FOUND`. |
 | `GET /v1/market/snapshot` | Returns a `MarketSnapshot`, cached for one second. On Binance, Bybit, OKX, Coinbase, Kraken, Hyperliquid, Bitget, MEXC, Lighter and Deriv it is the Python adapter's snapshot, built from the same venue ticker endpoints with the same fields (last, mark, index, best bid and ask, 24-hour statistics, funding, open interest, feed state and source); `tools/market_snapshot_goldens.py` records Python's output for the fixtures in `joseph-market-engine/fixtures/snapshots/`, which the Rust tests replay. While the instrument's live order book is open (see [order books](#order-books)), its best bid and ask replace the ticker's, in both services. An instrument the venue's refreshed catalog does not list answers `NOT_FOUND` without a venue request, as in Python; a ticker without data answers `MISSING_DATA` and a malformed venue reply `VENUE_UNAVAILABLE` in both services. Other venues derive the last price and rolling 24-hour change, volume and turnover from the newest 288 five-minute bars and leave the rest `null`. The DEMO venue builds complete snapshots. |
 | `GET /v1/stream/market` | Serves the resumable market stream described below. |
-| `GET /v1/venues` | Returns a `VenueStatusList`: the DEMO venue, or every enabled keyless crypto venue (Binance, Bybit, OKX, Coinbase, Kraken, Hyperliquid, Bitget, Deriv, MEXC, Lighter). Each lists the Market service's description of the venue (`crates/market-engine/fixtures/v1/venue-capabilities.json`, recorded by `tools/market_v1_goldens.py`) with the market types, native, folded and seconds timeframes this service routes and serves, its live order book (`native_ws_book` and `book_snapshot` where the book router serves the venue; the Market service reports the same), and feed health derived like the Market service's: the worst open stream session, else the venue's REST calls (`DEGRADED` within a minute of an error or while polling, `STALE` after 30 seconds of silence on a stream). Exchange and rate venues are not listed yet. |
+| `GET /v1/venues` | Returns a `VenueStatusList`: the DEMO venue, or every enabled live venue — the keyless crypto venues (Binance, Bybit, OKX, Coinbase, Kraken, Hyperliquid, Bitget, Deriv, MEXC, Lighter) plus the enabled exchange and rate venues (TWSE, TPEx, Nasdaq, NYSE, Cboe, Treasury), listed since `a36d1d42` completed the capabilities fixture to all sixteen venues, recorded from the Python service. Each lists the Market service's description of the venue (`crates/market-engine/fixtures/v1/venue-capabilities.json`, recorded by `tools/market_v1_goldens.py`) with the market types, native, folded and seconds timeframes this service routes and serves, its live order book (`native_ws_book` and `book_snapshot` where the book router serves the venue; the Market service reports the same), and feed health derived like the Market service's: the worst open stream session, else the venue's REST calls (`DEGRADED` within a minute of an error or while polling, `STALE` after 30 seconds of silence on a stream). The exchange venues keep Python's declared timeframes through a venue-scoped aggregated rebuild and the book-flag override the Python merge performs; the recorded-trade venues additionally carry the `trade_delta` capability and the recording notes, as Python's `DerivedBarsAdapter` adds them. |
 | `GET /health` | Public liveness: `status`, `service`, `version`, `demo_only` and the feed state of each reporting venue under `venues`. |
 | `GET /metrics` | Public Prometheus text with the Market service's metric names and help texts; `joseph_http_requests_total` counts requests by route template (`unmatched` for unknown paths) and status. The feed lag, reconnect and revision series are registered but not yet fed by the Rust feeds. |
 
@@ -694,6 +694,8 @@ database URL is set, sees the same configuration as Python's. It adds:
 | `JOSEPH_RUST_INSTRUMENTS_FILE` | unset; a path under `/app/var` seeds the catalog of a fresh database |
 | `JOSEPH_CORS_ORIGINS` | as for the Python service: the Terminal's origin. The service applies the Python CORS policy, and its market stream accepts these origins besides its own pages (Python accepts any origin) |
 | `SSL_CERT_FILE` | `JOSEPH_SMTP_CA_FILE`: a PEM bundle of an internal SMTP CA, added to the e-mail sender's roots |
+| `JOSEPH_TRADE_RECORDING`, `JOSEPH_TRADE_BAR_RETENTION_DAYS`, `JOSEPH_TRADE_RECORD_INSTRUMENTS`, `JOSEPH_TRADE_RECORD_MAX_INSTRUMENTS`, `JOSEPH_TRADE_BACKFILL_MAX_CALLS`, `JOSEPH_TRADE_ARCHIVE_URL` | the trade recorder's settings from `deploy/.env`, with the Python service's defaults (`7e88534f`) |
+| `JOSEPH_BINANCE_ARCHIVE`, `JOSEPH_BINANCE_ARCHIVE_DIR`, `JOSEPH_BITGET_ARCHIVE`, `JOSEPH_BITGET_ARCHIVE_DIR` | the Binance Vision and Bitget day-file trade archives under the market-data volume (`true`, `./var/binance-vision`, `true`, `./var/bitget-archive`). Lighter's parquet archive reads `JOSEPH_LIGHTER_ARCHIVE` (default on) straight from the engine; the compose file does not forward it yet |
 
 Both Market services read and write the same shared tables in the same
 format, so the database moves between them in either direction; run one
@@ -701,15 +703,17 @@ of them at a time (recreating `market` stops the old container first).
 Python's own tables stay as they are while Rust runs, and Rust's candle
 cache stays while Python runs.
 
-What the Rust stack does not serve yet, compared with the Python Market
-service: recorded-trade persistence and the true deltas served from it for
-Bitget, Lighter and MEXC — their live seconds bars are served — and
-instrument metadata from the venues (seed the catalog, above). The Terminal
-answers those routes' 404s as it does for a venue that is not enabled. The
-heatmaps, the MCP server, `feed_health` and the timeframes a venue does not
-natively publish (folded from shorter native bars) are served. The mission's
-working state — slices in flight, the queue and the resumption disciplines —
-lives in [RUST_PARITY_MISSION.md](RUST_PARITY_MISSION.md).
+What the Rust stack serves now, compared with the Python Market service:
+recorded-trade persistence and the true deltas served from it, the TWSE/TPEx
+recorded intraday minutes from the Market Information System with the MIS
+recorder, the Alpaca daily and multiplexed streams and the US seconds bars,
+and the venue instrument listings — TWSE/TPEx parsers, the Nasdaq-Trader
+directory and Treasury — behind the same provider gates as Python
+(`53e69981`, `9aca6aad`, `7e017b1f`, `c19a45cd`, `44f316bd`, `81791370`).
+The heatmaps, the MCP server, `feed_health` and the timeframes a venue does
+not natively publish (folded from shorter native bars) are served. The
+mission's record — the slice log and the resumption disciplines — lives in
+[RUST_PARITY_MISSION.md](RUST_PARITY_MISSION.md).
 
 ## Read candle history from Rust
 

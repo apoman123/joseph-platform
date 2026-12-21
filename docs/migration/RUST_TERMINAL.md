@@ -1,5 +1,15 @@
 # The Rust Terminal shell
 
+> **Which terminal does this describe?** This document tracks
+> `crates/terminal-app`, the experimental Rust/Wasm shell served behind a
+> flag — **not** the product Terminal (`joseph-terminal`, the Next.js app
+> users run). Product Terminal features land there first: the nine new
+> chart styles, the news and sentiment widget, the order-flow depth ladder,
+> walk-forward in the Strategy Lab, the watchlist flags and Rust-script
+> editor support (2026-12-21/22 — see
+> [FEATURE_STATUS.md](../FEATURE_STATUS.md)). An "Open" row in the table
+> below is the shell's gap, not the product Terminal's.
+
 `crates/terminal-app` is the first Rust/Wasm Terminal. It is a Leptos
 client-side app that the Rust market server serves behind a flag. The
 Next.js Terminal is unchanged and stays the default. This is the stage 3
