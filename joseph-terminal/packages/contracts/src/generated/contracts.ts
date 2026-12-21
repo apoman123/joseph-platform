@@ -2159,7 +2159,18 @@ export type WatchlistSectionId = string;
  * via the `definition` "ChartType".
  */
 export type ChartType =
-  'candles' | 'bars' | 'line' | 'area' | 'heikin_ashi' | 'renko';
+  | 'candles'
+  | 'bars'
+  | 'line'
+  | 'area'
+  | 'heikin_ashi'
+  | 'renko'
+  | 'hollow_candles'
+  | 'line_markers'
+  | 'step_line'
+  | 'baseline'
+  | 'columns'
+  | 'high_low';
 /**
  * Price axis mode: linear, logarithmic, percent from the first visible bar, or indexed to 100 at the first visible bar.
  *

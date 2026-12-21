@@ -13,6 +13,7 @@
 import {
   ColorType,
   LineStyle,
+  LineType,
   PriceScaleMode,
   TickMarkType,
   type ChartOptions,
@@ -108,11 +109,42 @@ export function seriesStyleFor(
     priceLineVisible: look.lastPriceLine,
     lastValueVisible: look.lastPriceLabel,
   };
+  const candles = {
+    upColor: look.bodyVisible ? c.up : TRANSPARENT,
+    downColor: look.bodyVisible ? c.down : TRANSPARENT,
+    borderVisible: look.bordersVisible,
+    borderUpColor: c.borderUp,
+    borderDownColor: c.borderDown,
+    wickVisible: look.wicksVisible,
+    wickUpColor: c.wickUp,
+    wickDownColor: c.wickDown,
+  };
   switch (chartType) {
     case 'bars':
       return {...common, upColor: c.up, downColor: c.down};
+    case 'hollow_candles':
+      // The hollow variant outlines every rising bar, so borders show even
+      // when the chart hides them.
+      return {...common, ...candles, borderVisible: true};
     case 'line':
       return {...common, color: c.line, lineWidth: look.lineWidth};
+    case 'line_markers':
+      return {
+        ...common,
+        color: c.line,
+        lineWidth: look.lineWidth,
+        pointMarkersVisible: true,
+        // OpenTern caps the radius at 45% of the bar width; the library
+        // takes one radius, so the line-width term stands in for it.
+        pointMarkersRadius: look.lineWidth + 1.5,
+      };
+    case 'step_line':
+      return {
+        ...common,
+        color: c.line,
+        lineWidth: look.lineWidth,
+        lineType: LineType.WithSteps,
+      };
     case 'area':
       return {
         ...common,
@@ -121,18 +153,33 @@ export function seriesStyleFor(
         topColor: withAlpha(c.line, 0.28),
         bottomColor: withAlpha(c.line, 0.02),
       };
-    default:
+    case 'baseline':
+      // The carrier line stays invisible: the paint pass draws the split
+      // line, the fills and the level. The price line colour keeps the last
+      // price line and label visible.
       return {
         ...common,
-        upColor: look.bodyVisible ? c.up : TRANSPARENT,
-        downColor: look.bodyVisible ? c.down : TRANSPARENT,
-        borderVisible: look.bordersVisible,
-        borderUpColor: c.borderUp,
-        borderDownColor: c.borderDown,
-        wickVisible: look.wicksVisible,
-        wickUpColor: c.wickUp,
-        wickDownColor: c.wickDown,
+        color: TRANSPARENT,
+        lineWidth: look.lineWidth,
+        priceLineColor: c.line,
       };
+    case 'columns':
+      // Every column carries its own colour; this is the fallback.
+      return {...common, color: c.up};
+    case 'high_low':
+      // The carrier draws nothing: bodies, borders and wicks stay hidden
+      // and the paint pass draws the bars. The price line colour keeps the
+      // last price line and label visible.
+      return {
+        ...common,
+        upColor: TRANSPARENT,
+        downColor: TRANSPARENT,
+        borderVisible: false,
+        wickVisible: false,
+        priceLineColor: c.line,
+      };
+    default:
+      return {...common, ...candles};
   }
 }
 

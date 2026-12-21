@@ -217,7 +217,13 @@
         "line",
         "area",
         "heikin_ashi",
-        "renko"
+        "renko",
+        "hollow_candles",
+        "line_markers",
+        "step_line",
+        "baseline",
+        "columns",
+        "high_low"
       ]
     },
     "PriceScaleMode": {

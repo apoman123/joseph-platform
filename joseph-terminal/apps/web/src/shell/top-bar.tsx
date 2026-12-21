@@ -66,9 +66,15 @@ import {TimeframeControl} from './timeframe-menu';
 /** Chart types in menu order, with their labels. */
 const CHART_TYPES: ReadonlyArray<[ChartType, string]> = [
   ['candles', 'Candles'],
+  ['hollow_candles', 'Hollow Candles'],
   ['bars', 'Bars'],
+  ['columns', 'Columns'],
   ['line', 'Line'],
+  ['line_markers', 'Line with Markers'],
+  ['step_line', 'Step Line'],
   ['area', 'Area'],
+  ['baseline', 'Baseline'],
+  ['high_low', 'High-Low'],
   ['heikin_ashi', 'Heikin Ashi'],
   ['renko', 'Renko'],
 ];

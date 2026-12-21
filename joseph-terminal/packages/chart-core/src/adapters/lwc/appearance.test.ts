@@ -10,7 +10,12 @@
  */
 
 import type {BarCalendar} from '@joseph/contracts';
-import {ColorType, LineStyle, PriceScaleMode} from 'lightweight-charts';
+import {
+  ColorType,
+  LineStyle,
+  LineType,
+  PriceScaleMode,
+} from 'lightweight-charts';
 import {describe, expect, it} from 'vitest';
 import {barRises, defaultAppearance, labelTimeZone} from '../../appearance';
 import type {ChartAppearance, ChartBar} from '../../chart-port';
@@ -125,6 +130,37 @@ describe('seriesStyleFor', () => {
         topColor: 'rgba(51, 102, 153, 0.28)',
       })
     );
+  });
+
+  it('outlines hollow candles and hides the high-low carrier', () => {
+    const hollow = seriesStyleFor('hollow_candles', look());
+    // The hollow variant needs borders even when the chart hides them.
+    expect(hollow.borderVisible).toBe(true);
+    expect(hollow.wickVisible).toBe(true);
+    const highLow = seriesStyleFor('high_low', look());
+    expect(highLow.upColor).toBe('rgba(0, 0, 0, 0)');
+    expect(highLow.downColor).toBe('rgba(0, 0, 0, 0)');
+    expect(highLow.borderVisible).toBe(false);
+    expect(highLow.wickVisible).toBe(false);
+    // The price line colour keeps the last price line and label visible.
+    expect(highLow.priceLineColor).toBe(look().colors.line);
+  });
+
+  it('marks the line variants, steps them and hides the baseline carrier', () => {
+    const markers = seriesStyleFor('line_markers', look({lineWidth: 2}));
+    expect(markers.pointMarkersVisible).toBe(true);
+    expect(markers.pointMarkersRadius).toBe(3.5);
+    expect(markers.color).toBe(look().colors.line);
+    expect(seriesStyleFor('step_line', look()).lineType).toBe(
+      LineType.WithSteps
+    );
+    const baseline = seriesStyleFor('baseline', look());
+    expect(baseline.color).toBe('rgba(0, 0, 0, 0)');
+    expect(baseline.priceLineColor).toBe(look().colors.line);
+  });
+
+  it('falls back to the rising colour for columns', () => {
+    expect(seriesStyleFor('columns', look()).color).toBe(look().colors.up);
   });
 });
 

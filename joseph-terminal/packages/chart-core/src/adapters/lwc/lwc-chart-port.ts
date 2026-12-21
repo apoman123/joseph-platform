@@ -15,7 +15,8 @@
  * markers plugin and series primitives. The pure pieces live in the
  * siblings: pane layout math (`lwc-pane-layout`), appearance mapping to
  * library options (`lwc-chart-options`), boundary conversions
- * (`lwc-conversions`) and series primitives (`lwc-primitives`).
+ * (`lwc-conversions`), render-variant paint (`lwc-render-variants`) and
+ * series primitives (`lwc-primitives`).
  *
  * Conversions at the boundary: port times (UTC ms) become LWC
  * `UTCTimestamp`s (whole seconds) and back; times map to LWC logical bar
@@ -95,6 +96,11 @@ import {
 } from './lwc-chart-options';
 import {indexFor, logicalToX, toLwcMarker, toTime} from './lwc-conversions';
 import {normalizeShares, paneStretchFactors} from './lwc-pane-layout';
+import {
+  drawBaselineVariant,
+  drawHighLowVariant,
+  hollowCandleColors,
+} from './lwc-render-variants';
 import {AxisLabelPrimitive, HostPrimitive} from './lwc-primitives';
 
 export {
@@ -579,7 +585,7 @@ export class LwcChartPort implements ChartPort {
   ): AutoscaleInfo | null {
     const base = original();
     const chart = this.chart;
-    if (!chart || this.look().priceOnly) return base;
+    if (!chart) return base;
     const logical = chart.timeScale().getVisibleLogicalRange();
     if (!logical) return base;
     const fromMs = this.index.toTime(logical.from);
@@ -587,6 +593,22 @@ export class LwcChartPort implements ChartPort {
     if (fromMs === null || toMs === null) return base;
     let min = base?.priceRange?.minValue ?? Number.POSITIVE_INFINITY;
     let max = base?.priceRange?.maxValue ?? Number.NEGATIVE_INFINITY;
+    if (this.config?.chartType === 'columns') {
+      // The histogram pins the scale to its base (zero); columns autoscale
+      // on the closes in view, like OpenTern's line-like styles.
+      const closes = this.visibleCloseRange(fromMs, toMs);
+      if (closes) {
+        min = closes.min;
+        max = closes.max;
+      }
+    }
+    if (!Number.isFinite(min) || !Number.isFinite(max)) return base;
+    if (this.look().priceOnly) {
+      return {
+        priceRange: {minValue: min, maxValue: max},
+        ...(base?.margins ? {margins: base.margins} : {}),
+      };
+    }
     for (const layer of this.canvasLayers.values()) {
       let extent: {min: number; max: number} | null = null;
       try {
@@ -608,6 +630,27 @@ export class LwcChartPort implements ChartPort {
       priceRange: {minValue: min, maxValue: max},
       ...(base?.margins ? {margins: base.margins} : {}),
     };
+  }
+
+  /**
+   * Returns the close range of the bars inside a time window.
+   * @param fromMs Window start (UTC ms).
+   * @param toMs Window end (UTC ms).
+   * @return Minimum and maximum close, or null without bars in the window.
+   */
+  private visibleCloseRange(
+    fromMs: number,
+    toMs: number
+  ): {min: number; max: number} | null {
+    let min = Number.POSITIVE_INFINITY;
+    let max = Number.NEGATIVE_INFINITY;
+    for (const bar of this.bars) {
+      if (bar.timeMs < fromMs) continue;
+      if (bar.timeMs > toMs) break;
+      min = Math.min(min, bar.close);
+      max = Math.max(max, bar.close);
+    }
+    return Number.isFinite(min) && Number.isFinite(max) ? {min, max} : null;
   }
 
   /**
@@ -699,10 +742,16 @@ export class LwcChartPort implements ChartPort {
         this.series = chart.addSeries(BarSeries, common);
         break;
       case 'line':
+      case 'line_markers':
+      case 'step_line':
+      case 'baseline':
         this.series = chart.addSeries(LineSeries, common);
         break;
       case 'area':
         this.series = chart.addSeries(AreaSeries, common);
+        break;
+      case 'columns':
+        this.series = chart.addSeries(HistogramSeries, common);
         break;
       default:
         this.series = chart.addSeries(CandlestickSeries, common);
@@ -1240,22 +1289,37 @@ export class LwcChartPort implements ChartPort {
   }
 
   /**
-   * Converts a bar to the main series data shape (close only for line and
-   * area charts). When bars are coloured on the previous close, each OHLC
-   * point carries its own colours.
+   * Converts a bar to the main series data shape (close only for the
+   * line-like charts; every column carries its own colour). When bars are
+   * coloured on the previous close, each OHLC point carries its own
+   * colours, and hollow candles colour every bar by their hollow rule.
    * @param bar Bar.
    * @param previous Previous displayed bar, or null.
    * @return LWC data point.
    */
   private toSeriesPoint(bar: ChartBar, previous: ChartBar | null = null) {
     const time = toTime(bar.timeMs);
+    const chartType = this.config?.chartType;
     if (
-      this.config?.chartType === 'line' ||
-      this.config?.chartType === 'area'
+      chartType === 'line' ||
+      chartType === 'area' ||
+      chartType === 'line_markers' ||
+      chartType === 'step_line' ||
+      chartType === 'baseline'
     ) {
       return {time, value: bar.close};
     }
     const look = this.look();
+    if (chartType === 'columns') {
+      // OpenTern colours columns against the previous close (the first bar
+      // against its own open), dimmed to 85%.
+      const up = barRises(bar, previous, true);
+      return {
+        time,
+        value: bar.close,
+        color: withAlpha(up ? look.colors.up : look.colors.down, 0.85),
+      };
+    }
     const point = {
       time,
       open: bar.open,
@@ -1263,16 +1327,18 @@ export class LwcChartPort implements ChartPort {
       low: bar.low,
       close: bar.close,
     };
+    // The carrier draws nothing; the paint pass draws the bars.
+    if (chartType === 'high_low') return point;
+    if (chartType === 'hollow_candles') {
+      return {...point, ...hollowCandleColors(bar, previous, look)};
+    }
     if (!look.colorOnPreviousClose) return point;
     const up = barRises(bar, previous, true);
     const c = look.colors;
     const body = up ? c.up : c.down;
     return {
       ...point,
-      color:
-        look.bodyVisible || this.config?.chartType === 'bars'
-          ? body
-          : TRANSPARENT,
+      color: look.bodyVisible || chartType === 'bars' ? body : TRANSPARENT,
       wickColor: up ? c.wickUp : c.wickDown,
       borderColor: up ? c.borderUp : c.borderDown,
     };
@@ -1430,6 +1496,7 @@ export class LwcChartPort implements ChartPort {
     const transform = this.transform();
     if (!transform) return;
     if (!behind) {
+      this.paintRenderVariant(ctx, transform);
       paintOverlays(ctx, [...this.layers.values()], transform, this.theme);
       this.syncTags(transform);
     }
@@ -1445,6 +1512,74 @@ export class LwcChartPort implements ChartPort {
       }
       ctx.restore();
     }
+  }
+
+  /**
+   * Paints the render variants the library cannot draw itself (the baseline
+   * split and the high-low bars) over their invisible carrier series, below
+   * the overlays.
+   * @param ctx Context in CSS pixels.
+   * @param transform Transform of this frame.
+   */
+  private paintRenderVariant(
+    ctx: CanvasRenderingContext2D,
+    transform: CoordinateTransform
+  ): void {
+    const config = this.config;
+    const chart = this.chart;
+    if (!config || !chart) return;
+    if (config.chartType !== 'baseline' && config.chartType !== 'high_low') {
+      return;
+    }
+    const bars = this.variantBars(chart);
+    if (bars.length === 0) return;
+    const look = this.look();
+    if (config.chartType === 'baseline') {
+      drawBaselineVariant(ctx, {
+        bars,
+        transform,
+        colors: look.colors,
+        lineWidth: look.lineWidth,
+      });
+    } else {
+      drawHighLowVariant(ctx, {
+        bars,
+        transform,
+        color: look.colors.line,
+        spacingPx: this.barSpacingPx(transform),
+      });
+    }
+  }
+
+  /**
+   * Returns the bars around the visible range for the render-variant paint,
+   * one extra on each side for partially visible slots.
+   * @param chart Chart.
+   * @return Bars to paint.
+   */
+  private variantBars(chart: IChartApi): ChartBar[] {
+    const range = chart.timeScale().getVisibleLogicalRange();
+    if (!range || !Number.isFinite(range.from) || !Number.isFinite(range.to)) {
+      return [];
+    }
+    const from = Math.max(0, Math.floor(range.from) - 1);
+    const to = Math.min(this.bars.length - 1, Math.ceil(range.to) + 1);
+    return this.bars.slice(from, to + 1);
+  }
+
+  /**
+   * Returns the bar slot width in CSS pixels from two adjacent bars; the
+   * slots are uniform, so any neighbouring pair gives it.
+   * @param transform Transform of this frame.
+   * @return Slot width, or 1 with fewer than two bars.
+   */
+  private barSpacingPx(transform: CoordinateTransform): number {
+    const [first, second] = this.bars;
+    if (!first || !second) return 1;
+    const x0 = transform.timeToX(first.timeMs);
+    const x1 = transform.timeToX(second.timeMs);
+    if (x0 === null || x1 === null) return 1;
+    return Math.abs(x1 - x0);
   }
 
   /**
