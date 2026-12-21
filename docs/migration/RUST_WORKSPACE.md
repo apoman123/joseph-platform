@@ -303,8 +303,10 @@ refetches REST history and subscribes again. Control envelopes
 and `heartbeat` reports the newest sequence. The `signals` channel requires a
 `?token=` and delivers only the token's tenant. An invalid token receives an
 `UNAUTHENTICATED` error, and the server closes the socket with code 1008.
-The Rust service does not publish `feed_health` yet and answers it with
-`UNSUPPORTED`.
+The Rust service publishes `feed_health`: subscribers receive the current
+per-venue health snapshot right after the `subscribed` ack, and every
+transition of the shown state pushes a sequenced `feed.health` update —
+retained and replayed on resume, like candle updates.
 
 ### Seconds bars
 
@@ -697,13 +699,12 @@ Python's own tables stay as they are while Rust runs, and Rust's candle
 cache stays while Python runs.
 
 What the Rust stack does not serve yet, compared with the Python Market
-service: recorded trades and seconds bars, timeframes a venue does not
-publish, `feed_health`, and instrument metadata from the venues (seed the
-catalog, above). The Terminal answers those routes' 404s as it does for a
-venue that is not enabled. The heatmaps and the MCP server are served: the
-engine answers `/mcp` (the Streamable HTTP MCP transport), its OAuth
-protected-resource metadata and the `/v1/terminal/control` browser
-WebSocket, with the base file's MCP connection settings.
+service: recorded-trade persistence and the seconds bars and true deltas
+served from it for Bitget, Lighter and MEXC, and instrument metadata from
+the venues (seed the catalog, above). The Terminal answers those routes'
+404s as it does for a venue that is not enabled. The heatmaps, the MCP
+server, `feed_health` and the timeframes a venue does not natively publish
+(folded from shorter native bars) are served.
 
 ## Read candle history from Rust
 
