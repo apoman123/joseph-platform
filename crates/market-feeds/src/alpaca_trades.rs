@@ -20,11 +20,12 @@
 //! ([`SECONDS_HISTORY_MS`] by default, `JOSEPH_ALPACA_SECONDS_HISTORY_MS`
 //! overrides it) ending at the clock trailing the feed delay and the trade
 //! publish lag, extended over a session close's closing window so the last
-//! bar gets its print. The live stream subscribes to the symbol's trades
-//! and quotes channels over the authenticated Alpaca
-//! WebSocket; a reconnect starts a new coverage segment, quiet bars finalize
-//! after the delivery grace, and the stream gives up after
-//! [`MAX_FAILURES`] consecutive unhealthy connections.
+//! bar gets its print. The live streams subscribe to the symbol's trades
+//! and quotes channels over the multiplexed Alpaca WebSocket shared by
+//! every Alpaca stream, as Python's `AlpacaStream` does: one connection per
+//! endpoint serves every subscription. A reconnect starts a new coverage
+//! segment, quiet bars finalize after the delivery grace, and the stream
+//! gives up after the shared connection's repeated failures.
 //!
 //! [`TradePort`] carries the classified trades (their side is the Lee-Ready
 //! estimate, declared by [`TradeSupport::buy_volume_method`]); sale
@@ -35,21 +36,18 @@
 //! [Alpaca market data](https://docs.alpaca.markets/docs/about-market-data-api)
 
 use crate::{
-    alpaca::{
-        self, Alpaca, Inner, MISSING_KEYS, PAGE_LIMIT, REJECTED_KEYS, TRADE_PUBLISH_LAG_MS,
-        parse_ms, rfc3339, symbol,
-    },
+    alpaca::{self, Alpaca, Inner, PAGE_LIMIT, TRADE_PUBLISH_LAG_MS, parse_ms, rfc3339, symbol},
+    alpaca_stream::{StreamEvent, Subscription},
     classification::{self, LeeReadyClassifier},
     normalize::number_decimal,
     us_trade_bars::{self, TapeTrade},
-    ws,
 };
 use futures_util::{StreamExt, future::BoxFuture};
 use joseph_contracts::{
     BuyVolumeMethod, Candle, FeedState, Instrument, Provider, Source, Transport,
 };
 use joseph_market_core::{
-    CandleCoverage, CandleStream, Clock, MarketError, Series,
+    CandleCoverage, CandleStream, MarketError, Series,
     calendar::{XNYS, for_instrument},
     coverage::candle_coverage,
     seconds::{TradeFrame, TradeFrames, TradePort, TradeSupport},
@@ -57,7 +55,7 @@ use joseph_market_core::{
 };
 use rust_decimal::Decimal;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::time::Duration;
 
 /// Default longest window of seconds bars built on demand, as Python's
@@ -72,16 +70,6 @@ const QUOTE_SEED_MS: u64 = 10_000;
 const GRACE_MS: u64 = 1_500;
 /// Idle period between live finalize passes, as Python's 1 s ticks.
 const TICK: Duration = Duration::from_secs(1);
-/// Longest silence tolerated on the trade stream. Alpaca's server pings keep
-/// the link alive, so this only backs off dead connections.
-const STREAM_IDLE: Duration = Duration::from_secs(90);
-/// A connection up this long was healthy even without trades (a quiet
-/// market), as Python's `ws.HEALTHY_CONNECTION_MS`.
-const HEALTHY_CONNECTION_MS: u64 = 30_000;
-/// Consecutive failed connections before the stream reports the venue down.
-const MAX_FAILURES: u32 = 5;
-/// Largest stream message accepted, as the shared `ws` bound.
-const MAX_STREAM_BYTES: usize = 64 * 1024;
 /// Buckets kept behind the newest one on the live stream, as Python's
 /// default.
 const STREAM_RETENTION_BARS: u64 = 600;
@@ -312,139 +300,71 @@ pub(crate) fn classify(
     Ok(out)
 }
 
-/// One Alpaca stream message that matters to the trade path.
-pub(crate) enum FrameItem {
-    /// A quote of the symbol: `(ts_ms, bid, ask)`.
-    Quote(u64, Option<Decimal>, Option<Decimal>),
-    /// A trade of the symbol.
-    Trade(alpaca::TradeRow),
-    /// A terminal stream error: failed auth, connection limit exceeded or
-    /// insufficient subscription.
-    Error(MarketError),
-}
-
-/// Parses one stream `frame` of `symbol`. Alpaca sends an array of messages;
-/// control messages, other symbols and corrections/cancels carry no trade,
-/// and a frame that does not parse is an error (its trades are lost).
-///
-/// # Args
-///
-/// - `frame`: the received text frame.
-/// - `symbol`: the subscribed symbol.
-///
-/// # Returns
-///
-/// The frame's items, or Unavailable when the frame does not parse.
-pub(crate) fn parse_frame(frame: &str, symbol: &str) -> Result<Vec<FrameItem>, MarketError> {
-    let value: Value = serde_json::from_str(frame).map_err(|_| MarketError::Unavailable)?;
-    let Some(list) = value.as_array() else {
-        return Ok(Vec::new());
-    };
-    let mut out = Vec::new();
-    for message in list {
-        if message.get("T").and_then(Value::as_str) == Some("error") {
-            // 402 auth failed, 406 connection limit exceeded and 409
-            // insufficient subscription cannot heal by retrying.
-            let code = message.get("code").and_then(Value::as_u64).unwrap_or(0);
-            if code == 402 {
-                out.push(FrameItem::Error(MarketError::NotConfigured(REJECTED_KEYS)));
-            } else if matches!(code, 406 | 409) {
-                out.push(FrameItem::Error(MarketError::InvalidRequest(
-                    "alpaca stream subscription does not permit the feed",
-                )));
-            }
-            continue;
-        }
-        if message.get("S").and_then(Value::as_str) != Some(symbol) {
-            continue;
-        }
-        match message.get("T").and_then(Value::as_str).unwrap_or("") {
-            "q" => {
-                let row: QuoteRow = serde_json::from_value(message.clone())
-                    .map_err(|_| MarketError::Unavailable)?;
-                let (ts_ms, bid, ask) = row.parts()?;
-                out.push(FrameItem::Quote(ts_ms, bid, ask));
-            }
-            "t" => {
-                let row: alpaca::TradeRow = serde_json::from_value(message.clone())
-                    .map_err(|_| MarketError::Unavailable)?;
-                out.push(FrameItem::Trade(row));
-            }
-            _ => {}
-        }
-    }
-    Ok(out)
-}
-
-/// Opens the authenticated Alpaca market-data stream of `symbol`, subscribed
-/// to its trades and quotes channels. Python waits for the
-/// ``authenticated`` confirmation frame before subscribing; the shared `ws`
-/// channel sends the subscription right after the handshake, so the auth and
-/// subscribe messages pipeline (Alpaca processes them in order).
-///
-/// # Args
-///
-/// - `inner`: shared Alpaca state.
-/// - `symbol`: the subscribed symbol.
-///
-/// # Returns
-///
-/// The connection's text frames, or NotConfigured without keys.
-async fn open_stream(inner: &Inner, symbol: &str) -> Result<ws::TextFrames, MarketError> {
-    if !inner.config.configured() {
-        return Err(MarketError::NotConfigured(MISSING_KEYS));
-    }
-    let (Some(key_id), Some(secret)) = (&inner.config.key_id, &inner.config.secret_key) else {
-        return Err(MarketError::NotConfigured(MISSING_KEYS));
-    };
-    let auth = json!({
-        "action": "auth",
-        "key": key_id.read(MISSING_KEYS).await?,
-        "secret": secret.read(MISSING_KEYS).await?,
-    });
-    let subscribe = json!({
-        "action": "subscribe",
-        "quotes": [symbol],
-        "trades": [symbol],
-    });
-    let url = format!(
-        "wss://stream.data.alpaca.markets/v2/{}",
-        inner.config.feed.stream()
-    );
-    ws::open_text(
-        ws::Channel {
-            url,
-            subscribe: Some(auth.to_string()),
-            keepalive: None,
-            idle: STREAM_IDLE,
-        },
-        MAX_STREAM_BYTES,
-        vec![subscribe.to_string()],
-    )
-    .await
-}
-
-/// One event of the live seconds stream.
-enum StreamEvent {
-    /// A frame received from the venue.
-    Frame(String),
+/// One wakeup of the live seconds loop.
+enum SecondsEvent {
+    /// An event of the stream subscription.
+    Stream(StreamEvent),
     /// An idle second; Python's ticks finalize quiet bars.
     Tick,
-    /// The connection ended with its error.
-    End(MarketError),
 }
 
-/// Sleeps the reconnect backoff of `failures` attempts: 0.5 s doubling to
-/// 30 s, jittered from the clock like the trade-stream decorator.
+/// The outcome of [`message_trades`] for one stream message.
+enum MessageOutcome {
+    /// The message feeds no trade: a quote, correction or cancel.
+    Ignored,
+    /// The message's classified tape trades.
+    Trades(Vec<TapeTrade>),
+    /// The message's trade does not parse and is lost.
+    Malformed,
+}
+
+/// The outcome of one Alpaca stream message of the trade path, as the
+/// per-message half of Python's frame handling: the connection task
+/// already parsed the frame and routed the message to the subscribers of
+/// its symbol and channels.
 ///
 /// # Args
 ///
-/// - `clock`: receipt clock, for the jitter.
-/// - `failures`: consecutive failed connections.
-async fn backoff(clock: &dyn Clock, failures: u32) {
-    let nominal = (500u64 << (failures.saturating_sub(1)).min(6)).min(30_000);
-    let jitter = 500 + clock.now_ms() % 500;
-    tokio::time::sleep(Duration::from_millis(nominal * jitter / 1_000)).await;
+/// - `payload`: the `q` or `t` stream message.
+/// - `book`: the prevailing-quote book the quotes feed.
+/// - `classifier`: the per-symbol Lee-Ready classifier the trades feed.
+///
+/// # Returns
+///
+/// The classified tape trades of a `t` message, `Ignored` for a quote,
+/// correction or cancel, or `Malformed` for a message whose trade does
+/// not parse (its trade is lost, as the per-connection path lost an
+/// unparsable frame's). A malformed price or stamp inside a structurally
+/// valid row propagates as the error.
+fn message_trades(
+    payload: &Value,
+    book: &mut QuoteBook,
+    classifier: &mut LeeReadyClassifier,
+) -> Result<MessageOutcome, MarketError> {
+    let kind = payload.get("T").and_then(Value::as_str).unwrap_or("");
+    if kind == "q" {
+        let row: QuoteRow = match serde_json::from_value(payload.clone()) {
+            Ok(row) => row,
+            Err(_) => return Ok(MessageOutcome::Malformed),
+        };
+        let (ts_ms, bid, ask) = match row.parts() {
+            Ok(parts) => parts,
+            Err(_) => return Ok(MessageOutcome::Malformed),
+        };
+        book.add(ts_ms, bid, ask);
+        return Ok(MessageOutcome::Ignored);
+    }
+    if kind != "t" {
+        // Corrections and cancels carry no public trade, as Python's
+        // `_trade_stream` ignores them.
+        return Ok(MessageOutcome::Ignored);
+    }
+    let row: alpaca::TradeRow = match serde_json::from_value(payload.clone()) {
+        Ok(row) => row,
+        Err(_) => return Ok(MessageOutcome::Malformed),
+    };
+    let classified = classify(&[row], book, classifier)?;
+    Ok(MessageOutcome::Trades(classified))
 }
 
 /// Rebases stream `candles` to the split-adjusted basis, as Python's
@@ -807,11 +727,14 @@ impl TradePort for Alpaca {
         })
     }
 
-    /// Opens the authenticated Alpaca stream of `instrument`, subscribed to
-    /// its trades and quotes: the quotes feed the Lee-Ready classification
-    /// held per connection, and the frames carry the classified trades.
-    /// Sale conditions do not survive the [`Trade`] contract; the native
-    /// seconds path is the faithful bar builder.
+    /// Opens the Alpaca trade stream of `instrument` over the multiplexed
+    /// connection shared by every Alpaca stream, subscribed to its trades
+    /// and quotes: the quotes feed the Lee-Ready classification held per
+    /// connection, and the messages carry the classified trades. The
+    /// connection survives reconnects, as Python's shared stream does, and
+    /// gives up with its error when the stream ends. Sale conditions do not
+    /// survive the [`Trade`] contract; the native seconds path is the
+    /// faithful bar builder.
     fn connect_trades(
         &self,
         instrument: &Instrument,
@@ -820,56 +743,45 @@ impl TradePort for Alpaca {
         let symbol = symbol(instrument).map(str::to_owned);
         Box::pin(async move {
             let symbol = symbol?;
-            let frames = open_stream(&inner, &symbol).await?;
+            let stream = inner.stream()?;
+            let mut subscription: Subscription = stream.subscribe(&symbol, &["trades", "quotes"]);
             let clock = inner.clock.clone();
             let trades: TradeFrames = Box::pin(async_stream::stream! {
                 let mut book = QuoteBook::default();
                 let mut classifier = LeeReadyClassifier::default();
-                let mut frames = frames;
-                while let Some(frame) = frames.next().await {
+                while let Some(event) = subscription.events().next().await {
                     let now = clock.now_ms();
-                    let items = match frame {
-                        Err(err) => {
-                            yield Err(err);
-                            continue;
-                        }
-                        Ok(text) => match parse_frame(&text, &symbol) {
-                            Ok(items) => items,
-                            Err(_) => {
-                                yield Ok(TradeFrame::Malformed);
-                                continue;
-                            }
-                        },
-                    };
-                    let mut emitted = Vec::new();
-                    let mut failed = None;
-                    for item in items {
-                        match item {
-                            FrameItem::Quote(ts_ms, bid, ask) => book.add(ts_ms, bid, ask),
-                            FrameItem::Trade(row) => {
-                                match classify(&[row], &book, &mut classifier) {
-                                    Ok(classified) => emitted.extend(
-                                        classified
-                                            .into_iter()
-                                            .map(|trade| classified_trade(&trade, now)),
-                                    ),
-                                    Err(err) => {
-                                        failed = Some(err);
-                                        break;
-                                    }
+                    match event {
+                        StreamEvent::Msg(payload) => {
+                            match message_trades(&payload, &mut book, &mut classifier) {
+                                Ok(MessageOutcome::Trades(classified)) => {
+                                    let emitted: Vec<Trade> = classified
+                                        .into_iter()
+                                        .map(|trade| classified_trade(&trade, now))
+                                        .collect();
+                                    yield Ok(TradeFrame::Trades(emitted));
+                                }
+                                Ok(MessageOutcome::Malformed) => {
+                                    yield Ok(TradeFrame::Malformed);
+                                }
+                                Ok(MessageOutcome::Ignored) => {}
+                                Err(err) => {
+                                    yield Err(err);
+                                    break;
                                 }
                             }
-                            FrameItem::Error(err) => {
-                                failed = Some(err);
-                                break;
-                            }
                         }
+                        StreamEvent::Reset(_) => {
+                            // The tick history does not survive a reconnect;
+                            // the quote book does, as Python's stream keeps it.
+                            classifier.reset();
+                        }
+                        StreamEvent::Error(err) => {
+                            yield Err(err);
+                            break;
+                        }
+                        StreamEvent::Frame(_) => {}
                     }
-                    if let Some(err) = failed {
-                        yield Err(err);
-                        break;
-                    }
-                    yield Ok(TradeFrame::Trades(emitted));
                 }
             });
             Ok(trades)
@@ -877,13 +789,18 @@ impl TradePort for Alpaca {
     }
 }
 
-/// Streams the live seconds bars of `series` over the Alpaca trade and quote
-/// stream, as Python's adapter `_seconds_stream`: trades fold into the
-/// session's bars with the sale-condition rules against the prevailing
-/// quotes (Lee-Ready), quiet bars finalize after the delivery grace, a
-/// reconnect starts a new coverage segment, and the stream gives up after
-/// [`MAX_FAILURES`] consecutive unhealthy connections. Bars carry the
-/// split-adjusted basis of the REST history.
+/// Streams the live seconds bars of `series` over the multiplexed Alpaca
+/// connection shared by every Alpaca stream, as Python's adapter
+/// `_seconds_stream`: trades fold into the session's bars with the
+/// sale-condition rules against the prevailing quotes (Lee-Ready), quiet
+/// bars finalize after the delivery grace, and a reconnect starts a new
+/// coverage segment. Bars carry the split-adjusted basis of the REST
+/// history.
+///
+/// Deviations from Python: the Rust `CandleStream` carries no coverage
+/// spans, so the frame delivery proof of the Python coverage has no
+/// counterpart here — the engine repairs closed bars over REST on
+/// (re)connect instead. A malformed message is skipped (Python raises).
 ///
 /// # Args
 ///
@@ -924,131 +841,70 @@ pub(crate) fn seconds_stream(alpaca: &Alpaca, series: Series) -> CandleStream {
         let mut book = QuoteBook::default();
         let mut classifier = LeeReadyClassifier::default();
         let delay = inner.config.feed.delay_ms();
-        let mut failures = 0u32;
-        let mut first = true;
-        loop {
-            let frames = match open_stream(&inner, &symbol).await {
-                Ok(frames) => frames,
-                Err(err) => {
-                    failures += 1;
-                    if failures >= MAX_FAILURES
-                        || !matches!(
-                            err,
-                            MarketError::Unavailable | MarketError::Disconnected | MarketError::RateLimited
-                        )
-                    {
-                        yield Err(err);
-                        return;
-                    }
-                    backoff(inner.clock.as_ref(), failures).await;
-                    continue;
-                }
-            };
-            let connected_at = inner.clock.now_ms();
-            let mut delivered = false;
-            if !first {
-                // A reconnect starts a new coverage segment and forgets the
-                // tick history: nothing is filled across it.
-                builder.start_segment(None);
-                classifier.reset();
-            }
-            first = false;
-            // Idle ticks finalize quiet bars every second, as Python's
-            // `_events` timeouts do; the first follows the first second.
-            type Events = std::pin::Pin<Box<dyn futures_util::Stream<Item = StreamEvent> + Send>>;
-            let connection: Events = Box::pin(async_stream::stream! {
-                let mut frames = frames;
-                while let Some(frame) = frames.next().await {
-                    yield match frame {
-                        Ok(text) => StreamEvent::Frame(text),
-                        Err(err) => StreamEvent::End(err),
-                    };
-                }
-            });
-            let ticks: Events = Box::pin(async_stream::stream! {
-                loop {
-                    tokio::time::sleep(TICK).await;
-                    yield StreamEvent::Tick;
-                }
-            });
-            let mut events = futures_util::stream::SelectAll::new();
-            events.push(connection);
-            events.push(ticks);
-            let mut terminal = None;
-            while let Some(event) = events.next().await {
-                let now = inner.clock.now_ms();
-                let mut candles = Vec::new();
-                match event {
-                    StreamEvent::Tick => {}
-                    StreamEvent::End(err) => {
-                        terminal = Some(err);
-                        break;
-                    }
-                    StreamEvent::Frame(text) => {
-                        let items = match parse_frame(&text, &symbol) {
-                            Ok(items) => items,
-                            // A frame that does not parse proves nothing.
-                            Err(_) => continue,
-                        };
-                        delivered = true;
-                        for item in items {
-                            match item {
-                                FrameItem::Quote(ts_ms, bid, ask) => book.add(ts_ms, bid, ask),
-                                FrameItem::Trade(row) => {
-                                    match classify(&[row], &book, &mut classifier) {
-                                        Ok(classified) => {
-                                            candles.extend(builder.add(&classified, now));
-                                        }
-                                        Err(err) => {
-                                            terminal = Some(err);
-                                            break;
-                                        }
-                                    }
-                                }
-                                FrameItem::Error(err) => {
-                                    terminal = Some(err);
-                                    break;
-                                }
-                            }
-                        }
-                        if terminal.is_some() {
-                            break;
-                        }
-                    }
-                }
-                // Python finalizes on every frame and idle tick.
-                let proven = now.saturating_sub(delay + GRACE_MS);
-                candles.extend(builder.finalize_through(proven, now));
-                if candles.is_empty() {
-                    continue;
-                }
-                match adjust(&inner, candles, &instrument).await {
-                    Ok(adjusted) => {
-                        for candle in adjusted {
-                            yield Ok(candle);
-                        }
-                    }
-                    Err(err) => {
-                        yield Err(err);
-                        return;
-                    }
-                }
-            }
-            // A terminal error (failed auth, insufficient subscription) ends
-            // the stream; anything else counts as a failed connection.
-            if let Some(err) = terminal {
+        let stream = match inner.stream() {
+            Ok(stream) => stream,
+            Err(err) => {
                 yield Err(err);
                 return;
             }
+        };
+        let mut subscription: Subscription = stream.subscribe(&symbol, &["trades", "quotes"]);
+        loop {
+            // The subscription's events plus 1 s idle ticks, as Python's
+            // `_events` timeouts; the first tick follows the first second.
+            let event = tokio::select! {
+                received = subscription.events().next() => match received {
+                    Some(event) => SecondsEvent::Stream(event),
+                    None => return,
+                },
+                _ = tokio::time::sleep(TICK) => SecondsEvent::Tick,
+            };
             let now = inner.clock.now_ms();
-            let healthy = delivered
-                || now.saturating_sub(connected_at) >= HEALTHY_CONNECTION_MS;
-            failures = if healthy { 0 } else { failures + 1 };
-            if failures >= MAX_FAILURES {
-                yield Err(MarketError::Disconnected);
-                return;
+            let mut candles = Vec::new();
+            match event {
+                SecondsEvent::Tick | SecondsEvent::Stream(StreamEvent::Frame(_)) => {
+                    // Python finalizes quiet bars on every frame and idle
+                    // tick.
+                    let proven = now.saturating_sub(delay + GRACE_MS);
+                    candles.extend(builder.finalize_through(proven, now));
+                }
+                SecondsEvent::Stream(StreamEvent::Reset(_)) => {
+                    // A reconnect starts a new coverage segment.
+                    builder.start_segment(None);
+                    classifier.reset();
+                }
+                SecondsEvent::Stream(StreamEvent::Error(err)) => {
+                    yield Err(err);
+                    return;
+                }
+                SecondsEvent::Stream(StreamEvent::Msg(payload)) => {
+                    match message_trades(&payload, &mut book, &mut classifier) {
+                        Ok(MessageOutcome::Trades(classified)) => {
+                            candles.extend(builder.add(&classified, now));
+                        }
+                        // A message that does not parse proves nothing.
+                        Ok(MessageOutcome::Ignored | MessageOutcome::Malformed) => {}
+                        Err(err) => {
+                            yield Err(err);
+                            return;
+                        }
+                    }
+                }
             }
-            backoff(inner.clock.as_ref(), failures).await;
+            if candles.is_empty() {
+                continue;
+            }
+            match adjust(&inner, candles, &instrument).await {
+                Ok(adjusted) => {
+                    for candle in adjusted {
+                        yield Ok(candle);
+                    }
+                }
+                Err(err) => {
+                    yield Err(err);
+                    return;
+                }
+            }
         }
     })
 }
@@ -1056,9 +912,31 @@ pub(crate) fn seconds_stream(alpaca: &Alpaca, series: Series) -> CandleStream {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        alpaca::{Alpaca, AlpacaConfig, AlpacaEndpoints, Feed, lock},
+        credentials::Secret,
+    };
+    use futures_util::SinkExt;
+    use joseph_contracts::Timeframe;
+    use joseph_market_core::Clock;
+    use serde_json::json;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use tokio::net::TcpListener;
+    use tokio_tungstenite::{accept_async, tungstenite::Message};
 
     /// One minute in milliseconds.
     const MINUTE: u64 = 60_000;
+
+    /// Manually advanced UTC clock.
+    struct ManualClock(AtomicU64);
+
+    impl Clock for ManualClock {
+        /// Returns the manually set time.
+        fn now_ms(&self) -> u64 {
+            self.0.load(Ordering::SeqCst)
+        }
+    }
 
     /// Parses RFC 3339 `text` to epoch milliseconds.
     fn ms(text: &str) -> u64 {
@@ -1068,6 +946,87 @@ mod tests {
     /// Parses a decimal string.
     fn dec(text: &str) -> Decimal {
         text.parse().unwrap()
+    }
+
+    /// Returns a configured config on `feed`.
+    fn config(feed: Feed) -> AlpacaConfig {
+        AlpacaConfig {
+            key_id: Some(Secret::Value("kid".into())),
+            secret_key: Some(Secret::Value("sek".into())),
+            feed,
+            seconds_history_ms: SECONDS_HISTORY_MS,
+        }
+    }
+
+    /// Builds the `id` series at `timeframe`.
+    fn series(id: &str, timeframe: Timeframe) -> Series {
+        Series {
+            instrument: id.parse().unwrap(),
+            timeframe,
+        }
+    }
+
+    /// Starts the mock stream server, one scripted connection per accept:
+    /// it authenticates, reads the subscribe and sends the frame array of
+    /// the script, kept open after them.
+    async fn start_ws(scripts: Vec<Vec<Value>>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let scripts = Arc::new(std::sync::Mutex::new(scripts));
+        tokio::spawn(async move {
+            while let Ok((tcp, _)) = listener.accept().await {
+                let scripts = scripts.clone();
+                tokio::spawn(async move {
+                    let Ok(socket) = accept_async(tcp).await else {
+                        return;
+                    };
+                    let mut socket = socket;
+                    // Authenticate, then read the subscribe.
+                    while let Some(Ok(Message::Text(text))) = socket.next().await {
+                        let action = serde_json::from_str::<Value>(&text).ok().and_then(|value| {
+                            value
+                                .get("action")
+                                .and_then(Value::as_str)
+                                .map(str::to_owned)
+                        });
+                        if action.as_deref() == Some("auth") {
+                            let _ = socket
+                                .send(Message::text(
+                                    json!([{"T": "success", "msg": "authenticated"}]).to_string(),
+                                ))
+                                .await;
+                            break;
+                        }
+                    }
+                    let _ = socket.next().await;
+                    let script = {
+                        let mut scripts = lock(&scripts);
+                        if scripts.is_empty() {
+                            return;
+                        }
+                        scripts.remove(0)
+                    };
+                    for frame in &script {
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                        if socket.send(Message::text(frame.to_string())).await.is_err() {
+                            return;
+                        }
+                    }
+                    // Idle: keep the connection until the client leaves.
+                    while socket.next().await.is_some() {}
+                });
+            }
+        });
+        url
+    }
+
+    /// Waits for the next candle of `stream`, within 5 s.
+    async fn next_candle(stream: &mut CandleStream) -> Candle {
+        tokio::time::timeout(Duration::from_secs(5), stream.next())
+            .await
+            .expect("no candle within 5 s")
+            .expect("the stream ended")
+            .expect("the candle failed")
     }
 
     /// Out-of-order quotes are sorted; ties belong to later trades.
@@ -1154,67 +1113,135 @@ mod tests {
         assert!(!to_market_trade(&trade, 7).aggregated);
     }
 
-    /// The stream frames carry the symbol's trades and quotes, and nothing
-    /// else; a broken frame is an error.
+    /// Quotes feed the classification book, trades classify against it and
+    /// messages whose trade does not parse are lost, not fatal.
     #[test]
-    fn parses_stream_frames() {
-        let frame = json!([
-            {"T": "t", "S": "AAPL", "c": ["@"], "i": 1, "p": 230.1, "s": 100,
-             "t": "2026-11-20T14:30:00.500Z", "x": "V", "z": "C"},
-            {"T": "q", "S": "AAPL", "bp": 230.0, "ap": 230.2, "t": "2026-11-20T14:30:00Z"},
-            {"T": "t", "S": "MSFT", "c": ["@"], "i": 2, "p": 1, "s": 1,
-             "t": "2026-11-20T14:30:00Z", "x": "V", "z": "C"},
-            {"T": "success", "msg": "connected"},
-        ])
-        .to_string();
-        let items = parse_frame(&frame, "AAPL").unwrap();
-        assert_eq!(items.len(), 2);
-        assert!(matches!(items[0], FrameItem::Trade(_)));
-        match &items[1] {
-            FrameItem::Quote(ts, bid, ask) => {
-                assert_eq!(*ts, ms("2026-11-20T14:30:00Z"));
-                assert_eq!(*bid, Some(dec("230")));
-                assert_eq!(*ask, Some(dec("230.2")));
+    fn message_trades_feed_the_book_and_lose_malformed() {
+        let mut book = QuoteBook::default();
+        let mut classifier = LeeReadyClassifier::default();
+        let quote = json!({"T": "q", "S": "AAPL", "bp": 100, "ap": 102,
+                           "t": "2026-11-20T14:30:00Z"});
+        assert!(matches!(
+            message_trades(&quote, &mut book, &mut classifier).unwrap(),
+            MessageOutcome::Ignored
+        ));
+        assert_eq!(
+            book.prevailing(ms("2026-11-20T14:30:01Z")),
+            (Some(dec("100")), Some(dec("102")))
+        );
+        let trade = json!({"T": "t", "S": "AAPL", "c": ["@"], "i": 1, "p": 101.5, "s": 100,
+                           "t": "2026-11-20T14:30:01Z", "x": "V", "z": "C"});
+        match message_trades(&trade, &mut book, &mut classifier).unwrap() {
+            MessageOutcome::Trades(classified) => {
+                assert_eq!(classified.len(), 1);
+                assert_eq!(classified[0].side, AggressorSide::Buy);
+                assert_eq!(classified[0].trade_id, "V:1");
             }
-            _ => panic!("expected a quote item"),
+            _ => panic!("expected the classified trade"),
         }
         // Zero sides are absent quotes.
         let zero = json!([{"T": "q", "S": "AAPL", "bp": 0, "ap": 0,
-                           "t": "2026-11-20T14:30:00Z"}])
-        .to_string();
+                           "t": "2026-11-20T14:30:00Z"}])[0]
+            .clone();
         assert!(matches!(
-            parse_frame(&zero, "AAPL").unwrap()[0],
-            FrameItem::Quote(_, None, None)
+            message_trades(&zero, &mut book, &mut classifier).unwrap(),
+            MessageOutcome::Ignored
         ));
-        // Failed auth and insufficient subscription are terminal.
-        let denied =
-            json!([{"T": "error", "code": 409, "msg": "insufficient subscription"}]).to_string();
+        // A trade without the row's fields is lost, not fatal.
+        let broken = json!({"T": "t", "S": "AAPL", "i": 1});
         assert!(matches!(
-            parse_frame(&denied, "AAPL").unwrap()[0],
-            FrameItem::Error(_)
+            message_trades(&broken, &mut book, &mut classifier).unwrap(),
+            MessageOutcome::Malformed
         ));
-        let rejected = json!([{"T": "error", "code": 402, "msg": "auth failed"}]).to_string();
+        // Corrections and cancels carry no public trade.
+        let correction = json!({"T": "c", "S": "AAPL", "i": 1});
         assert!(matches!(
-            parse_frame(&rejected, "AAPL").unwrap()[0],
-            FrameItem::Error(_)
+            message_trades(&correction, &mut book, &mut classifier).unwrap(),
+            MessageOutcome::Ignored
         ));
-        // A transient error carries no trade and keeps the stream alive.
-        let transient = json!([{"T": "error", "code": 500, "msg": "oops"}]).to_string();
-        assert!(parse_frame(&transient, "AAPL").unwrap().is_empty());
-        // A frame that does not parse is an error; an object frame carries none.
-        assert!(parse_frame("{", "AAPL").is_err());
-        assert!(
-            parse_frame(r#"{"T": "success"}"#, "AAPL")
-                .unwrap()
-                .is_empty()
-        );
     }
 
-    /// A trade frame without the symbol's fields is lost, not fatal.
-    #[test]
-    fn malformed_trade_frames_are_errors() {
-        let frame = json!([{"T": "t", "S": "AAPL", "i": 1}]).to_string();
-        assert!(parse_frame(&frame, "AAPL").is_err());
+    /// The seconds stream folds the streamed trades into session seconds
+    /// bars over the shared multiplexed connection: the segment's first
+    /// bucket is partial and never emitted, and the next one finalizes on
+    /// the frame that follows it.
+    #[tokio::test]
+    async fn seconds_stream_builds_bars_over_the_shared_connection() {
+        let day = XNYS.session("2026-11-20".parse().unwrap()).unwrap();
+        let now = day.open_ms + 5 * MINUTE;
+        let ws = start_ws(vec![vec![json!([
+            {"T": "t", "S": "AAPL", "c": ["@"], "i": 1, "p": 100, "s": 100,
+             "t": rfc3339(day.open_ms + 1_000).unwrap(), "x": "V", "z": "C"},
+            {"T": "t", "S": "AAPL", "c": ["@"], "i": 2, "p": 101, "s": 50,
+             "t": rfc3339(day.open_ms + 2_500).unwrap(), "x": "V", "z": "C"},
+        ])]])
+        .await;
+        let clock = Arc::new(ManualClock(AtomicU64::new(now)));
+        let alpaca = Alpaca::new(
+            AlpacaEndpoints {
+                data: "http://127.0.0.1:9".into(),
+                stream: Some(ws),
+            },
+            config(Feed::Sip),
+            clock,
+        )
+        .unwrap();
+        let mut stream = seconds_stream(&alpaca, series("nasdaq:stock:AAPL", Timeframe::Second));
+        let first = next_candle(&mut stream).await;
+        assert_eq!(first.start_ms, day.open_ms + 2_000);
+        assert_eq!(first.close, dec("101"));
+        assert_eq!(first.base_volume, Decimal::from(50));
+        assert!(!first.is_final);
+        // The frame that follows proves the quiet bucket past its grace.
+        let settled = next_candle(&mut stream).await;
+        assert_eq!(settled.start_ms, day.open_ms + 2_000);
+        assert_eq!(settled.close, dec("101"));
+        assert!(settled.is_final);
+        assert_eq!(settled.source.to_string(), "alpaca.trades");
+        drop(stream);
+    }
+
+    /// The trade port stream classifies the shared connection's trades
+    /// against the prevailing quotes and keeps the connection across it.
+    #[tokio::test]
+    async fn connect_trades_classifies_over_the_shared_connection() {
+        let day = XNYS.session("2026-11-20".parse().unwrap()).unwrap();
+        let now = day.open_ms + 5 * MINUTE;
+        let ws = start_ws(vec![vec![
+            json!([{"T": "q", "S": "AAPL", "bp": 100, "ap": 102,
+                    "t": rfc3339(day.open_ms).unwrap()}]),
+            json!([{"T": "t", "S": "AAPL", "c": ["@"], "i": 1, "p": 101.5, "s": 100,
+                    "t": rfc3339(day.open_ms + 1_000).unwrap(), "x": "V", "z": "C"}]),
+        ]])
+        .await;
+        let clock = Arc::new(ManualClock(AtomicU64::new(now)));
+        let alpaca = Alpaca::new(
+            AlpacaEndpoints {
+                data: "http://127.0.0.1:9".into(),
+                stream: Some(ws),
+            },
+            config(Feed::Sip),
+            clock,
+        )
+        .unwrap();
+        let instrument: joseph_contracts::Instrument = "nasdaq:stock:AAPL".parse().unwrap();
+        let mut trades = alpaca.connect_trades(&instrument).await.unwrap();
+        // The quote feeds the book; only the trade yields a frame.
+        let frame = tokio::time::timeout(Duration::from_secs(5), trades.next())
+            .await
+            .expect("no frame within 5 s")
+            .expect("the stream ended")
+            .expect("the frame failed");
+        match frame {
+            TradeFrame::Trades(emitted) => {
+                assert_eq!(emitted.len(), 1);
+                assert_eq!(emitted[0].side, AggressorSide::Buy);
+                assert_eq!(emitted[0].trade_id, "V:1");
+                assert_eq!(emitted[0].quantity, dec("100"));
+            }
+            TradeFrame::Malformed => panic!("expected the classified trade"),
+        }
+        drop(trades);
     }
 
     /// The 30-minute window is the Python default.

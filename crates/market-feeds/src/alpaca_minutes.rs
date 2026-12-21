@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! Alpaca live minute bars, ported from the Python service's adapter
-//! `_minute_stream` and tape module `trade_preview`.
+//! Alpaca live minute and daily bars, ported from the Python service's
+//! adapter `_minute_stream` and `_daily_stream` and the tape module
+//! `trade_preview`.
 //!
 //! The multiplexed stream's `b`/`u` messages carry the authoritative XNYS
 //! minute bars (Alpaca sends one `b` per minute right after it closes, and
@@ -11,6 +12,14 @@
 //! consolidated feed each session's last minute stays open until its closing
 //! window has passed and its condition-`6` prints were read (shared cache
 //! and budget), then the prints fold into it.
+//!
+//! The daily stream carries the `d` messages (Alpaca's current New York day
+//! bar) and the same trade previews into the day bars, seeded from the REST
+//! daily history; weekly and monthly series aggregate the held days into
+//! their newest aggregate on every event. A streamed day bar is never
+//! final while the stream holds it, and the daily stream proves nothing
+//! (Python: "Daily streams prove nothing (their bars are not final while
+//! streamed)").
 //!
 //! Deviations from Python: the Rust `CandleStream` carries no coverage
 //! spans, so the Python proof chain (`StreamCoverage`) and the withheld
@@ -55,6 +64,14 @@ const PREVIEW_SOURCE: Source = Source::provider(Provider::Alpaca, Transport::Tra
 
 /// One wakeup of the live minute loop.
 enum MinuteEvent {
+    /// An event of the stream subscription.
+    Stream(StreamEvent),
+    /// An idle second.
+    Tick,
+}
+
+/// One wakeup of the live daily loop.
+enum DailyEvent {
     /// An event of the stream subscription.
     Stream(StreamEvent),
     /// An idle second.
@@ -549,6 +566,207 @@ pub(crate) fn minute_stream(alpaca: &Alpaca, series: Series) -> CandleStream {
         }
     })
 }
+
+/// Streams the live daily bars of `series` over the multiplexed Alpaca
+/// connection, as Python's adapter `_daily_stream`.
+///
+/// The days are seeded from the REST daily history of the current period
+/// and revised by the `d` messages and the trade previews of the current
+/// New York day; weekly and monthly series aggregate the held days into
+/// their newest aggregate on every event. A reconnect or a new
+/// price-adjustment epoch re-seeds, keeping the current day's native
+/// previews; a streamed day bar is never final while the stream holds it,
+/// and the stream proves nothing (its bars are not final while streamed).
+///
+/// # Args
+///
+/// - `alpaca`: the venue adapter.
+/// - `series`: day, week or month series of one instrument.
+///
+/// # Returns
+///
+/// The live candle stream, ending with its error when the venue is down.
+pub(crate) fn daily_stream(alpaca: &Alpaca, series: Series) -> CandleStream {
+    let inner = alpaca.inner.clone();
+    Box::pin(async_stream::stream! {
+        let symbol = match symbol(&series.instrument) {
+            Ok(symbol) => symbol.to_owned(),
+            Err(err) => {
+                yield Err(err);
+                return;
+            }
+        };
+        let instrument = series.instrument.clone();
+        let timeframe = series.timeframe;
+        let delay = inner.config.feed.delay_ms();
+        let stream = match inner.stream() {
+            Ok(stream) => stream,
+            Err(err) => {
+                yield Err(err);
+                return;
+            }
+        };
+        let mut subscription: Subscription =
+            stream.subscribe(&symbol, &["dailyBars", "statuses", "trades"]);
+        let mut days: BTreeMap<u64, Candle> = BTreeMap::new();
+        let mut last: Option<Candle> = None;
+        let mut seed_epoch: Option<u64> = None;
+        loop {
+            // The subscription's events plus 1 s idle ticks, as Python's
+            // `_events` timeouts; the first tick follows the first second.
+            let event = tokio::select! {
+                received = subscription.events().next() => match received {
+                    Some(event) => DailyEvent::Stream(event),
+                    None => return,
+                },
+                _ = tokio::time::sleep(TICK) => DailyEvent::Tick,
+            };
+            let now = inner.clock.now_ms();
+            let mut message = None;
+            match event {
+                DailyEvent::Stream(StreamEvent::Reset(_)) => {
+                    // A reconnect may have lost daily bars: re-seed below.
+                    seed_epoch = None;
+                }
+                DailyEvent::Stream(StreamEvent::Error(err)) => {
+                    yield Err(err);
+                    return;
+                }
+                DailyEvent::Stream(StreamEvent::Msg(payload)) => message = Some(payload),
+                DailyEvent::Stream(StreamEvent::Frame(_)) | DailyEvent::Tick => {}
+            }
+            // REST seeds refresh every price-adjustment epoch and after a
+            // reconnect, so cached constituents never cross a
+            // corporate-action basis; the current day's native previews
+            // survive the refresh.
+            let epoch = now / REFRESH_MS;
+            if seed_epoch != Some(epoch) {
+                let Some(start) = XNYS.floor(timeframe, now) else {
+                    yield Err(MarketError::Unavailable);
+                    return;
+                };
+                let fetched = match inner.days(&instrument, start, now.saturating_add(1)).await {
+                    Ok(fetched) => fetched,
+                    Err(err) => {
+                        yield Err(err);
+                        return;
+                    }
+                };
+                let today = match ny_date(now) {
+                    Ok(today) => today,
+                    Err(err) => {
+                        yield Err(err);
+                        return;
+                    }
+                };
+                let current_day: BTreeMap<u64, Candle> = days
+                    .into_iter()
+                    .filter(|(start, bar)| {
+                        ny_date(*start).is_ok_and(|day| day == today) && !bar.is_final
+                    })
+                    .collect();
+                days = fetched.rows.into_iter().map(|bar| (bar.start_ms, bar)).collect();
+                days.extend(current_day);
+                seed_epoch = Some(epoch);
+            }
+            if let Some(payload) = message {
+                let kind = payload.get("T").and_then(Value::as_str).unwrap_or("");
+                if kind == "d" {
+                    let row: BarRow = match serde_json::from_value(payload.clone()) {
+                        Ok(row) => row,
+                        // A malformed message proves nothing; skip it.
+                        Err(_) => continue,
+                    };
+                    let update = match Inner::daily_bar(&instrument, &row, now, delay, WS) {
+                        Ok(update) => update,
+                        Err(err) => {
+                            yield Err(err);
+                            return;
+                        }
+                    };
+                    if let Some(update) = update {
+                        // Streamed bars are raw; the REST history is
+                        // split-adjusted.
+                        let adjusted = match inner.normalizer.adjust(
+                            vec![update],
+                            &XNYS,
+                            |start, end| inner.daily_price_factors(&instrument, start, end),
+                            true,
+                        ).await {
+                            Ok(adjusted) => adjusted,
+                            Err(err) => {
+                                yield Err(err);
+                                return;
+                            }
+                        };
+                        if let Some(update) = adjusted.into_iter().next() {
+                            let start = update.start_ms;
+                            // A streamed day bar stays open while the
+                            // stream holds it.
+                            days.insert(start, Candle { is_final: false, ..update });
+                        }
+                    }
+                } else if kind == "t" {
+                    let Some(stamp) = payload.get("t").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    let Ok(ts) = parse_ms(stamp) else {
+                        continue;
+                    };
+                    if XNYS.is_open(ts) {
+                        let Some(start) = XNYS.floor(Timeframe::Day, ts) else {
+                            continue;
+                        };
+                        let preview = match trade_preview(
+                            &payload,
+                            &instrument,
+                            Timeframe::Day,
+                            days.get(&start),
+                            now,
+                        ) {
+                            Ok(preview) => preview,
+                            Err(err) => {
+                                yield Err(err);
+                                return;
+                            }
+                        };
+                        if let Some(preview) = preview {
+                            days.insert(start, preview);
+                        }
+                    }
+                }
+            }
+            if days.is_empty() {
+                continue;
+            }
+            let newest = if timeframe == Timeframe::Day {
+                days.values().next_back().cloned()
+            } else {
+                let covered_to = days
+                    .values()
+                    .filter(|bar| bar.is_final)
+                    .map(|bar| bar.end_ms)
+                    .max()
+                    .unwrap_or(0);
+                let bars: Vec<Candle> = days.values().cloned().collect();
+                match aggregate(&bars, &XNYS, timeframe, now, covered_to, None) {
+                    Ok(aggregated) => aggregated.into_iter().next_back(),
+                    Err(err) => {
+                        yield Err(err);
+                        return;
+                    }
+                }
+            };
+            let Some(newest) = newest else {
+                continue;
+            };
+            if changed_candle(last.as_ref(), &newest) {
+                last = Some(newest.clone());
+                yield Ok(newest);
+            }
+        }
+    })
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -583,13 +801,24 @@ mod tests {
         }
     }
 
-    /// The mock REST state: minute bars and trades per symbol.
+    /// The mock REST state: minute bars, daily bars and trades per symbol.
     #[derive(Default)]
     struct Api {
         /// 1Min bars per symbol.
         minutes: Mutex<HashMap<String, Vec<Value>>>,
+        /// 1Day bars per symbol.
+        days: Mutex<HashMap<String, Vec<Value>>>,
         /// Trades per symbol.
         trades: Mutex<HashMap<String, Vec<Value>>>,
+    }
+
+    /// Parses an Alpaca `start`/`end` parameter: RFC 3339 or a New York date.
+    fn instant(text: &str) -> u64 {
+        if text.len() == 10 {
+            let noon = format!("{text}T12:00:00Z");
+            return XNYS.local_midnight(parse_ms(&noon).unwrap()).unwrap();
+        }
+        parse_ms(text).unwrap()
     }
 
     /// Serves the rows of `kind` for `symbol` inside the inclusive window.
@@ -598,15 +827,12 @@ mod tests {
         Path((symbol, kind)): Path<(String, String)>,
         Query(params): Query<HashMap<String, String>>,
     ) -> Json<Value> {
-        let source = if kind == "trades" {
-            &api.trades
-        } else {
-            &api.minutes
+        let source = match (kind.as_str(), params.get("timeframe").map(String::as_str)) {
+            ("bars", Some("1Day")) => &api.days,
+            ("trades", _) => &api.trades,
+            _ => &api.minutes,
         };
-        let (first, last) = (
-            parse_ms(&params["start"]).unwrap(),
-            parse_ms(&params["end"]).unwrap(),
-        );
+        let (first, last) = (instant(&params["start"]), instant(&params["end"]));
         let rows: Vec<Value> = lock(source)
             .get(&symbol)
             .into_iter()
@@ -898,6 +1124,156 @@ mod tests {
         assert_eq!(folded.trade_count, Some(41));
         assert!(folded.is_final);
         assert_eq!(folded.source.to_string(), "alpaca.ws");
+        drop(stream);
+    }
+
+    /// Gives AAPL one daily bar of the session on 2026-11-20 and returns its
+    /// New York midnight stamp.
+    fn daily_fixture(api: &Api, day: &joseph_market_core::calendar::Session) -> u64 {
+        let midnight = XNYS.local_midnight(day.open_ms).unwrap();
+        lock(&api.days).insert(
+            "AAPL".into(),
+            vec![json!({
+                "t": rfc3339(midnight).unwrap(), "o": 100, "h": 101, "l": 99,
+                "c": 100.5, "v": 1100, "n": 2,
+            })],
+        );
+        midnight
+    }
+
+    /// The daily stream seeds the day from REST and revises it with the
+    /// trade preview, as the Python vector does.
+    #[tokio::test]
+    async fn daily_stream_seeds_then_previews() {
+        let day = XNYS.session("2026-11-20".parse().unwrap()).unwrap();
+        let now = day.open_ms + 7 * MINUTE_MS + 30_000;
+        let (api, origin) = start_rest().await;
+        daily_fixture(&api, &day);
+        let ws = start_ws(vec![Script {
+            frames: vec![
+                // A control frame proves the link and triggers the seed.
+                json!([{"T": "subscription", "trades": ["AAPL"]}]),
+                json!([{"T": "t", "S": "AAPL", "c": ["@"], "i": 10, "p": 101.5, "s": 500,
+                        "t": rfc3339(day.open_ms + 12).unwrap(), "x": "V", "z": "C"}]),
+            ],
+            drop_after: false,
+        }])
+        .await;
+        let clock = Arc::new(ManualClock(AtomicU64::new(now)));
+        let alpaca = Alpaca::new(
+            AlpacaEndpoints {
+                data: origin,
+                stream: Some(ws),
+            },
+            config(Feed::Sip),
+            clock,
+        )
+        .unwrap();
+        let mut stream = daily_stream(&alpaca, series("nasdaq:stock:AAPL", Timeframe::Day));
+        let seeded = next_candle(&mut stream).await;
+        assert_eq!(seeded.start_ms, day.open_ms);
+        assert_eq!(seeded.close, dec("100.5"));
+        assert!(!seeded.is_final);
+        assert_eq!(seeded.source.to_string(), "alpaca.rest");
+        let preview = next_candle(&mut stream).await;
+        assert_eq!(preview.start_ms, day.open_ms);
+        assert_eq!(preview.close, dec("101.5"));
+        assert_eq!(preview.high, dec("101.5"));
+        assert_eq!(preview.base_volume, Decimal::from(1600));
+        assert!(!preview.is_final);
+        assert_eq!(preview.source.to_string(), "alpaca.trades");
+        drop(stream);
+    }
+
+    /// A weekly series aggregates the held days into their newest, open
+    /// aggregate, as Python's daily stream does.
+    #[tokio::test]
+    async fn daily_stream_aggregates_the_week() {
+        let day = XNYS.session("2026-11-20".parse().unwrap()).unwrap();
+        let now = day.open_ms + 7 * MINUTE_MS + 30_000;
+        let week_start = XNYS.floor(Timeframe::Week, day.open_ms).unwrap();
+        let (api, origin) = start_rest().await;
+        daily_fixture(&api, &day);
+        let ws = start_ws(vec![Script {
+            frames: vec![
+                json!([{"T": "subscription", "trades": ["AAPL"]}]),
+                json!([{"T": "t", "S": "AAPL", "c": ["@"], "i": 10, "p": 101.5, "s": 500,
+                        "t": rfc3339(day.open_ms + 12).unwrap(), "x": "V", "z": "C"}]),
+            ],
+            drop_after: false,
+        }])
+        .await;
+        let clock = Arc::new(ManualClock(AtomicU64::new(now)));
+        let alpaca = Alpaca::new(
+            AlpacaEndpoints {
+                data: origin,
+                stream: Some(ws),
+            },
+            config(Feed::Sip),
+            clock,
+        )
+        .unwrap();
+        let mut stream = daily_stream(&alpaca, series("nasdaq:stock:AAPL", Timeframe::Week));
+        let week = next_candle(&mut stream).await;
+        assert_eq!(week.timeframe, Timeframe::Week);
+        assert_eq!(week.start_ms, week_start);
+        assert_eq!(week.close, dec("100.5"));
+        assert!(!week.is_final);
+        let revised = next_candle(&mut stream).await;
+        assert_eq!(revised.close, dec("101.5"));
+        assert!(!revised.is_final);
+        drop(stream);
+    }
+
+    /// A reconnect re-seeds the days but keeps the current day's preview;
+    /// the `d` message then revises the streamed day.
+    #[tokio::test]
+    async fn daily_stream_reseed_keeps_the_current_day_preview() {
+        let day = XNYS.session("2026-11-20".parse().unwrap()).unwrap();
+        let now = day.open_ms + 7 * MINUTE_MS + 30_000;
+        let midnight = XNYS.local_midnight(day.open_ms).unwrap();
+        let (api, origin) = start_rest().await;
+        daily_fixture(&api, &day);
+        let ws = start_ws(vec![
+            Script {
+                frames: vec![
+                    json!([{"T": "t", "S": "AAPL", "c": ["@"], "i": 10, "p": 101.5,
+                                     "s": 500, "t": rfc3339(day.open_ms + 12).unwrap(),
+                                     "x": "V", "z": "C"}]),
+                ],
+                drop_after: true,
+            },
+            Script {
+                frames: vec![
+                    json!([{"T": "d", "S": "AAPL", "t": rfc3339(midnight).unwrap(),
+                                     "o": 100, "h": 102, "l": 99, "c": 101.8,
+                                     "v": 1500, "n": 5}]),
+                ],
+                drop_after: false,
+            },
+        ])
+        .await;
+        let clock = Arc::new(ManualClock(AtomicU64::new(now)));
+        let alpaca = Alpaca::new(
+            AlpacaEndpoints {
+                data: origin,
+                stream: Some(ws),
+            },
+            config(Feed::Sip),
+            clock,
+        )
+        .unwrap();
+        let mut stream = daily_stream(&alpaca, series("nasdaq:stock:AAPL", Timeframe::Day));
+        let preview = next_candle(&mut stream).await;
+        assert_eq!(preview.close, dec("101.5"));
+        assert_eq!(preview.source.to_string(), "alpaca.trades");
+        // The reconnect re-seeds, keeps the preview and takes the `d` bar.
+        let revised = next_candle(&mut stream).await;
+        assert_eq!(revised.close, dec("101.8"));
+        assert_eq!(revised.high, dec("102"));
+        assert_eq!(revised.base_volume, Decimal::from(1500));
+        assert!(!revised.is_final);
+        assert_eq!(revised.source.to_string(), "alpaca.ws");
         drop(stream);
     }
 }

@@ -33,15 +33,17 @@
 //! fold; the current exchange date keeps native prices. The `iex` feed has
 //! no closing cross for these listings and reads nothing.
 //!
-//! Live updates: intraday bars (minute to twelve hours) stream over the
-//! authenticated multiplexed Alpaca WebSocket ([`crate::alpaca_minutes`]),
-//! mirroring the Python service: REST-seeded minutes revised by `b`/`u`
-//! messages, trade previews for the current minute and closing prints folded
-//! into each session's last minute. Daily, weekly and monthly bars still
-//! poll the recent bars every [`DEFAULT_POLL_INTERVAL`]. Seconds bars are
+//! Live updates: every timeframe streams over the authenticated
+//! multiplexed Alpaca WebSocket ([`crate::alpaca_minutes`],
+//! [`crate::alpaca_trades`]), mirroring the Python service: intraday bars
+//! (minute to twelve hours) are REST-seeded minutes revised by `b`/`u`
+//! messages, trade previews for the current minute and closing prints
+//! folded into each session's last minute; daily, weekly and monthly bars
+//! are REST-seeded days revised by `d` messages and trade previews, the
+//! weekly and monthly ones aggregated from the held days. Seconds bars are
 //! the exception: the consolidated tape publishes no sub-minute bars, so
 //! they are built from trades — 30 minutes of history on demand from the REST
-//! tape and quotes, and live from the authenticated Alpaca trade and quote
+//! tape and quotes, and live from the multiplexed Alpaca trade and quote
 //! stream, under the sale-condition rules of [`crate::us_trade_bars`] with
 //! Lee-Ready classified buy volume ([`crate::classification`]). See
 //! [`crate::alpaca_trades`].
@@ -75,7 +77,6 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     str::FromStr,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::Duration,
 };
 
 /// Rows per REST page (Alpaca's maximum).
@@ -101,13 +102,9 @@ pub(crate) const TRADE_PUBLISH_LAG_MS: u64 = 1_000;
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 /// One civil day in milliseconds.
 pub(crate) const DAY_MS: u64 = 86_400_000;
-/// Default delay between live polls, within Alpaca's 200 requests per minute.
-pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(5);
-/// Delay between polls while the session is closed and the bars are final.
-const CLOSED_POLL_INTERVAL: Duration = Duration::from_secs(60);
-/// Provenance label for history and polled bars.
+/// Provenance label for history bars.
 const REST: Source = Source::provider(Provider::Alpaca, Transport::Rest);
-/// Provenance label for bars the live minute stream published, as Python's
+/// Provenance label for bars the live streams published, as Python's
 /// `alpaca.ws`.
 pub(crate) const WS: Source = Source::provider(Provider::Alpaca, Transport::WebSocket);
 /// Every timeframe Alpaca serves: the seconds intervals built from the tape,
@@ -579,14 +576,13 @@ struct ClosingCache {
     order: VecDeque<(String, u64)>,
 }
 
-/// Converts Alpaca bars to Joseph candles and polls for live bars. One
-/// instance serves the Nasdaq, NYSE and Cboe BZX routes with one key, one
-/// closing-print cache and one request budget.
+/// Converts Alpaca bars to Joseph candles and streams live bars over the
+/// multiplexed Alpaca WebSocket. One instance serves the Nasdaq, NYSE and
+/// Cboe BZX routes with one key, one closing-print cache and one request
+/// budget.
 pub struct Alpaca {
-    /// State shared with live polling streams.
+    /// State shared with the live streams.
     pub(crate) inner: Arc<Inner>,
-    /// Delay between live polls.
-    poll_interval: Duration,
 }
 
 /// Transport, credentials and caches of one Alpaca source.
@@ -684,7 +680,6 @@ impl Alpaca {
                 closing: Mutex::default(),
                 stream: Mutex::default(),
             }),
-            poll_interval: DEFAULT_POLL_INTERVAL,
         })
     }
 
@@ -708,35 +703,6 @@ impl Alpaca {
                 true,
             )
             .await
-    }
-
-    /// Returns a stream polling the previous and current bars of `series`.
-    /// A failed poll ends the stream with its error, so the market
-    /// application backfills and retries.
-    async fn open(&self, series: Series) -> Result<CandleStream, MarketError> {
-        symbol(&series.instrument)?;
-        if !self.inner.config.configured() {
-            return Err(MarketError::NotConfigured(MISSING_KEYS));
-        }
-        let inner = self.inner.clone();
-        let interval = self.poll_interval;
-        Ok(Box::pin(async_stream::try_stream! {
-            loop {
-                let timeframe = series.timeframe;
-                let now = inner.clock.now_ms();
-                let current = XNYS.floor(timeframe, now).ok_or(MarketError::Unavailable)?;
-                let start = XNYS.shift(timeframe, current, -1).unwrap_or(current);
-                let end = XNYS.end_of(timeframe, current).ok_or(MarketError::Unavailable)?;
-                let fetched = inner.fetch(&series, start, end, None).await?;
-                let settled = fetched.candles.iter().all(|candle| candle.is_final);
-                for mut candle in fetched.candles {
-                    candle.feed_state = FeedState::Poll;
-                    yield candle;
-                }
-                let idle = settled && !XNYS.is_open(now);
-                tokio::time::sleep(if idle { CLOSED_POLL_INTERVAL.max(interval) } else { interval }).await;
-            }
-        }))
     }
 }
 
@@ -861,13 +827,14 @@ impl Inner {
     }
 
     /// Re-stamps a daily `row` of `instrument` from New York midnight to its
-    /// XNYS session; final once the New York day has ended plus `delay_ms`.
-    /// None when the day is no session.
-    fn daily_bar(
+    /// XNYS session; final once the New York day has ended plus `delay_ms`
+    /// and labelled `source`. None when the day is no session.
+    pub(crate) fn daily_bar(
         instrument: &Instrument,
         row: &BarRow,
         now_ms: u64,
         delay_ms: u64,
+        source: Source,
     ) -> Result<Option<Candle>, MarketError> {
         // The hour of margin keeps a stamp made with the other DST offset on its day.
         let day = XNYS
@@ -889,7 +856,7 @@ impl Inner {
             session.open_ms,
             now_ms,
             day_end + delay_ms <= now_ms,
-            REST,
+            source,
         )
         .map(Some)
     }
@@ -925,6 +892,7 @@ impl Inner {
                     row,
                     now,
                     self.config.feed.delay_ms(),
+                    REST,
                 )?);
             }
             paired.push(parsed);
@@ -1177,7 +1145,7 @@ impl Inner {
 
     /// Fetches the session daily bars of `instrument` in `[start_ms,
     /// end_ms)`, proven up to the start of the New York day still open.
-    async fn days(
+    pub(crate) async fn days(
         &self,
         instrument: &Instrument,
         start_ms: u64,
@@ -1208,7 +1176,7 @@ impl Inner {
         let (rows, complete) = self.pages(&path, &query).await?;
         let mut out = Vec::new();
         for row in &rows {
-            if let Some(bar) = Self::daily_bar(instrument, row, now, delay)?
+            if let Some(bar) = Self::daily_bar(instrument, row, now, delay, REST)?
                 && (start_ms..end_ms).contains(&bar.start_ms)
             {
                 out.push(bar);
@@ -1333,15 +1301,16 @@ fn window(timeframe: Timeframe, start_ms: u64, end_ms: u64, limit: Option<u64>) 
 
 impl MarketDataPort for Alpaca {
     /// Serves Nasdaq, NYSE and Cboe BZX stocks and ETFs at every timeframe
-    /// from one minute to one month, polling live bars.
+    /// from one second to one month, streaming live bars over the
+    /// multiplexed Alpaca WebSocket — intraday and daily klines on the
+    /// candle channels and seconds bars on the trade channel, as Python's
+    /// adapter reports `native_ws_candles` and `native_ws_trades`.
     fn capabilities(&self, instrument: &Instrument) -> Result<Capabilities, MarketError> {
         symbol(instrument)?;
         Ok(Capabilities {
             timeframes: TIMEFRAMES,
             history_page: PAGE_LIMIT,
-            live: LiveMode::Polling {
-                interval: self.poll_interval,
-            },
+            live: LiveMode::NativeWebSocket,
         })
     }
 
@@ -1376,29 +1345,30 @@ impl MarketDataPort for Alpaca {
         })
     }
 
-    /// Opens a polling stream for `series`, the multiplexed minute stream
-    /// for intraday series, or the trade stream for seconds series, which
-    /// the tape builds live.
+    /// Opens the multiplexed minute stream for intraday series, the daily
+    /// stream for day, week and month series, or the trade stream for
+    /// seconds series, which the tape builds live.
     fn connect(&self, series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
         if series.timeframe.is_seconds() {
             let stream = crate::alpaca_trades::seconds_stream(self, series);
             return Box::pin(async move { Ok(stream) });
         }
-        if is_intraday(series.timeframe) {
-            // The checks are eager so a misconfigured series fails the
-            // connect, as the polling path does.
-            if let Err(err) = symbol(&series.instrument) {
-                return Box::pin(futures_util::future::ready(Err(err)));
-            }
-            if !self.inner.config.configured() {
-                return Box::pin(futures_util::future::ready(Err(
-                    MarketError::NotConfigured(MISSING_KEYS),
-                )));
-            }
-            let stream = crate::alpaca_minutes::minute_stream(self, series);
-            return Box::pin(async move { Ok(stream) });
+        // The checks are eager so a misconfigured series fails the
+        // connect, as the streams' first events would.
+        if let Err(err) = symbol(&series.instrument) {
+            return Box::pin(futures_util::future::ready(Err(err)));
         }
-        Box::pin(self.open(series))
+        if !self.inner.config.configured() {
+            return Box::pin(futures_util::future::ready(Err(
+                MarketError::NotConfigured(MISSING_KEYS),
+            )));
+        }
+        let stream = if is_intraday(series.timeframe) {
+            crate::alpaca_minutes::minute_stream(self, series)
+        } else {
+            crate::alpaca_minutes::daily_stream(self, series)
+        };
+        Box::pin(async move { Ok(stream) })
     }
 
     /// Reports split-normalized history at every timeframe; quotes stay raw.
@@ -2125,7 +2095,8 @@ mod tests {
         assert_eq!(starts, [rfc3339(open - 10 * MINUTE).unwrap()]);
     }
 
-    /// Seconds join the klines in the served timeframes.
+    /// Seconds join the klines in the served timeframes, and the venue
+    /// streams every one of them over the multiplexed WebSocket.
     #[test]
     fn capabilities_include_the_seconds_intervals() {
         let clock = Arc::new(ManualClock(AtomicU64::new(0)));
@@ -2138,6 +2109,7 @@ mod tests {
         }
         assert!(caps.timeframes.contains(&Timeframe::Minute));
         assert!(caps.timeframes.contains(&Timeframe::Month));
+        assert_eq!(caps.live, LiveMode::NativeWebSocket);
         assert!(
             alpaca
                 .capabilities(&"binance:spot:AAPL".parse().unwrap())
