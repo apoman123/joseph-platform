@@ -19,8 +19,8 @@ use joseph_contracts::Venue;
 use joseph_market_core::{Clock, MarketError};
 use joseph_market_feeds::listings::{
     self, BinanceListing, BitgetListing, BybitListing, CoinbaseListing, DerivListing,
-    HyperliquidListing, KrakenListing, LighterListing, MexcListing, OkxListing, TreasuryListing,
-    VenueListing,
+    DirectoryListing, HyperliquidListing, KrakenListing, LighterListing, MexcListing, OkxListing,
+    TpexListing, TreasuryListing, TwseListing, VenueListing,
 };
 use joseph_market_store::{CatalogEntry, InstrumentCatalog};
 use std::{
@@ -317,17 +317,41 @@ impl CatalogRefresher {
     }
 }
 
+/// Returns whether Python's `active_venues` enables the TWSE and TPEx
+/// venues: only with Fugle as the configured data source
+/// (`JOSEPH_TW_DATA_SOURCE`, blank meaning `twse`) and a configured Fugle
+/// API key (`JOSEPH_FUGLE_API_KEY` or its `_FILE` path).
+fn tw_enabled() -> bool {
+    let choice = std::env::var("JOSEPH_TW_DATA_SOURCE").unwrap_or_else(|_| "fugle".into());
+    let choice = choice.trim().to_ascii_lowercase();
+    let choice = if choice.is_empty() {
+        "twse"
+    } else {
+        choice.as_str()
+    };
+    choice == "fugle"
+        && joseph_market_feeds::credentials::Secret::from_env("JOSEPH_FUGLE_API_KEY").is_some()
+}
+
 /// Returns the listing sources of the enabled `venues` that have one
 /// (Binance USDⓈ-M and spot, Bitget, Bybit, OKX spot and USDT swaps,
-/// Coinbase, Deriv, Kraken, Hyperliquid, Lighter, MEXC and Treasury), on
-/// the venues' public origins, stamping fetch times with `clock`. Treasury
-/// lists the published tenors with no request, and the FRED series only
-/// with a configured key, as the Python factory does.
+/// Coinbase, Deriv, Kraken, Hyperliquid, Lighter, MEXC, the Nasdaq, NYSE
+/// and Cboe directory listings and Treasury), on the venues' public
+/// origins, stamping fetch times with `clock`. Treasury lists the
+/// published tenors with no request, and the FRED series only with a
+/// configured key, as the Python factory does. The three US venues share
+/// one symbol-directory cache and list only with their Alpaca keys, as
+/// Python's `active_venues` gating removes them without the keys. The
+/// TWSE and TPEx listings join only with Fugle as the configured data
+/// source and a configured Fugle key, as the same gating removes the two
+/// exchanges without them.
 pub fn live_sources(
     venues: &[Venue],
     clock: &Arc<dyn Clock>,
 ) -> Result<Vec<Arc<dyn VenueListing>>, MarketError> {
     let mut sources: Vec<Arc<dyn VenueListing>> = Vec::new();
+    // The symbol directory shared by the US venues, built on first use.
+    let mut us_directory: Option<Arc<listings::directory::DirectoryCache>> = None;
     for venue in venues {
         let clock = clock.clone();
         let source: Arc<dyn VenueListing> = match venue {
@@ -357,6 +381,46 @@ pub fn live_sources(
                 clock,
                 joseph_market_feeds::credentials::Secret::from_env("JOSEPH_FRED_API_KEY").is_some(),
             )),
+            Venue::Nasdaq | Venue::Nyse | Venue::Cboe => {
+                // Python's `active_venues` removes the US venues without
+                // their Alpaca keys; the directory files themselves are
+                // public, so the keys are the whole gate.
+                if joseph_market_feeds::credentials::Secret::from_env("JOSEPH_ALPACA_KEY_ID")
+                    .is_none()
+                    || joseph_market_feeds::credentials::Secret::from_env(
+                        "JOSEPH_ALPACA_SECRET_KEY",
+                    )
+                    .is_none()
+                {
+                    continue;
+                }
+                let directory = match &us_directory {
+                    Some(directory) => directory.clone(),
+                    None => {
+                        let directory = Arc::new(listings::directory::DirectoryCache::new(
+                            listings::directory::DEFAULT_ORIGIN,
+                            clock.clone(),
+                        )?);
+                        us_directory = Some(directory.clone());
+                        directory
+                    }
+                };
+                Arc::new(DirectoryListing::new(directory, *venue))
+            }
+            Venue::Twse | Venue::Tpex => {
+                // Python's `active_venues` enables the two exchanges
+                // only with Fugle as the configured data source and a
+                // configured Fugle key; the official report endpoints
+                // themselves are free, so the key is the whole gate.
+                if !tw_enabled() {
+                    continue;
+                }
+                if *venue == Venue::Twse {
+                    Arc::new(TwseListing::new(listings::twse::DEFAULT_ORIGIN, clock)?)
+                } else {
+                    Arc::new(TpexListing::new(listings::tpex::DEFAULT_ORIGIN, clock)?)
+                }
+            }
             _ => continue,
         };
         sources.push(source);

@@ -84,13 +84,15 @@ use std::{
 };
 
 /// The live router, its venues in list order, each venue's health with
-/// its routed market types, and the recordable venues' trade ports in list
-/// order.
+/// its routed market types, the recordable venues' trade ports in list
+/// order, and the MIS recorder the official TW path attached, when one
+/// runs.
 type LiveRoutes = (
     MarketRouter,
     Vec<Venue>,
     Vec<(Arc<VenueHealth>, Vec<MarketType>)>,
     Vec<(Venue, Arc<dyn TradePort>)>,
+    Option<Arc<MisRecorder>>,
 );
 
 /// Venues served in live mode when `JOSEPH_RUST_VENUES` is unset.
@@ -157,6 +159,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // the feed sessions touch its lease, the serving side reads the
     // recorded bars from it, and the shutdown flushes it.
     let mut recorder: Option<Arc<TradeRecorder>> = None;
+    // The MIS recorder of the official TW path, flushed on shutdown so
+    // SIGTERM cannot lose the final minutes' recordings.
+    let mut mis_recorder: Option<Arc<MisRecorder>> = None;
     let database_url = env::var("JOSEPH_RUST_DATABASE_URL")
         .ok()
         .filter(|url| !url.is_empty());
@@ -224,8 +229,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     None
                 };
                 let list = env::var("JOSEPH_RUST_VENUES").unwrap_or_else(|_| DEFAULT_VENUES.into());
-                let (router, routed, healths, record_ports) =
+                let (router, routed, healths, record_ports, mis) =
                     live_router(&list, binance, yahoo, clock.clone(), store.as_ref())?;
+                mis_recorder = mis;
                 venues = routed;
                 let book_router = live_books(&list, clock.clone())?;
                 let booked: Vec<Venue> = book_router.routes().into_iter().map(|(v, _)| v).collect();
@@ -592,6 +598,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
             std::process::exit(0);
         });
     }
+    if let Some(mis_recorder) = mis_recorder {
+        // Force-persist the open MIS recordings on shutdown, as Python's
+        // `close` does: the watches clear, the pollers cancel and the
+        // final minutes reach the archive before the process exits.
+        tokio::spawn(async move {
+            stop_signal().await;
+            mis_recorder.stop().await;
+            std::process::exit(0);
+        });
+    }
     if let Some(overview) = overview {
         app = with_binance_spot_overview(app, overview);
     }
@@ -658,9 +674,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
 /// adapter, reusing `binance` and the optional opt-in `yahoo` source and
 /// timestamping data with `clock`. Every venue's provider records its feed
 /// health. Returns the router, the venues in list order, each venue's
-/// health with its routed market types, and the recordable venues' trade
+/// health with its routed market types, the recordable venues' trade
 /// ports (the raw adapters, the same ones the seconds bars are built
-/// from), or an error for an unknown, duplicate or empty list entry.
+/// from), the MIS recorder the official TW path attached, and an error
+/// for an unknown, duplicate or empty list entry.
 fn live_router(
     venues: &str,
     binance: Arc<Binance>,
@@ -802,7 +819,13 @@ fn live_router(
         }
         healths.push((health, market_types));
     }
-    Ok((router, seen, healths, record_ports))
+    Ok((
+        router,
+        seen,
+        healths,
+        record_ports,
+        shared.mis_recorder.clone(),
+    ))
 }
 
 /// Builds the trade recorder of the live venues, mirroring the Python
@@ -1132,6 +1155,8 @@ struct SharedSources {
     yahoo: Option<Arc<Yahoo>>,
     /// Treasury yield curves with the optional FRED series.
     treasury: Option<Arc<dyn MarketDataPort>>,
+    /// The MIS recorder of the official TW path, for the shutdown flush.
+    mis_recorder: Option<Arc<MisRecorder>>,
 }
 
 impl SharedSources {
@@ -1163,6 +1188,9 @@ impl SharedSources {
                 match store {
                     Some(store) => {
                         let recorder = Arc::new(MisRecorder::new(store.clone(), clock.clone())?);
+                        // Keep the recorder for the shutdown flush, as
+                        // Python's `close` force-persists the recordings.
+                        self.mis_recorder = Some(recorder.clone());
                         Arc::new(
                             RecordedMinutes::new(official, store.clone(), clock.clone())
                                 .with_recorder(recorder),
