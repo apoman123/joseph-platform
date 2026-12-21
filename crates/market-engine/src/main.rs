@@ -631,7 +631,12 @@ fn live_router(
                 )),
             )],
             Venue::Bitget => {
-                let bitget = Arc::new(Bitget::new(BitgetEndpoints::default(), clock.clone())?);
+                // Seconds bars of the perpetuals are built from the trade
+                // channel; spot symbols have none and delegate unchanged.
+                let bitget = Arc::new(SecondsBars::new(
+                    Arc::new(Bitget::new(BitgetEndpoints::default(), clock.clone())?),
+                    clock.clone(),
+                ));
                 vec![
                     (MarketType::Spot, bitget.clone()),
                     (MarketType::Perp, bitget),
@@ -643,15 +648,25 @@ fn live_router(
             )],
             Venue::Mexc => vec![(
                 MarketType::Perp,
-                Arc::new(Mexc::new(MexcEndpoints::default(), clock.clone())?),
+                // Seconds bars are built from the live deal stream; the
+                // venue has no trade history, so sessions alone serve them.
+                Arc::new(SecondsBars::new(
+                    Arc::new(Mexc::new(MexcEndpoints::default(), clock.clone())?),
+                    clock.clone(),
+                )),
             )],
             Venue::Lighter => vec![(
                 MarketType::Perp,
-                Arc::new(Lighter::new(
-                    LighterEndpoints::default(),
+                // Seconds bars are built from the live trade stream and its
+                // ~53-minute REST history.
+                Arc::new(SecondsBars::new(
+                    Arc::new(Lighter::new(
+                        LighterEndpoints::default(),
+                        clock.clone(),
+                        lighter::DEFAULT_POLL_INTERVAL,
+                    )?),
                     clock.clone(),
-                    lighter::DEFAULT_POLL_INTERVAL,
-                )?),
+                )),
             )],
             Venue::Twse | Venue::Tpex => {
                 let taiwan = shared.taiwan(&clock)?;
