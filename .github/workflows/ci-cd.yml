@@ -251,7 +251,8 @@ jobs:
     name: Full-stack browser tests (web + both engines)
     needs: [terminal, engines]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The Rust engine binaries add a cold workspace build to the job.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -266,10 +267,23 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: joseph-terminal/pnpm-lock.yaml
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ${{ runner.os }}-cargo-fullstack-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-fullstack-
       - run: |
           (cd joseph-market-engine && uv sync --frozen --extra rust)
           (cd joseph-execution-engine && uv sync --frozen)
           (cd joseph-terminal && pnpm install --frozen-lockfile)
+      # The fullstack suite starts the Rust engines by default
+      # (E2E_ENGINES=rust in playwright.fullstack.config.ts); the Python
+      # engines remain the escape hatch and keep their own job coverage.
+      - name: Build Rust engine binaries from the workspace
+        run: cargo build --locked -p joseph-market-engine -p joseph-execution-engine --bins
       - name: Build isolated Python runner for browser integration
         run: docker build -f joseph-market-engine/script-runner/Dockerfile -t joseph-python-runner:1 .
       - working-directory: joseph-terminal

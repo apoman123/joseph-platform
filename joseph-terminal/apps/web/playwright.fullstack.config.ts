@@ -7,9 +7,12 @@
 /**
  * @fileoverview Full-stack browser system tests: the production web build
  * talks to the real market and execution engines (DEMO venue only, LIVE
- * trading off). Run with `pnpm test:e2e:fullstack`. Sync the market
- * engine with its Rust built-ins first (`uv sync --frozen --extra rust`);
- * `uv run` keeps the extension because its sync is inexact.
+ * trading off). Run with `pnpm test:e2e:fullstack`. `E2E_ENGINES` picks
+ * the engine path: `rust` (the default) runs the workspace binaries from
+ * `target/debug`; `python` runs the uv-run uvicorn services — for that
+ * path, sync the market engine with its Rust built-ins first
+ * (`uv sync --frozen --extra rust`); `uv run` keeps the extension because
+ * its sync is inexact.
  */
 
 import {defineConfig, devices} from '@playwright/test';
@@ -45,12 +48,33 @@ const MARKET = Number(process.env.E2E_MARKET_PORT ?? 18_000);
 const EXECUTION = Number(process.env.E2E_EXECUTION_PORT ?? 18_100);
 /** How engines are started (`uv run --no-sync` reuses an existing venv). */
 const UV_RUN = process.env.E2E_UV_RUN ?? 'uv run --frozen';
+// Engine-path knob: `rust` (the default — the Rust services are the
+// stack) or `python` (the uv-run uvicorn services, kept for parity
+// debugging during the migration).
+const ENGINES = process.env.E2E_ENGINES ?? 'rust';
+const RUST = ENGINES === 'rust';
+// A fresh database file per run keeps the Rust engines' persisted state
+// (workspaces, paper accounts) clean across runs; the in-memory `sqlite://`
+// of the Python path is per-connection for the Rust pools, so the Rust
+// engines get file-backed stores instead.
+const RUN_DB = `${Date.now()}-${process.pid}`;
 /** Development bearer token the engines accept for the test tenant. */
 const TOKEN = 'fullstack-token';
 /** Service token the engines use between themselves. */
 const SERVICE = 'fullstack-service-token';
 /** Repository root, relative to this config's directory. */
 const ROOT = '../../..';
+/**
+ * Starts one Rust engine binary with the repository root as its cwd.
+ *
+ * @param bin The engine binary name, e.g. `joseph-market-engine`.
+ * @return The webServer command running the debug binary from the repository root.
+ */
+function rustEngine(bin: string): string {
+  return process.platform === 'win32'
+    ? `cd ${ROOT} && target\\debug\\${bin}.exe`
+    : `cd ${ROOT} && ./target/debug/${bin}`;
+}
 /** Build-time environment that points the web build at both engines. */
 const API = {
   NEXT_PUBLIC_MARKET_API_URL: `http://127.0.0.1:${MARKET}`,
@@ -88,7 +112,9 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `cd ${ROOT}/joseph-market-engine && ${UV_RUN} uvicorn joseph.bootstrap:create_application --factory --host 127.0.0.1 --port ${MARKET}`,
+      command: RUST
+        ? rustEngine('joseph-market-engine')
+        : `cd ${ROOT}/joseph-market-engine && ${UV_RUN} uvicorn joseph.bootstrap:create_application --factory --host 127.0.0.1 --port ${MARKET}`,
       url: `http://127.0.0.1:${MARKET}/health`,
       timeout: 120_000,
       reuseExistingServer: false,
@@ -98,21 +124,48 @@ export default defineConfig({
         JOSEPH_MCP_PUBLIC_URL: `http://127.0.0.1:${MARKET}/mcp`,
         JOSEPH_SCRIPT_RUNTIME:
           process.env.JOSEPH_SCRIPT_TESTS === '1' ? 'docker' : 'disabled',
-        JOSEPH_DEMO_ONLY: 'true',
-        JOSEPH_DATABASE_URL: 'sqlite://',
         JOSEPH_EXECUTION_URL: `http://127.0.0.1:${EXECUTION}`,
+        ...(RUST
+          ? {
+              // The Rust Market service: DEMO venue, a file-backed store
+              // (terminal workspaces need a database), and the Python
+              // interpreter as its script-sandbox worker.
+              JOSEPH_RUST_BIND: `127.0.0.1:${MARKET}`,
+              JOSEPH_RUST_SOURCE: 'mock',
+              JOSEPH_RUST_DEV_TOKENS: `${TOKEN}:tenant-web:user-web`,
+              JOSEPH_RUST_DATABASE_URL: `sqlite:///./target/fullstack-market-${RUN_DB}.db`,
+              JOSEPH_RUST_PYTHON_WORKER: JSON.stringify([
+                'uv',
+                'run',
+                '--frozen',
+                '--project',
+                'joseph-market-engine',
+                'python',
+              ]),
+            }
+          : {
+              JOSEPH_DEMO_ONLY: 'true',
+              JOSEPH_DATABASE_URL: 'sqlite://',
+            }),
       },
     },
     {
-      command: `cd ${ROOT}/joseph-execution-engine && ${UV_RUN} uvicorn joseph_execution.bootstrap:create_application --factory --host 127.0.0.1 --port ${EXECUTION}`,
+      command: RUST
+        ? rustEngine('joseph-execution-engine')
+        : `cd ${ROOT}/joseph-execution-engine && ${UV_RUN} uvicorn joseph_execution.bootstrap:create_application --factory --host 127.0.0.1 --port ${EXECUTION}`,
       url: `http://127.0.0.1:${EXECUTION}/health`,
       timeout: 120_000,
       reuseExistingServer: false,
       env: {
         ...ENGINE_ENV,
-        JOSEPH_DATABASE_URL: 'sqlite://',
         JOSEPH_MARKET_GATEWAY: 'http',
         JOSEPH_MARKET_URL: `http://127.0.0.1:${MARKET}`,
+        ...(RUST
+          ? {
+              JOSEPH_DATABASE_URL: `sqlite:///./target/fullstack-execution-${RUN_DB}.db`,
+              JOSEPH_EXECUTION_BIND: `127.0.0.1:${EXECUTION}`,
+            }
+          : {JOSEPH_DATABASE_URL: 'sqlite://'}),
       },
     },
     {
