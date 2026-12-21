@@ -1277,6 +1277,20 @@ mod tests {
             unsubscribe_key(&json!({"channel": "feed_health"})),
             Some("feed_health".to_owned())
         );
+        assert_eq!(
+            book_channel("binance:spot:BTCUSDT"),
+            "orderbook:binance:spot:BTCUSDT"
+        );
+        assert_eq!(
+            unsubscribe_key(
+                &json!({"channel": "orderbook", "instrument_id": "binance:spot:BTCUSDT"})
+            ),
+            Some("orderbook:binance:spot:BTCUSDT".to_owned())
+        );
+        assert_eq!(
+            unsubscribe_key(&json!({"channel": "orderbook", "timeframe": "1m"})),
+            None
+        );
     }
 
     /// A venue status port reporting one fixed contract health.
@@ -1324,6 +1338,149 @@ mod tests {
         let request = resolve(spec.as_object().unwrap(), None, &v1).unwrap();
         assert_eq!(request.key, "feed_health");
         assert!(request.feed.is_none());
+    }
+
+    /// Book port serving the capabilities of one Binance perpetual only.
+    struct BookProbe;
+
+    impl joseph_market_core::books::BookPort for BookProbe {
+        /// Serves the one instrument the probe knows, refusing every other.
+        fn book_capabilities(
+            &self,
+            instrument: &Instrument,
+        ) -> Result<joseph_market_core::books::BookCapabilities, MarketError> {
+            if instrument.to_string() == "binance:perp:BTCUSDT" {
+                Ok(joseph_market_core::books::BookCapabilities {
+                    rule: joseph_market_core::book::SequenceRule::Chained,
+                    live_depth: 20,
+                    snapshot_depth: 50,
+                    live_source: "binance.ws".parse().unwrap(),
+                })
+            } else {
+                Err(MarketError::InvalidRequest("no Rust order book"))
+            }
+        }
+
+        /// Refuses every REST snapshot; the resolve tests never fetch one.
+        fn book_snapshot(
+            &self,
+            _instrument: Instrument,
+            _depth: usize,
+        ) -> BoxFuture<'_, Result<joseph_contracts::OrderBook, MarketError>> {
+            Box::pin(futures_util::future::ready(Err(
+                MarketError::InvalidRequest("unused"),
+            )))
+        }
+
+        /// Refuses every live book; the resolve tests never open one.
+        fn connect_book(
+            &self,
+            _instrument: Instrument,
+        ) -> BoxFuture<'_, Result<joseph_market_core::books::BookStream, MarketError>> {
+            Box::pin(futures_util::future::ready(Err(
+                MarketError::InvalidRequest("unused"),
+            )))
+        }
+    }
+
+    /// Builds a v1 whose market serves the probe's book.
+    fn book_v1(venues: Vec<Venue>) -> Arc<V1> {
+        let clock: Arc<dyn Clock> = Arc::new(FixedClock);
+        let market = Market::new(Arc::new(IdleProvider), clock.clone()).with_books(
+            Arc::new(BookProbe),
+            joseph_market_core::books::BookSettings::default(),
+        );
+        V1::new(
+            market,
+            clock,
+            crate::api::V1Options {
+                venues,
+                ..Default::default()
+            },
+        )
+    }
+
+    /// Resolves order-book channel specs: a bare `orderbook:<instrument>`
+    /// key with a book feed, no timeframe, and AUTO, NATIVE_WS or no feed
+    /// mode; every other shape is refused.
+    #[test]
+    fn resolves_orderbook_channels() {
+        let v1 = book_v1(Vec::new());
+        let resolve_spec = |spec: Value| resolve(spec.as_object().unwrap(), None, &v1);
+        let request =
+            resolve_spec(json!({"channel": "orderbook", "instrument_id": "binance:perp:BTCUSDT"}))
+                .unwrap();
+        assert_eq!(request.key, "orderbook:binance:perp:BTCUSDT");
+        assert_eq!(
+            request.feed,
+            Some(Feed::Book("binance:perp:BTCUSDT".parse().unwrap()))
+        );
+        assert!(
+            resolve_spec(json!({
+                "channel": "orderbook",
+                "instrument_id": "binance:perp:BTCUSDT",
+                "feed_mode": "AUTO"
+            }))
+            .is_ok()
+        );
+        assert!(
+            resolve_spec(json!({
+                "channel": "orderbook",
+                "instrument_id": "binance:perp:BTCUSDT",
+                "feed_mode": "NATIVE_WS"
+            }))
+            .is_ok()
+        );
+        // Books carry no timeframe and never poll.
+        for spec in [
+            json!({"channel": "orderbook", "instrument_id": "binance:perp:BTCUSDT", "timeframe": "1m"}),
+            json!({"channel": "orderbook", "instrument_id": "binance:perp:BTCUSDT", "feed_mode": "REST_POLL"}),
+            json!({"channel": "orderbook", "instrument_id": "not-an-instrument"}),
+            json!({"channel": "orderbook"}),
+        ] {
+            let err = resolve_spec(spec.clone()).unwrap_err();
+            assert_eq!(err["code"], "VALIDATION_FAILED", "{spec}");
+        }
+        // A venue whose book no provider serves is refused, not pumped.
+        let err =
+            resolve_spec(json!({"channel": "orderbook", "instrument_id": "bybit:perp:BTCUSDT"}))
+                .unwrap_err();
+        assert_eq!(err["code"], "VALIDATION_FAILED");
+    }
+
+    /// Refuses an order-book channel of a venue the server did not enable.
+    #[test]
+    fn refuses_orderbook_channels_of_disabled_venues() {
+        let v1 = book_v1(vec![Venue::Binance]);
+        let err = resolve(
+            json!({"channel": "orderbook", "instrument_id": "bybit:perp:BTCUSDT"})
+                .as_object()
+                .unwrap(),
+            None,
+            &v1,
+        )
+        .unwrap_err();
+        assert_eq!(err["code"], "NOT_FOUND");
+    }
+
+    /// Delivers the newest book event to a client joining the channel while
+    /// its pump runs, instead of waiting for the venue's next update.
+    #[tokio::test]
+    async fn joins_a_running_book_with_its_latest_view() {
+        let hub = hub(HubLimits::default());
+        let channel = book_channel("binance:perp:BTCUSDT");
+        let first = hub.open(None);
+        hub.add_channels(first.id, vec![plain(&channel)]);
+        assert_eq!(
+            hub.publish(&channel, "orderbook.updated", json!({"depth": 1}), None),
+            Some(1)
+        );
+        let mut second = hub.open(None);
+        hub.add_channels(second.id, vec![plain(&channel)]);
+        let joined = second.recv().await.unwrap();
+        assert_eq!(joined.kind(), "orderbook.updated");
+        assert_eq!(joined.sequence(), 1);
+        assert_eq!(joined.payload["depth"], 1);
     }
 
     /// Builds one unsequenced `feed.health` control envelope per reporting
