@@ -129,6 +129,15 @@ for each bar i:
 let run = session.finish()
 ```
 
+A live host drives the forming bar the same way — the host's intrabar
+feed for `calc_on_every_tick`: `Session::begin_forming` and
+`Session::update_forming` walk each snapshot of the bar, resuming the
+broker's walk from the previous one so orders fill once and only on what
+is new, and running the script on every update only with the property.
+A confirmed update closes the bar like a historical one and commits it;
+the tape — the replayable record over closed bars — holds none of the
+forming bar's executions. `tests/forming_bars.rs` holds the vectors.
+
 ### What a run returns
 
 [`StrategyReport`] is the Strategy Report contract every strategy result
@@ -153,8 +162,9 @@ their hosts:
 - [`script_props`] resolves a run's properties: the SDK defaults
   (TradingView's, with 10,000 of capital), the strategy's declared
   properties, the run's older settings, then its `strategy_properties`.
-  Unknown names, and the Pine-only `calc_on_order_fills`,
-  `calc_on_every_tick`, `use_bar_magnifier` and `currency`, are refused.
+  Unknown names are refused; the formerly Pine-only `calc_on_order_fills`,
+  `calc_on_every_tick`, `use_bar_magnifier` and `currency` are accepted
+  for SDK runs (C-WP17).
 - [`new_sessions`] marks session starts: each UTC day intraday, every bar
   on daily and longer timeframes.
 - [`target_commands`] maps the SDKs' original `entry(side, quantity)` and
@@ -193,7 +203,9 @@ update starts from a clone of it. With `calc_on_every_tick` or
 `calc_on_order_fills`, the update calls
 `resume_fill_bar(&previous_update, &previous_snapshot, &snapshot)` first, so
 the path only covers what is new: a new high, a new low, the new close.
-`tests/live_bars.rs` shows the whole host side.
+`tests/live_bars.rs` shows the whole host side; a driven session walks a
+forming bar the same way through `Session::begin_forming` and
+`Session::update_forming` (see "A session the host drives").
 
 ### Reading the broker
 
@@ -583,6 +595,7 @@ compares the strategy against its own symbol held from the first bar.
 | `tests/order_fills.rs` | OpenTern's 20 broker-level `calc_on_order_fills` tests (from `crates/pine/tests/order_fills.rs`). Each Pine script is a Rust closure, and the expected fills and execution counts are unchanged. The Pine engine runs all of them as Pine, with the two rollback tests, in `crates/pine/tests/order_fills.rs`. |
 | `tests/oracles.rs`, `tests/oracles/order_fills/` | The TradingView order-fill oracles (closing tick, shared tick, path, conditional state): the Pine scripts as data with their provenance and hashes, and the results TradingView showed. The broker ones are Rust closures here; `crates/pine/tests/oracles.rs` runs every script as Pine. |
 | `tests/live_bars.rs` | Live-bar order carry-over, including OpenTern's TradingView Replay snapshots (BYBIT:SOLUSDT 4h). |
+| `tests/forming_bars.rs` | The host's intrabar feed for `calc_on_every_tick`: the Python twin's once-per-bar historical run, the script running on every forming update only with the property, orders filling once and only on what is new (the same TradingView Replay snapshots), a confirmed bar filling like history, and the tape holding only the closed bars. |
 | `tests/emulator.rs` | Joseph's tests: each order type, gaps, the fill-limits assumption, slippage, close fills, OCA, pyramiding, netting, partial closes, sizing, commission, a margin call, every risk rule, currency, the bar magnifier and trailing activation. |
 | `src/session.rs`, `src/outcome.rs`, `src/script.rs` (unit tests) | A driven session against `run`; the summary fields; property resolution, session starts, the original calls, command bounds, and `verify` refusing a forged fill, a missing fill, a tape out of range, a fill-stage step and an over-long id. |
 | `src/alerts.rs` (unit tests) | The order-fill alert rendering: TradingView's default template, per-order messages, a reversal's legs merged into one alert, disabled orders silent, exit-leg messages, close ids, and the `{{strategy.*}}` and `{{ticker}}` placeholders. |
@@ -638,13 +651,21 @@ Every consumer is wired (C-WP16):
    it (C-WP18 to C-WP20; `strategyReportOf` in
    `joseph-terminal/apps/web/src/features/strategy`).
 
-[`script_props`] now accepts `calc_on_order_fills`, `calc_on_every_tick`
-(C-WP17), `use_bar_magnifier` and `currency` for SDK runs, and
+[`script_props`] accepts `calc_on_order_fills`, `calc_on_every_tick`
+(C-WP17), `use_bar_magnifier` and `currency` for SDK runs, both SDK
+surfaces declare the names, and all four take effect:
 `calc_on_order_fills` fill-group executions run through the
-[`ScriptSession`] and replay in the host's verification. Still open:
-`calc_on_every_tick` and `use_bar_magnifier` wait on the host's intrabar
-and lower-timeframe feeds, `currency` on its rate resolution, and the
-SDK property surfaces on declaring the names.
+[`ScriptSession`] and replay in the host's verification;
+`use_bar_magnifier` walks the lower-timeframe bars the hosts fetch per
+chart bar (`magnifier_tf` picks the timeframe, as TradingView does);
+`currency` converts at the pair's previous daily closes
+(`RunSettings::currency_rates`, resolved by `fx_rate_at`); and
+`calc_on_every_tick`'s per-tick driver is the forming-bar feed —
+`Session::begin_forming` and `Session::update_forming` walk each
+snapshot of a live bar, resuming the broker's walk so orders fill once
+and only on what is new, and running the script on every update with
+the property. A historical run executes once per closed bar either way,
+as the Python twin runs it.
 
 [`Broker`]: src/broker.rs
 [`Command`]: src/strategy.rs

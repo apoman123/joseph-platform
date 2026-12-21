@@ -12,12 +12,34 @@
 //! every host fills orders through the same steps and records the same
 //! [`Tape`].
 //!
+//! A live host drives the forming bar the same way — the host's intrabar
+//! feed for `calc_on_every_tick`: [`Session::begin_forming`] and
+//! [`Session::update_forming`] walk each snapshot of the bar, resuming the
+//! broker's walk from the previous one ([`Broker::resume_fill_bar`]) so
+//! orders fill once and only on what is new, and running the script on
+//! every update when the strategy declares `calc_on_every_tick`. A
+//! forming bar's executions are live-bar calculations: the tape — the
+//! replayable record of a backtest over closed bars — holds none of them,
+//! and the bar commits when a confirmed update closes it.
+//!
 //! ```text
 //! for each bar i:
 //!     session.begin_bar(i, &input)
 //!     while let Some(stage) = session.next_stage():
 //!         run the script; session.send(command) for each call
 //! let run = session.finish()
+//! ```
+//!
+//! A forming bar replaces `begin_bar` with the snapshots:
+//!
+//! ```text
+//! session.begin_forming(i, &first_snapshot)
+//! while let Some(stage) = session.next_stage():
+//!     run the script; session.send(command) for each call
+//! for each later snapshot:
+//!     session.update_forming(&snapshot, confirmed)
+//!     while let Some(stage) = session.next_stage():
+//!         run the script; session.send(command) for each call
 //! ```
 
 use crate::bar::{Bar, BarInput};
@@ -39,6 +61,23 @@ enum Phase {
     Idle,
 }
 
+/// The host's intrabar feed of one forming bar: the committed broker the
+/// bar walks from, the last update kept for resuming the walk, the bar's
+/// index, and whether the update being walked confirms it.
+#[derive(Clone, Debug)]
+struct Forming {
+    /// The broker after the last confirmed bar; every update starts from
+    /// a clone of it, as a live host's does.
+    committed: Broker,
+    /// The last update's broker and snapshot, so the walk resumes from
+    /// what that update saw.
+    last: Option<(Broker, Bar)>,
+    /// The forming bar's index.
+    index: usize,
+    /// Whether the walk being set up confirms the bar.
+    confirmed: bool,
+}
+
 /// A broker, its tape and the bar being walked.
 #[derive(Clone, Debug)]
 pub struct Session {
@@ -54,6 +93,8 @@ pub struct Session {
     stage: Option<Stage>,
     /// Commands the current execution sent.
     commands: Vec<Command>,
+    /// The forming bar's state, when a live host is feeding one.
+    forming: Option<Forming>,
 }
 
 impl Session {
@@ -66,6 +107,7 @@ impl Session {
             phase: Phase::Idle,
             stage: None,
             commands: Vec::new(),
+            forming: None,
         }
     }
 
@@ -94,11 +136,13 @@ impl Session {
     /// Starts bar `index` of `input`: sets its currency rate, starts a new
     /// session when it opens one, and fills what was ordered before it (at
     /// the open and along the path, or up to the first fill group with
-    /// `calc_on_order_fills`). A bar still open is finished first.
+    /// `calc_on_order_fills`). A bar still open is finished first; a
+    /// forming bar left unconfirmed is abandoned at its last snapshot.
     pub fn begin_bar(&mut self, index: usize, input: &BarInput) {
         while self.phase != Phase::Idle {
             self.next_stage();
         }
+        self.forming = None;
         self.broker.set_fx_rate(input.fx_rate);
         if input.new_session {
             self.broker.new_day();
@@ -117,6 +161,119 @@ impl Session {
             self.phase = Phase::Close;
         }
         self.bar = Some((index, input.bar));
+    }
+
+    /// Starts the forming bar `index` on the host's first snapshot
+    /// `input` — the host's intrabar feed for `calc_on_every_tick`. The
+    /// bar walks its path so orders fill, but the script runs on it only
+    /// with `calc_on_every_tick`, and the bar does not close: a forming
+    /// bar's executions are live-bar calculations the tape holds none of.
+    /// A bar still open is finished first, and one forming bar replaced
+    /// by another is abandoned at its last snapshot.
+    pub fn begin_forming(&mut self, index: usize, input: &BarInput) {
+        while self.phase != Phase::Idle {
+            self.next_stage();
+        }
+        self.forming = Some(Forming {
+            committed: self.broker.clone(),
+            last: None,
+            index,
+            confirmed: false,
+        });
+        self.broker.set_fx_rate(input.fx_rate);
+        if input.new_session {
+            self.broker.new_day();
+        }
+        self.walk_forming(input);
+    }
+
+    /// Feeds the next snapshot of the forming bar, `input`: the working
+    /// broker restarts from the committed one, and when the strategy
+    /// declared `calc_on_every_tick` or `calc_on_order_fills` and the
+    /// snapshot is the same bar as the last update, the walk resumes from
+    /// that update ([`Broker::resume_fill_bar`]), so orders fill once and
+    /// only on what is new. `confirmed` closes the bar: the confirmed
+    /// update runs the closing calculation like a historical bar and
+    /// commits it; without either live property the script does not run
+    /// on the update, and the bar's orders are as if it ran once, at the
+    /// close. Returns without doing anything when no forming bar is open
+    /// (`begin_forming` first).
+    pub fn update_forming(&mut self, input: &BarInput, confirmed: bool) {
+        while self.phase != Phase::Idle {
+            self.next_stage();
+        }
+        let Some(forming) = self.forming.as_mut() else {
+            return;
+        };
+        self.broker.clone_from(&forming.committed);
+        let carries = self.broker.props.calc_on_every_tick || self.broker.props.calc_on_order_fills;
+        if let Some((last, previous)) = forming.last.take().filter(|_| carries)
+            && previous.time_ms == input.bar.time_ms
+        {
+            self.broker.resume_fill_bar(&last, &previous, &input.bar);
+        }
+        self.broker.set_fx_rate(input.fx_rate);
+        forming.confirmed = confirmed;
+        self.walk_forming(input);
+    }
+
+    /// Sets up one forming update's walk of `input`'s snapshot, as the
+    /// Pine engine walks a forming bar: a fill-group walk when
+    /// `calc_on_order_fills` is set or a resume started one, the standard
+    /// path otherwise; the closing calculation when the update confirms
+    /// or `calc_on_every_tick` runs the script, an eager close otherwise.
+    fn walk_forming(&mut self, input: &BarInput) {
+        let Some(index) = self.forming.as_ref().map(|forming| forming.index) else {
+            return;
+        };
+        let confirmed = self
+            .forming
+            .as_ref()
+            .is_some_and(|forming| forming.confirmed);
+        let ordinary = confirmed || self.broker.props.calc_on_every_tick;
+        let intrabar: &[Bar] = if self.broker.props.use_bar_magnifier {
+            &input.intrabar
+        } else {
+            &[]
+        };
+        self.bar = Some((index, input.bar));
+        if self.broker.props.calc_on_order_fills || self.broker.fill_bar_started() {
+            if !self.broker.fill_bar_started() {
+                // A resumed walk carries its cursor; a fresh one starts here.
+                self.broker
+                    .begin_fill_bar_magnified(index, &input.bar, intrabar);
+            }
+            if self.broker.props.calc_on_order_fills {
+                self.phase = Phase::Fills(0);
+            } else {
+                // Resumed without `calc_on_order_fills` only with
+                // `calc_on_every_tick`, so the walk advances to the
+                // update's end without running the script between groups,
+                // and the closing calculation follows.
+                while self.broker.next_bar_fill_group() {}
+                self.phase = Phase::Close;
+            }
+        } else {
+            self.broker.open_bar_magnified(index, &input.bar, intrabar);
+            if ordinary {
+                self.phase = Phase::Close;
+            } else {
+                self.broker.close_bar(&input.bar);
+                self.end_forming_update();
+            }
+        }
+    }
+
+    /// Records the end of a forming update's walk: the confirmed bar
+    /// commits — the broker holds it, and the tape records no more of
+    /// the bar — and an unconfirmed one is kept for the next update's
+    /// resume.
+    fn end_forming_update(&mut self) {
+        if self.forming.as_ref().is_some_and(|f| f.confirmed) {
+            self.forming = None;
+        } else if let (Some(forming), Some((_, bar))) = (self.forming.as_mut(), self.bar) {
+            forming.last = Some((self.broker.clone(), bar));
+        }
     }
 
     /// Ends the execution in progress, if any, and returns where the script
@@ -141,13 +298,16 @@ impl Session {
                 Stage::Close
             }
             Phase::Closing => {
-                if self.broker.props.calc_on_order_fills {
+                if self.broker.props.calc_on_order_fills || self.broker.fill_bar_started() {
                     // Orders filled at the close show on the next bar.
                     self.broker.begin_close_fills();
                     while self.broker.next_bar_fill_group() {}
                     self.broker.finish_fill_bar(&bar);
                 } else {
                     self.broker.close_bar(&bar);
+                }
+                if self.forming.is_some() {
+                    self.end_forming_update();
                 }
                 self.phase = Phase::Idle;
                 return None;
@@ -170,11 +330,18 @@ impl Session {
         self.commands.push(command);
     }
 
-    /// Records the commands of the execution in progress on the tape.
+    /// Records the commands of the execution in progress on the tape. A
+    /// forming bar's executions are live-bar calculations: they apply to
+    /// the broker, but the tape — the replayable record of a backtest
+    /// over closed bars — holds none of them.
     fn end_execution(&mut self) {
         let Some(stage) = self.stage.take() else {
             return;
         };
+        if self.forming.is_some() {
+            self.commands.clear();
+            return;
+        }
         if self.commands.is_empty() {
             return;
         }
