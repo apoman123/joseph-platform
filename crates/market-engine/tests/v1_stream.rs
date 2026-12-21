@@ -8,14 +8,16 @@ mod support;
 
 use futures_util::{SinkExt, StreamExt};
 use joseph_contracts::{Timeframe, Venue};
-use joseph_market_core::Market;
+use joseph_market_core::{HistoryWindow, Market, MarketDataPort, Series};
 use joseph_market_engine::{
     api::{
-        V1Options,
+        V1, V1Options,
         auth::{AuthPolicy, StaticTokens},
+        stream::health_notifier,
         venues::VenueStatusPort,
     },
-    router_with,
+    app_with,
+    venue_status::{Tracked, VenueHealth},
 };
 use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc, time::Duration};
@@ -55,6 +57,16 @@ impl Harness {
     /// Starts a server reporting `venues` through `feed_health` and
     /// `/v1/venues`, in configuration order.
     async fn start_with(auth: AuthPolicy, venues: Vec<Arc<dyn VenueStatusPort>>) -> Self {
+        Self::start_with_services(auth, venues).await.0
+    }
+
+    /// Starts like [`Harness::start_with`] but also returns the v1 services,
+    /// so a test can wire the venue-health notifier to the hub — the
+    /// composition `main.rs` applies once the hub exists.
+    async fn start_with_services(
+        auth: AuthPolicy,
+        venues: Vec<Arc<dyn VenueStatusPort>>,
+    ) -> (Self, Arc<V1>) {
         let provider = Arc::new(ScriptedProvider::default());
         let five = Timeframe::FiveMinutes.floor(NOW).unwrap();
         *provider.bars.lock().unwrap() = vec![
@@ -81,12 +93,64 @@ impl Harness {
             ..V1Options::default()
         };
         let market = Market::new(provider.clone(), clock.clone());
-        let (addr, _) = serve(router_with(market, clock, PathBuf::new(), false, options)).await;
-        Self {
-            addr: addr.to_string(),
-            provider,
-            contracts: Contracts::load(),
-        }
+        let (router, v1) = app_with(market, clock, PathBuf::new(), false, options);
+        let (addr, _) = serve(router).await;
+        (
+            Self {
+                addr: addr.to_string(),
+                provider,
+                contracts: Contracts::load(),
+            },
+            v1,
+        )
+    }
+
+    /// Starts a server whose `feed_health` reports `health`, wiring the
+    /// ongoing-push notifier to the hub, and returns the harness with the
+    /// tracked venue provider the test drives transitions through.
+    async fn start_with_health(auth: AuthPolicy, health: Arc<VenueHealth>) -> (Self, Arc<Tracked>) {
+        let provider = Arc::new(ScriptedProvider::default());
+        let five = Timeframe::FiveMinutes.floor(NOW).unwrap();
+        *provider.bars.lock().unwrap() = vec![
+            bar(
+                "binance:perp:BTCUSDT",
+                Timeframe::Minute,
+                MINUTE - 60_000,
+                "100",
+                true,
+            ),
+            bar(
+                "binance:spot:ETHUSDT",
+                Timeframe::FiveMinutes,
+                five - 300_000,
+                "50",
+                true,
+            ),
+        ];
+        let clock = TestClock::at(NOW);
+        let tracked = Arc::new(Tracked::new(provider.clone(), health.clone()));
+        let options = V1Options {
+            venues: vec![Venue::Binance],
+            auth,
+            venue_status: vec![Arc::new(LiveHealth {
+                health: health.clone(),
+            })],
+            ..V1Options::default()
+        };
+        let market = Market::new(tracked.clone(), clock.clone());
+        let (router, v1) = app_with(market, clock, PathBuf::new(), false, options);
+        // The seam `main.rs` applies: the stream side fills the registration
+        // slot once the hub exists.
+        health.set_notifier(health_notifier(v1.hub.clone(), v1.metrics.clone()));
+        let (addr, _) = serve(router).await;
+        (
+            Self {
+                addr: addr.to_string(),
+                provider,
+                contracts: Contracts::load(),
+            },
+            tracked,
+        )
     }
 
     /// Opens a market socket with the optional `query`.
@@ -177,6 +241,26 @@ impl VenueStatusPort for FixedVenue {
             "last_error": null,
             "as_of_ms": now_ms,
         })
+    }
+}
+
+/// Venue status port reporting one live `VenueHealth`, so the harness
+/// serves the subscribe-time snapshot and the ongoing push from the same
+/// observed state.
+struct LiveHealth {
+    /// Observed health of the venue.
+    health: Arc<VenueHealth>,
+}
+
+impl VenueStatusPort for LiveHealth {
+    fn venue(&self) -> Venue {
+        self.health.venue()
+    }
+    fn capabilities(&self) -> Value {
+        json!({})
+    }
+    fn health(&self, _now_ms: u64) -> Value {
+        self.health.snapshot()
     }
 }
 
@@ -553,4 +637,90 @@ async fn feed_health_resume_past_the_hub_requires_snapshot() {
             "channels": ["feed_health"],
         })
     );
+}
+
+/// Mirrors the Python service's ongoing health push: when a venue's shown
+/// state transitions, subscribers receive a sequenced, retained `feed.health`
+/// and a resume replays it, while mutations that change nothing stay silent.
+#[tokio::test]
+async fn feed_health_transitions_publish_and_replay() {
+    let clock = TestClock::at(NOW);
+    let health = Arc::new(VenueHealth::new(Venue::Binance, clock, 30_000));
+    let (harness, tracked) = Harness::start_with_health(AuthPolicy::default(), health).await;
+    let mut socket = harness.connect("").await;
+    send(
+        &mut socket,
+        json!({"action": "subscribe", "channels": [{"channel": "feed_health"}]}),
+    )
+    .await;
+    let ack = harness.next(&mut socket).await;
+    assert_eq!(ack["type"], "subscribed", "{ack}");
+    // The subscribe-time snapshot is unchanged: one unsequenced control
+    // envelope — the untouched venue shows DEGRADED before its first message.
+    let snapshot = harness.next(&mut socket).await;
+    assert_eq!(snapshot["type"], "feed.health", "{snapshot}");
+    assert_eq!(snapshot["sequence"], 0);
+    assert_eq!(snapshot["channel"], Value::Null);
+    assert_eq!(snapshot["payload"]["state"], "DEGRADED");
+    assert_eq!(snapshot["payload"]["venue"], "binance");
+
+    // A successful REST history lifts the venue to HEALTHY: the transition
+    // publishes one sequenced event on the `feed_health` channel, validated
+    // against the contract by `next`.
+    let window = HistoryWindow {
+        series: Series {
+            instrument: "binance:perp:BTCUSDT".parse().unwrap(),
+            timeframe: Timeframe::Minute,
+        },
+        from_ms: MINUTE - 60_000,
+        to_ms: NOW,
+        limit: 10,
+    };
+    assert!(!tracked.history(window.clone()).await.unwrap().is_empty());
+    let healthy = harness.next(&mut socket).await;
+    assert_eq!(healthy["type"], "feed.health", "{healthy}");
+    assert_eq!(healthy["sequence"], 1);
+    assert_eq!(healthy["channel"], "feed_health");
+    assert_eq!(healthy["payload"]["state"], "HEALTHY");
+    assert_eq!(healthy["payload"]["feed_mode"], "REST_POLL");
+    assert_eq!(healthy["payload"]["as_of_ms"], NOW);
+
+    // A mutation that changes nothing shown stays silent: the next published
+    // event is the following transition, at sequence 2 — not 3.
+    tracked.history(window.clone()).await.unwrap();
+    // Opening a stream session degrades the venue until its first message.
+    let session = tracked.connect(window.series.clone()).await.unwrap();
+    let degraded = harness.next(&mut socket).await;
+    assert_eq!(degraded["sequence"], 2);
+    assert_eq!(degraded["payload"]["state"], "DEGRADED");
+    assert_eq!(degraded["payload"]["transport"], "NATIVE_WS");
+    // Dropping the session falls back to the healthy REST tracker: another
+    // transition, and the hub is now at sequence 3.
+    drop(session);
+    let healed = harness.next(&mut socket).await;
+    assert_eq!(healed["sequence"], 3);
+    assert_eq!(healed["payload"]["state"], "HEALTHY");
+
+    // A resume replays the retained transition like any other channel event,
+    // after the subscribe-time snapshot.
+    let mut resumed = harness.connect("").await;
+    send(
+        &mut resumed,
+        json!({
+            "action": "subscribe",
+            "channels": [{"channel": "feed_health"}],
+            "last_sequence": 2,
+        }),
+    )
+    .await;
+    let ack = harness.next(&mut resumed).await;
+    assert_eq!(ack["type"], "subscribed", "{ack}");
+    let snapshot = harness.next(&mut resumed).await;
+    assert_eq!(snapshot["type"], "feed.health", "{snapshot}");
+    assert_eq!(snapshot["sequence"], 0);
+    let replayed = harness.next(&mut resumed).await;
+    assert_eq!(replayed["type"], "feed.health", "{replayed}");
+    assert_eq!(replayed["sequence"], 3);
+    assert_eq!(replayed["channel"], "feed_health");
+    assert_eq!(replayed["event_id"], healed["event_id"]);
 }

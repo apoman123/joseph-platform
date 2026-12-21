@@ -20,6 +20,8 @@
 
 use super::{V1, auth::Principal, error::py_repr, venues::VenueStatusPort};
 use crate::api::{error::market_status, ids::uuid7};
+use crate::metrics::MetricsRegistry;
+use crate::venue_status::HealthNotifier;
 use axum::{
     extract::{
         Query, State, WebSocketUpgrade,
@@ -739,6 +741,28 @@ fn health_envelopes(
         .collect()
 }
 
+/// Builds the handler Python's bootstrap wires as `on_health`
+/// (`bootstrap.py`): it updates the two feed gauges and publishes the
+/// contract `FeedHealth` as a sequenced, retained `feed.health` event on
+/// the hub's `feed_health` channel, so existing subscribers receive it and
+/// a resume replays it like any other channel event. The stream side
+/// registers it on every [`crate::venue_status::VenueHealth`] once the hub
+/// exists, through its registration slot.
+pub fn health_notifier(hub: Arc<StreamHub>, metrics: Arc<MetricsRegistry>) -> HealthNotifier {
+    Arc::new(move |health: Value| {
+        let venue = health["venue"].as_str().unwrap_or_default();
+        metrics.set(
+            "joseph_feed_reconnects",
+            health["reconnects"].as_f64().unwrap_or_default(),
+            &[("venue", venue)],
+        );
+        if let Some(lag) = health["lag_ms"].as_f64() {
+            metrics.set("joseph_feed_lag_ms", lag, &[("venue", venue)]);
+        }
+        hub.publish("feed_health", "feed.health", health, None);
+    })
+}
+
 /// Builds the channel key of an unsubscribe `spec`, or `None` when malformed.
 fn unsubscribe_key(spec: &Value) -> Option<String> {
     let spec = spec.as_object()?;
@@ -1323,5 +1347,70 @@ mod tests {
             assert_eq!(event.payload["state"], "HEALTHY");
             assert_eq!(event.payload["as_of_ms"], 42);
         }
+    }
+
+    /// The handler Python's bootstrap wires as `on_health`
+    /// (`bootstrap.py`): it updates the two feed gauges and publishes the
+    /// contract `FeedHealth` as a sequenced, retained `feed.health` event on
+    /// the hub's `feed_health` channel, so subscribers receive it and a resume
+    /// replays it like any other channel event.
+    #[tokio::test]
+    async fn health_notifier_publishes_sequenced_feed_health() {
+        let hub = hub(HubLimits::default());
+        let metrics = Arc::new(MetricsRegistry::standard());
+        let notifier = health_notifier(hub.clone(), metrics.clone());
+        let mut client = hub.open(None);
+        hub.add_channels(client.id, vec![plain("feed_health")]);
+        let health = json!({
+            "venue": "binance",
+            "state": "HEALTHY",
+            "feed_mode": "AUTO",
+            "feed_state": "LIVE",
+            "transport": "NATIVE_WS",
+            "last_message_ms": 60_000,
+            "lag_ms": 1_000,
+            "reconnects": 2,
+            "gaps_detected": 0,
+            "last_error": null,
+            "as_of_ms": 60_001,
+        });
+        notifier(health.clone());
+        let event = client.recv().await.unwrap();
+        assert_eq!(event.kind(), "feed.health");
+        assert_eq!(event.sequence(), 1);
+        assert_eq!(event.payload["venue"], "binance");
+        assert_eq!(
+            metrics.value("joseph_feed_reconnects", &[("venue", "binance")]),
+            2.0
+        );
+        assert_eq!(
+            metrics.value("joseph_feed_lag_ms", &[("venue", "binance")]),
+            1_000.0
+        );
+        // A health without a lag leaves the lag gauge alone, as Python's
+        // `if feed.lag_ms is not None` does.
+        let mut no_lag = health;
+        no_lag["lag_ms"] = json!(null);
+        no_lag["reconnects"] = json!(3);
+        notifier(no_lag);
+        let event = client.recv().await.unwrap();
+        assert_eq!(event.sequence(), 2);
+        assert_eq!(
+            metrics.value("joseph_feed_reconnects", &[("venue", "binance")]),
+            3.0
+        );
+        assert_eq!(
+            metrics.value("joseph_feed_lag_ms", &[("venue", "binance")]),
+            1_000.0
+        );
+        // Retained for resume, like every other channel event.
+        let replay = hub.replay(client.id, 0).unwrap();
+        assert_eq!(
+            replay
+                .iter()
+                .map(|event| event.sequence())
+                .collect::<Vec<_>>(),
+            [1, 2]
+        );
     }
 }

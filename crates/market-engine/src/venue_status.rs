@@ -162,6 +162,13 @@ impl Tracker {
     }
 }
 
+/// Notified with a fresh contract `FeedHealth` whenever a mutation changed
+/// the state shown for a venue, as Python's `on_health` handler is. The
+/// venues are built before the stream hub, so [`VenueHealth`] holds the
+/// registration slot and the stream side fills it in once the hub exists
+/// (with [`crate::api::stream::health_notifier`]).
+pub type HealthNotifier = Arc<dyn Fn(Value) + Send + Sync>;
+
 /// Rank of a health state, worst first.
 fn rank(state: &str) -> u8 {
     match state {
@@ -186,6 +193,9 @@ pub struct VenueHealth {
     sessions: Mutex<HashMap<u64, Tracker>>,
     /// Next session number.
     next_session: AtomicU64,
+    /// Handler notified on shown-state transitions, once the stream side
+    /// wires it.
+    notifier: Mutex<Option<HealthNotifier>>,
 }
 
 impl VenueHealth {
@@ -200,12 +210,74 @@ impl VenueHealth {
             rest: Mutex::new(Tracker::new("REST_POLL", stale_after_ms * 20)),
             sessions: Mutex::default(),
             next_session: AtomicU64::new(0),
+            notifier: Mutex::new(None),
         }
     }
 
     /// Returns the venue tracked.
     pub fn venue(&self) -> Venue {
         self.venue
+    }
+
+    /// Fills in the registration slot with `notifier`, called with a fresh
+    /// contract `FeedHealth` whenever a mutation changes the state shown
+    /// for this venue, as the Python service's `on_health` handler is. The
+    /// stream side calls this once the hub exists: the venues are built
+    /// before it.
+    pub fn set_notifier(&self, notifier: HealthNotifier) {
+        *self
+            .notifier
+            .lock()
+            .expect("venue health lock is never poisoned") = Some(notifier);
+    }
+
+    /// Returns the state shown for the venue at `now_ms`: the worst open
+    /// session's, else the REST tracker's — the state
+    /// [`VenueHealth::snapshot`] reports.
+    fn shown(&self, now_ms: u64) -> &'static str {
+        let sessions = self
+            .sessions
+            .lock()
+            .expect("venue health lock is never poisoned");
+        let worst = sessions
+            .values()
+            .map(|tracker| tracker.state(now_ms).0)
+            .min_by_key(|state| rank(state));
+        match worst {
+            Some(state) => state,
+            None => {
+                self.rest
+                    .lock()
+                    .expect("venue health lock is never poisoned")
+                    .state(now_ms)
+                    .0
+            }
+        }
+    }
+
+    /// Runs `mutate`, then notifies the registered handler with a fresh
+    /// contract `FeedHealth` when the mutation changed the state shown for
+    /// the venue, as Python's `_set_state` fires `on_health` when
+    /// `previous is not state`. Data events only: nothing re-evaluates the
+    /// shown state on a timer, as Python's router has no health sweep, so
+    /// staleness drifting on its own publishes nothing until a mutation
+    /// evaluates it.
+    fn on_mutation<T>(&self, mutate: impl FnOnce() -> T) -> T {
+        let notifier = self
+            .notifier
+            .lock()
+            .expect("venue health lock is never poisoned")
+            .clone();
+        let Some(notifier) = notifier else {
+            return mutate();
+        };
+        let now = self.clock.now_ms();
+        let before = self.shown(now);
+        let out = mutate();
+        if self.shown(now) != before {
+            (*notifier)(self.snapshot());
+        }
+        out
     }
 
     /// Returns the contract `FeedHealth`: the worst open session, else the
@@ -233,6 +305,43 @@ impl VenueHealth {
     /// delivered data of `feed_state`. Only an unreachable venue is trouble;
     /// a rejected request is the caller's.
     fn record_rest(&self, result: Result<&'static str, &MarketError>) {
+        self.on_mutation(|| self.record_rest_inner(result));
+    }
+
+    /// Opens a session tracker for a stream delivered by `live` and returns
+    /// its number.
+    fn open_session(&self, live: LiveMode) -> u64 {
+        self.on_mutation(|| self.open_session_inner(live))
+    }
+
+    /// Applies `update` to the tracker of session `id`.
+    fn with_session(&self, id: u64, update: impl FnOnce(&mut Tracker, u64)) {
+        self.on_mutation(|| self.with_session_inner(id, update));
+    }
+
+    /// Forgets session `id` once its stream is dropped.
+    fn close_session(&self, id: u64) {
+        self.on_mutation(|| self.close_session_inner(id));
+    }
+
+    /// Records a failed stream connect: the session tracker is opened,
+    /// marked unavailable and dropped again, and the failure lands on the
+    /// REST tracker. The steps run inside one [`VenueHealth::on_mutation`],
+    /// so the transient session states publish nothing and the single
+    /// Python `on_health` per failure becomes one event for the net change.
+    fn record_connect_failure(&self, live: LiveMode, err: &MarketError) {
+        self.on_mutation(|| {
+            let id = self.open_session_inner(live);
+            self.with_session_inner(id, |tracker, now| {
+                tracker.set_unavailable(now, err.to_string())
+            });
+            self.close_session_inner(id);
+            self.record_rest_inner(Err(err));
+        });
+    }
+
+    /// Applies a REST outcome to the tracker without notifying.
+    fn record_rest_inner(&self, result: Result<&'static str, &MarketError>) {
         let now = self.clock.now_ms();
         let mut rest = self
             .rest
@@ -252,9 +361,8 @@ impl VenueHealth {
         }
     }
 
-    /// Opens a session tracker for a stream delivered by `live` and returns
-    /// its number.
-    fn open_session(&self, live: LiveMode) -> u64 {
+    /// Inserts a session tracker without notifying.
+    fn open_session_inner(&self, live: LiveMode) -> u64 {
         let id = self.next_session.fetch_add(1, Ordering::Relaxed);
         let mut tracker = Tracker::new("AUTO", self.stale_after_ms);
         match live {
@@ -268,8 +376,8 @@ impl VenueHealth {
         id
     }
 
-    /// Applies `update` to the tracker of session `id`.
-    fn with_session(&self, id: u64, update: impl FnOnce(&mut Tracker, u64)) {
+    /// Applies `update` to session `id`'s tracker without notifying.
+    fn with_session_inner(&self, id: u64, update: impl FnOnce(&mut Tracker, u64)) {
         let now = self.clock.now_ms();
         if let Some(tracker) = self
             .sessions
@@ -281,8 +389,8 @@ impl VenueHealth {
         }
     }
 
-    /// Forgets session `id` once its stream is dropped.
-    fn close_session(&self, id: u64) {
+    /// Forgets session `id` without notifying.
+    fn close_session_inner(&self, id: u64) {
         self.sessions
             .lock()
             .expect("venue health lock is never poisoned")
@@ -373,13 +481,7 @@ impl MarketDataPort for Tracked {
             let upstream = match self.inner.connect(series).await {
                 Ok(upstream) => upstream,
                 Err(err) => {
-                    let now = self.health.clock.now_ms();
-                    let id = self.health.open_session(live);
-                    self.health.with_session(id, |tracker, _| {
-                        tracker.set_unavailable(now, err.to_string())
-                    });
-                    self.health.close_session(id);
-                    self.health.record_rest(Err(&err));
+                    self.health.record_connect_failure(live, &err);
                     return Err(err);
                 }
             };
@@ -667,5 +769,84 @@ mod tests {
         health.close_session(live);
         assert_eq!(health.snapshot()["feed_mode"], "REST_POLL");
         assert!(representative(Venue::Coinbase, MarketType::Perp).is_none());
+    }
+
+    /// A notifier recording every contract snapshot it receives.
+    fn collector() -> (HealthNotifier, Arc<Mutex<Vec<Value>>>) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let notifier: HealthNotifier =
+            Arc::new(move |value: Value| sink.lock().unwrap().push(value));
+        (notifier, seen)
+    }
+
+    /// Notifies only when a mutation changed the state shown for the
+    /// venue, as Python's `_set_state` fires `on_health` when
+    /// `previous is not state`: unchanged mutations stay silent.
+    #[test]
+    fn notifies_on_shown_state_transitions() {
+        let health = VenueHealth::new(Venue::Binance, Arc::new(Fixed), 30_000);
+        let (notifier, seen) = collector();
+        health.set_notifier(notifier);
+        // The untouched venue shows DEGRADED; a successful REST call
+        // reaches HEALTHY with the contract snapshot.
+        health.record_rest(Ok("LIVE"));
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert_eq!(seen.lock().unwrap()[0]["state"], "HEALTHY");
+        assert_eq!(seen.lock().unwrap()[0]["venue"], "binance");
+        assert_eq!(seen.lock().unwrap()[0]["feed_mode"], "REST_POLL");
+        assert_eq!(seen.lock().unwrap()[0]["as_of_ms"], 100_000);
+        // Another success changes nothing shown: silent.
+        health.record_rest(Ok("LIVE"));
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        // A rate-limited call degrades it within the trouble window.
+        health.record_rest(Err(&MarketError::RateLimited));
+        assert_eq!(seen.lock().unwrap().len(), 2);
+        assert_eq!(seen.lock().unwrap()[1]["state"], "DEGRADED");
+        assert_eq!(
+            seen.lock().unwrap()[1]["last_error"],
+            "venue rate limit reached"
+        );
+    }
+
+    /// Session lifecycle mutations notify through the venue's shown state:
+    /// a connecting session degrades it, its first message heals it, and
+    /// closing it falls back to the healthy REST tracker silently.
+    #[test]
+    fn session_mutations_notify_through_the_venue() {
+        let health = VenueHealth::new(Venue::Binance, Arc::new(Fixed), 30_000);
+        let (notifier, seen) = collector();
+        health.set_notifier(notifier);
+        health.record_rest(Ok("LIVE"));
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        let session = health.open_session(LiveMode::NativeWebSocket);
+        assert_eq!(seen.lock().unwrap().len(), 2);
+        assert_eq!(seen.lock().unwrap()[1]["state"], "DEGRADED");
+        assert_eq!(seen.lock().unwrap()[1]["feed_mode"], "AUTO");
+        assert_eq!(seen.lock().unwrap()[1]["transport"], "NATIVE_WS");
+        health.with_session(session, |tracker, now| tracker.record_message(now));
+        assert_eq!(seen.lock().unwrap().len(), 3);
+        assert_eq!(seen.lock().unwrap()[2]["state"], "HEALTHY");
+        health.close_session(session);
+        assert_eq!(seen.lock().unwrap().len(), 3);
+    }
+
+    /// A failed connect notifies once for its net change — the transient
+    /// session states publish nothing, as Python fires `on_health` once
+    /// per failure rather than once per bookkeeping step.
+    #[test]
+    fn connect_failure_notifies_once() {
+        let health = VenueHealth::new(Venue::Binance, Arc::new(Fixed), 30_000);
+        let (notifier, seen) = collector();
+        health.set_notifier(notifier);
+        health.record_rest(Ok("LIVE"));
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        health.record_connect_failure(LiveMode::NativeWebSocket, &MarketError::Unavailable);
+        assert_eq!(seen.lock().unwrap().len(), 2);
+        assert_eq!(seen.lock().unwrap()[1]["state"], "DEGRADED");
+        assert_eq!(
+            seen.lock().unwrap()[1]["last_error"],
+            "venue data unavailable"
+        );
     }
 }

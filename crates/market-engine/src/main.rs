@@ -118,6 +118,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut venues = vec![Venue::Binance];
     let mut demo_venue = None;
     let mut live_venues: Vec<Arc<dyn VenueStatusPort>> = Vec::new();
+    // VenueHealth handles of the live venues, kept for the feed-health
+    // notifier registration after the app is assembled.
+    let mut health_handles: Vec<Arc<VenueHealth>> = Vec::new();
     let (clock, provider, fixture): (Arc<dyn Clock>, Arc<dyn MarketDataPort>, bool) =
         match env::var("JOSEPH_RUST_SOURCE")
             .as_deref()
@@ -168,6 +171,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 books = Some(book_router);
                 tickers = live_tickers(&list, clock.clone())?;
                 let router: Arc<dyn MarketDataPort> = Arc::new(router);
+                health_handles = healths.iter().map(|(health, _)| health.clone()).collect();
                 live_venues = healths
                     .into_iter()
                     .filter_map(|(health, market_types)| {
@@ -478,6 +482,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         listener.local_addr()?
     );
     let (mut app, v1) = app_with(market, clock.clone(), wasm_dir, fixture, options);
+    // Register the feed-health notifier: venue-state transitions then reach
+    // the feed_health subscribers through the stream hub. Demo health is
+    // static, so the handles stay empty and this is a no-op there.
+    let notifier =
+        joseph_market_engine::api::stream::health_notifier(v1.hub.clone(), v1.metrics.clone());
+    for health in &health_handles {
+        health.set_notifier(notifier.clone());
+    }
     scripts::spawn_background(&v1);
     alerts::spawn_background(&v1);
     if let Some(host) = v1.scripts.clone().filter(|host| host.docker.enabled()) {
