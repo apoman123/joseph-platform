@@ -8,6 +8,7 @@ pub mod calendar;
 pub mod coverage;
 pub mod overview;
 pub mod price_basis;
+pub mod recorded;
 mod router;
 pub mod screener;
 pub mod search;
