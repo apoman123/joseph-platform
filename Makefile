@@ -150,7 +150,7 @@ MARKET_BUILD_ARGS = \
 
 SCRIPT_RUNNER_IMAGE ?= joseph-python-runner:1
 
-script-runner: ## Build the isolated Python script executor with the broker emulator (requires Docker)
+script-runner: ## Build the isolated Python script executor with the broker emulator and the Rust built-ins (requires Docker)
 	docker build -f $(ME)/script-runner/Dockerfile -t $(SCRIPT_RUNNER_IMAGE) .
 
 images: ## Build the three production container images (PLUGIN_REQUIREMENTS for the market image)

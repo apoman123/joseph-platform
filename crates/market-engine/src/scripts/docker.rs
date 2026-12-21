@@ -5,7 +5,10 @@
 //!
 //! The runner image (`joseph-market-engine/script-runner/Dockerfile`) runs
 //! the Python service's `worker.py`, which reads one length-prefixed JSON
-//! bundle on standard input, evaluates it and prints one JSON reply. Each
+//! bundle on standard input, evaluates it and prints one JSON reply. The
+//! image ships the `joseph_script` SDK beside it with the two Rust
+//! extensions the scripts run on: `joseph_backtest`, the broker emulator,
+//! and `joseph_indicators`, the built-ins `joseph_script.ta` calls. Each
 //! container is created ahead of use with no network, a read-only root, an
 //! unprivileged user, no capabilities, 256 MB of memory, one CPU, 32
 //! processes and a private 16 MB `/tmp`, and is removed after one request,
@@ -1051,9 +1054,10 @@ mod tests {
         assert!(gone.message().contains("check Docker setup"));
     }
 
-    /// Describes and runs tenant source in the real runner image; needs
-    /// Docker and `make script-runner`, so it runs only with
-    /// `JOSEPH_SCRIPT_TESTS=1`, like the Python service's Docker tests.
+    /// Describes and runs tenant source — including a `joseph_script.ta`
+    /// built-in — in the real runner image; needs Docker and
+    /// `make script-runner`, so it runs only with `JOSEPH_SCRIPT_TESTS=1`,
+    /// like the Python service's Docker tests.
     #[cfg(unix)]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn runs_tenant_source_in_the_runner_image() {
@@ -1108,6 +1112,22 @@ mod tests {
                 "_console": true}),
             )
             .await;
+        // The image ships the Rust built-ins: joseph_script.ta evaluates
+        // one on them (sma length 2 over the three flat bars: the warm-up
+        // bar has no value, then the means 1.5 and 1.5).
+        let builtin = "import joseph_script\nfrom joseph_script import ta\n\n\
+                       class BuiltIn(joseph_script.Indicator):\n    ID = 'builtin'\n\n    \
+                       def on_bar(self, ctx):\n        values = ta.step(ctx, \"sma\", length=2).values\n        \
+                       ctx.plot(\"MA\", values[\"ma\"])\n";
+        let evaluated = runner
+            .run(
+                &json!({"script_id": "builtin", "kind": "indicator", "source": builtin,
+                "source_hash": "sha256:builtin", "libraries": {}, "modules": {}, "module": null,
+                "bars": bars, "inputs": {}, "instrument_id": "mock:perp:BTCUSD",
+                "timeframe": "1m", "extra_series": {}, "initial_equity": 10_000.0,
+                "commission_bps": 0.0, "slippage_bps": 0.0, "overlay": true}),
+            )
+            .await;
         // Remove the prewarmed containers before any assertion can fail.
         runner.close().await;
         assert_eq!(
@@ -1136,6 +1156,14 @@ mod tests {
             printed["console"],
             json!({"lines": ["close 1.5", "close 1.5", "close 1.5"], "truncated": false})
         );
+        let evaluated = evaluated.unwrap();
+        let points = evaluated["plots"][0]["points"]
+            .as_array()
+            .expect("plot points");
+        assert_eq!(points.len(), 3);
+        assert!(points[0]["value"].is_null(), "the warm-up bar has no value");
+        assert_eq!(points[1]["value"], json!(1.5));
+        assert_eq!(points[2]["value"], json!(1.5));
     }
 
     /// The non-Unix stub reports the disabled runtime and the unreachable

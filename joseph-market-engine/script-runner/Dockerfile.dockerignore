@@ -1,6 +1,6 @@
 # Build context of joseph-market-engine/script-runner/Dockerfile (the
-# repository root): the Cargo workspace for the broker emulator wheel, the
-# worker and the joseph_script package.
+# repository root): the Cargo workspace for the broker emulator and the
+# Rust built-in indicator wheels, the worker and the joseph_script package.
 **
 !Cargo.toml
 !Cargo.lock
