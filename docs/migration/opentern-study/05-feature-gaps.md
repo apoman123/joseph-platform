@@ -10,7 +10,21 @@
 > `JOSEPH_SCRIPT_RUST_BUILTINS` defaults to `true` and the images ship the
 > `rust` extra. C-31 and C-33 move to HAVE; the remaining `Behind flag` cells
 > in the built-in-indicator block (C-28 to C-35) are historical.
-
+>
+> **Re-check (2026-12-22).** The 18-commit terminal wave closed the chart-style, news,
+> order-flow and walk-forward gaps: A-02, A-05, A-06, A-08, A-09, A-10 (the six variant
+> styles), A-12 (Renko, already on origin/main), A-13, A-14, A-15 (kagi, line break and
+> point & figure) move to HAVE; A-16 to PARTIAL (the style-settings surface landed; there
+> is no ATR method/length selector). E-81, E-83, E-84 (the news widget) move to HAVE;
+> E-104 is updated. F-27..F-30, F-32, F-34, F-48, F-49 (the order-flow ladder) move to
+> HAVE; F-33 (tick grouping) and F-41 (value/coin toggle) stay open, so WP-F9 landed
+> except those two. C-45 (correlation) moves to PARTIAL — the Rust script-engine path is
+> proven by the indicator-correlation guest and engine test, but the Python catalog still
+> excludes it (single-series `ta` binding), so the catalog-entry half needs a Python-side
+> decision. Walk-forward validation now renders in the Strategy panel's Backtest tab.
+> The chart-type and order-flow items in the "Largest gaps" list and in Section 3 are
+> superseded by this wave; the summary counts above are study-date values.
+>
 Study date: 2026-12-07. Read-only comparison; nothing in either repository was changed, built or run.
 
 | Source | Revision |
@@ -129,21 +143,21 @@ OpenTern paths are relative to `the OpenTern checkout` (`app/` = `crates/app/src
 | # | Feature | OpenTern evidence | Joseph | Joseph evidence | What is missing |
 |---|---|---|---|---|---|
 | A-01 | Chart type: Candles | app/chart/style.rs:23; README Features | HAVE | web/shell/top-bar.tsx:64; lwc:565 | — |
-| A-02 | Chart type: Hollow candles | app/chart/style.rs:25 | MISSING | jt/packages/contracts/schemas/workspace.schema.json:196 (`ChartType` enum: candles, bars, line, area, heikin_ashi) | Type, contract value, renderer (per-bar body fill) |
+| A-02 | Chart type: Hollow candles | app/chart/style.rs:25 | HAVE | workspace.schema.json `ChartType` (`hollow_candles`); chart-core `lwc-render-variants.ts` (per-bar body fill) | — |
 | A-03 | Chart type: Bars (OHLC) | app/chart/style.rs:26 | HAVE | lwc:542 | — |
 | A-04 | Chart type: Line | app/chart/style.rs:28 | HAVE | lwc:549 | — |
-| A-05 | Chart type: Line with markers | app/chart/style.rs:29 | MISSING | workspace.schema.json:196 | Type (LWC `pointMarkersVisible`) |
-| A-06 | Chart type: Step line | app/chart/style.rs:30 | MISSING | workspace.schema.json:196 | Type (LWC `lineType` step) |
+| A-05 | Chart type: Line with markers | app/chart/style.rs:29 | HAVE | workspace.schema.json `ChartType` (`line_markers`); `lwc-render-variants.ts` (LWC `pointMarkersVisible`) | — |
+| A-06 | Chart type: Step line | app/chart/style.rs:30 | HAVE | workspace.schema.json `ChartType` (`step_line`); `lwc-render-variants.ts` (LWC `lineType` step) | — |
 | A-07 | Chart type: Area | app/chart/style.rs:31 | HAVE | lwc:557 | Fill colours fixed (no settings) |
-| A-08 | Chart type: Baseline (level as % of pane, up/down colours) | app/chart/style.rs:32,169 | MISSING | workspace.schema.json:196 | Type, base-level setting, colours |
-| A-09 | Chart type: Columns | app/chart/style.rs:33 | MISSING | workspace.schema.json:196 | Type (histogram of closes) |
-| A-10 | Chart type: High-low | app/chart/style.rs:34 | MISSING | workspace.schema.json:196 | Type (custom series) |
+| A-08 | Chart type: Baseline (level as % of pane, up/down colours) | app/chart/style.rs:32,169 | HAVE | workspace.schema.json `ChartType` (`baseline`) + `baseline.level_percent` (default 50); shell/chart-style-fields.tsx; up/down colours follow the chart colours | — |
+| A-09 | Chart type: Columns | app/chart/style.rs:33 | HAVE | workspace.schema.json `ChartType` (`columns`); `lwc-render-variants.ts` (histogram of closes) | — |
+| A-10 | Chart type: High-low | app/chart/style.rs:34 | HAVE | workspace.schema.json `ChartType` (`high_low`); `lwc-render-variants.ts` (custom series) | — |
 | A-11 | Chart type: Heikin Ashi (live ticks update incrementally) | app/chart/transform.rs:11,21 | HAVE | jt/packages/chart-core/src/transforms/heikin-ashi.ts:23; lwc:1041 | — (see A-17 for studies on HA bars) |
-| A-12 | Chart type: Renko (box = ATR(14) or fixed) | app/chart/transform.rs:85; style.rs:461 | MISSING | searched renko in jt/, crates/ (none) | Transform, type, settings |
-| A-13 | Chart type: Line Break (number of lines) | app/chart/transform.rs:116 | MISSING | searched "line break", line_break | Transform, type, setting |
-| A-14 | Chart type: Kagi (reversal ATR or fixed) | app/chart/transform.rs:157 | MISSING | searched kagi | Transform, type, settings |
-| A-15 | Chart type: Point & Figure (box size, reversal boxes) | app/chart/transform.rs:194 | MISSING | searched "point.*figure", pnf | Transform, type, settings |
-| A-16 | Brick/box settings: method ATR/Traditional, ATR length, size, reversal, lines | app/dialogs/chart_settings.rs:451-496 | MISSING | no chart settings dialog (A-75) | All settings |
+| A-12 | Chart type: Renko (box = ATR(14) or fixed) | app/chart/transform.rs:85; style.rs:461 | HAVE | workspace.schema.json `ChartType` (`renko`) + `renko.brick_size`; shell/renko.ts `toRenkoBricks`/`autoRenkoBrickSize` (landed on origin/main before this wave) | — (the auto box is the mean true range of the newest bars, not strictly ATR-14) |
+| A-13 | Chart type: Line Break (number of lines) | app/chart/transform.rs:116 | HAVE | chart-core transforms/line-break.ts; workspace.schema.json `line_break.lines` (default 3); shell/chart-style-fields.tsx | — |
+| A-14 | Chart type: Kagi (reversal ATR or fixed) | app/chart/transform.rs:157 | HAVE | chart-core transforms/kagi.ts + box-size.ts (ATR-14 Wilder); workspace.schema.json `kagi.reversal` (auto = ATR-14); chart-style-fields.tsx | — |
+| A-15 | Chart type: Point & Figure (box size, reversal boxes) | app/chart/transform.rs:194 | HAVE | chart-core transforms/point-figure.ts + box-size.ts (ATR-14 Wilder); workspace.schema.json `point_figure.box_size` (auto = ATR-14) + `reversal` (default 3) | — |
+| A-16 | Brick/box settings: method ATR/Traditional, ATR length, size, reversal, lines | app/dialogs/chart_settings.rs:451-496 | PARTIAL | shell/chart-style-fields.tsx (top-bar style fields) + workspace.schema.json `renko`/`kagi`/`line_break`/`point_figure`/`baseline` settings | Size, reversal and line-count fields landed; no ATR/Traditional method or ATR-length selector (the auto size is a fixed ATR-14 Wilder derivation) |
 | A-17 | Studies and strategies run on the transformed bars (HA, Renko, Kagi, LB, P&F) as on TradingView | docs/notes/charts-ui.md:168-175 | MISSING | docs/USER_MANUAL.md:87 ("Heikin Ashi display only, never used for signals"); studies run on raw candles in the engine | Feed transformed bars to study/strategy runs |
 | A-18 | Transformed charts rebuild once per tick batch (no backlog freeze) | CHANGELOG 0.3.17 (Fixed "No freeze after minimized"); charts-ui.md:565 | MISSING | — (no transformed types) | Batch rebuild when A-12..A-15 land |
 | A-19 | Bars-style favourites: starred styles as top-bar buttons, menu rows with stars | CHANGELOG 0.3.14 (l.87, 90); charts-ui.md:214 | MISSING | web/shell/top-bar.tsx:118 (plain `<select>`) | Star per style, top-bar buttons |
@@ -424,7 +438,7 @@ Key finding for the indicator rows: `ind/tests/registry.rs:15-129` holds exactly
 | C-42 | Volume Profile Visible Range `vpvr`, Visible Average Price `vap` (recompute on scroll/zoom) | `app/chart/profile.rs`; `OT docs/indicators.md` | PARTIAL | `ind/src/families/charted.rs:9-11` (caller must feed visible bars) | Terminal never refeeds the visible range; behind flag |
 | C-43 | Session Volume Profile `vpsv` | same | PARTIAL | `ind/src/families/charted.rs` | Behind flag |
 | C-44 | Seasonality `seasonality` (own pane/table) | same | PARTIAL | `ind/src/families/charted.rs:7`; table painter `web/shell/python-painter.ts:84` | Behind flag |
-| C-45 | Correlation Coefficient (bundled Pine built-in, second symbol, read-only source) | `OT docs/indicators.md` "Bundled Pine built-ins" | MISSING | `ind/src/families/cross.rs:109` exists, but `rust_indicators.py:395-405,460-464` skips second-symbol built-ins | Second-symbol input + catalog entry |
+| C-45 | Correlation Coefficient (bundled Pine built-in, second symbol, read-only source) | `OT docs/indicators.md` "Bundled Pine built-ins" | PARTIAL | `ind/src/families/cross.rs` correlation; the Rust script-engine path is proven by the `indicator-correlation` guest (crates/script-sdk/guests/indicator-correlation) and the engine test (crates/market-engine/tests/scripts_wasm.rs); `rust_indicators.py` still skips second-symbol built-ins | Catalog entry not delivered: exposing correlation as a second-symbol built-in needs a Python-side decision (the `ta` binding is single-series), so the guest is the example, not a catalog twin |
 | C-46 | Licences: MPL-2.0 ports keep file licence + author credit; bundled MPL Pine libraries (`TradingView/ta/9`, `RelativeValue/3`) | README l.365-366; `OT docs/indicators.md` "Community scripts" | PARTIAL | `docs/reports/LICENSING_REPORT.md:12` (MIT, written from definitions); baseline l.55 | No MPL attribution mechanism yet for bundled Pine libraries once Pine is ported |
 | **Script Editor** | | | | | |
 | C-47 | Script Editor bottom tab laid out as a small IDE | `app/editor.rs:1-7` | PARTIAL | `web/shell/python-editor.tsx:122-560` (form with a `<textarea>`) | IDE layout (explorer, tabs, code view, problems, status bar) |
@@ -457,7 +471,7 @@ Key finding for the indicator rows: `ind/tests/registry.rs:15-129` holds exactly
 | C-73 | Python safety: imported Python never auto-runs; one-time warning when a `.py` appears | CHANGELOG 0.2.11, 0.3.3; `app/pywatch.rs:1-5` | HAVE | substitute: own code only in the isolated runner (`docs/PYTHON_SCRIPTS_AND_MCP.md:34-42`); import never executes on host (`docs/scripting/README.md:128-130`) | — |
 | C-74 | Luau scripts (embedded, sandboxed) | README l.257; `crates/script/src/luau.rs` | N/A | proposal 決策摘要 (four roles in Rust or Python) | — |
 | C-75 | JavaScript / TypeScript (QuickJS) | README l.258; `crates/script/src/js.rs` | N/A | same decision | — |
-| C-76 | Rust scripts (Joseph's own language choice) usable from the Terminal | proposal 決策摘要; OT n/a | PARTIAL | `crates/market-engine/src/scripts/wasm.rs:1-21` (operator-installed `*.wasm` only); baseline l.101 "Open: … editor and build sandbox for Rust scripts" | Editor, build sandbox and `/v1/scripts` path for user Rust scripts |
+| C-76 | Rust scripts (Joseph's own language choice) usable from the Terminal | proposal 決策摘要; OT n/a | HAVE | editor offers Rust (web/shell/python-editor.tsx + code-editor.tsx; language `rust`, per-role templates, gated on `rust_enabled`); a build sandbox compiles tenant Rust (crates/script-runner/src/sandbox.rs; crates/market-engine/src/scripts/rust.rs + tenant.rs); `/v1/scripts` accepts it | — (running is gated on the operator sandbox: a writable `JOSEPH_SCRIPT_RUST_DIR` with a `wasm32` toolchain) |
 | C-77 | Alerts on a study's plot or a script's `alert()` | README l.133-134 | PARTIAL | `me/scripts/worker.py:475,1059`; `web/features/alerts/alert-manager.tsx:46-80` (Alert-role scripts) | Picking an on-chart indicator plot/alertcondition as alert source (see Alerts area) |
 | **Strategy Report** | | | | | |
 | C-78 | Report bound to the strategy on the chart, updates as it reruns | `app/strategy.rs:1-4` | PARTIAL | `web/features/strategy/strategy-panel.tsx:398-505` (on-demand run in side panel) | Strategy added to chart drives a live report |
@@ -756,10 +770,10 @@ OpenTern paths are relative to `the OpenTern checkout`; Joseph paths are relativ
 | E-78 | Gainers, Losers, Volume leaders (no volume list for India) | side.rs:110-115 | MISSING | — | The Screener panel can sort, but it is not a hotlist |
 | E-79 | Change basis labelled "Chg% 24h" (crypto) or "Chg% today" (stocks) | CHANGELOG 0.2.1; side.rs:156-159 | MISSING | — | — |
 | E-80 | Hotlists and News retry 15 s after a failure | CHANGELOG 0.2.4 | MISSING | — | — |
-| E-81 | News widget for the chart's symbol: follows the symbol, outlet and age, newest first, repeats removed | CHANGELOG 0.2.2; side.rs:227-320; data/src/feeds.rs:522-636 | MISSING | searched news, headline, rss | Whole widget and a news API |
+| E-81 | News widget for the chart's symbol: follows the symbol, outlet and age, newest first, repeats removed | CHANGELOG 0.2.2; side.rs:227-320; data/src/feeds.rs:522-636 | HAVE | features/news/news-panel.tsx + news-model.ts (follows the symbol, outlet and age, `dedupeRepeats`); Marketaux-backed `market_get_news`/`market_get_news_sentiment` | — (Joseph reads a licensed Marketaux feed, not Google News/Yahoo/RSS — see E-82) |
 | E-82 | Sources: Google News and Yahoo search; India adds Economic Times and Mint; crypto adds CoinDesk, Cointelegraph, Decrypt and The Block, filtered by coin name | CHANGELOG 0.2.2; data/src/feeds.rs:481-600 | MISSING | — | — |
-| E-83 | News refresh button (spins while loading); refreshes every 5 min | CHANGELOG 0.2.4; side.rs:229-272 | MISSING | — | — |
-| E-84 | Links open only web pages, in the browser | CHANGELOG 0.2.6 | MISSING | — | Applies once news exists |
+| E-83 | News refresh button (spins while loading); refreshes every 5 min | CHANGELOG 0.2.4; side.rs:229-272 | HAVE | features/news/news-panel.tsx (Refresh button with a spinner; `REFRESH_MS` = 5 min) | — |
+| E-84 | Links open only web pages, in the browser | CHANGELOG 0.2.6 | HAVE | news-panel.tsx (headline links `target="_blank" rel="noopener noreferrer"`) | — |
 | E-85 | Calendar widget with Upcoming, Holidays and a tab for the chart's stock | CHANGELOG 0.3.16; side.rs:405-460 | MISSING | features/market-info/market-info-feature.tsx (snapshot and specs only) | Whole widget |
 | E-86 | Market picker (15 exchanges grouped by region), saved | CHANGELOG 0.3.4/0.3.16; side.rs:323-404,770-870 | MISSING | packages/contracts/src/sessions.ts:91-150 (XNYS, XNSE, XTAI, USBOND only) | Picker; the other 11 exchange calendars (markets area) |
 | E-87 | Holidays per market: date tiles with weekday, "in N days", Closed or Early-close tag, folded sections remembered | CHANGELOG 0.2.2/0.3.1; side.rs:1023-1192 | MISSING | shell/market-status.tsx:93-124 (only today's holiday or early close on the chart badge) | List view |
@@ -779,7 +793,7 @@ OpenTern paths are relative to `the OpenTern checkout`; Joseph paths are relativ
 | E-101 | Notifications widget: history of app events (alerts fired, snapshot saved, update available, long run finished), unread badge, Clear all | crates/app/src/notes.rs:1-40,221; shell.rs:1182,1341-1346 | PARTIAL | features/alerts/index.ts:186-206 (alert log; "Notifications" tab is channel setup, notifications-panel.tsx:7-10); shell/chrome.tsx:78 (toasts) | No combined history or unread badge; non-alert events aren't kept |
 | E-102 | Notifications pop up top right | CHANGELOG Unreleased | HAVE | shell/chrome.tsx:78 (Toasts) | Corner placement not checked |
 | E-103 | Widget panel: rail, one widget open, width 220–560 remembered | shell.rs:38-90,1302-1360 | HAVE | shell/slot-host.tsx:1-17,206-300 (tabbed side dock, collapse, Splitter, pop-out) | — |
-| E-104 | Widgets offered: Watchlist, Alerts, Object tree + Data window, Hotlists, Order flow, Calendar, News, Notifications, Agent | shell.rs:40-62; README "Everything else" | PARTIAL | docs/USER_MANUAL.md:23; features/*/index.ts `contribute('side-panel')` | No Hotlists, Calendar or News (E-77, E-81, E-85). Alerts and Notifications are bottom tabs. Agent: other area |
+| E-104 | Widgets offered: Watchlist, Alerts, Object tree + Data window, Hotlists, Order flow, Calendar, News, Notifications, Agent | shell.rs:40-62; README "Everything else" | PARTIAL | features/*/index.ts `contribute('side-panel')`: Market, Watchlist, Order flow, News, Screener, Strategy, Multi backtest, Object tree, Objects, Order ticket | No Hotlists or Calendar (E-77, E-85). Order flow and News have landed. Alerts and Notifications are bottom tabs. Agent: other area |
 
 ### F. Paper trading, order flow (DOM) and alerts
 
@@ -829,29 +843,29 @@ Context: Joseph's alerts run on the server. `ScriptJobs._loop` polls every 10 s 
 
 | # | Feature | OpenTern evidence | Joseph | Joseph evidence | What is missing |
 |---|---|---|---|---|---|
-| F-27 | Order flow panel (right widget) on a live order book; runs only while open | `crates/app/src/dom/mod.rs:1-11`; CHANGELOG 0.3.10 | PARTIAL | backend only: REST `ME/api/routers/market.py:200-219`, live `orderbook` stream `crates/market-engine/src/api/stream.rs:180-210`; `getOrderBook` client `joseph-terminal/packages/contracts/src/client/http.ts:382` | Backend only. No Terminal UI calls it (only the mock and tests do) |
-| F-28 | Per-venue book support (Binance, Bybit, OKX, Coinbase, Kraken, Hyperliquid; spot and perps) | `crates/data/src/book/venues.rs:34-63`; CHANGELOG 0.3.1, 0.3.10 | PARTIAL | `crates/market-feeds/src/{binance,bybit,okx,coinbase,kraken,bitget,mexc,lighter}_book.rs`, `hyperliquid.rs` (nine venues) | Backend only, no UI |
-| F-29 | "No free order book for this market" message for unsupported markets | `dom/mod.rs:237` | MISSING | no book UI | UI state |
-| F-30 | Status: Live, Stale (5 s), Resyncing, Reconnecting, Connecting, plus the venue name | `dom/mod.rs:79-80,246-247,387-398` | PARTIAL | the stream carries book errors and resubscribes (`stream.rs:325-370`) | No UI status |
+| F-27 | Order flow panel (right widget) on a live order book; runs only while open | `crates/app/src/dom/mod.rs:1-11`; CHANGELOG 0.3.10 | HAVE | features/order-flow/order-flow-panel.tsx + order-flow-model.ts (side panel follows the symbol; subscribes on mount, releases on unmount); WS `orderbook` channel + a 5 s REST refresh | — |
+| F-28 | Per-venue book support (Binance, Bybit, OKX, Coinbase, Kraken, Hyperliquid; spot and perps) | `crates/data/src/book/venues.rs:34-63`; CHANGELOG 0.3.1, 0.3.10 | HAVE | `crates/market-feeds/src/{binance,bybit,okx,coinbase,kraken,bitget,mexc,lighter}_book.rs`, `hyperliquid.rs` (nine venues); order-flow-panel.tsx surfaces the selected symbol's book | — |
+| F-29 | "No free order book for this market" message for unsupported markets | `dom/mod.rs:237` | HAVE | order-flow-model.ts `NO_BOOK_MESSAGE` (the OpenTern DOM's own sentence); the panel shows it and halts polling that market | — |
+| F-30 | Status: Live, Stale (5 s), Resyncing, Reconnecting, Connecting, plus the venue name | `dom/mod.rs:79-80,246-247,387-398` | HAVE | order-flow-model.ts `feedStatus`/`statusLabel` (Live, Stale after 5 s, Reconnecting, Connecting); `venueLabel` + the book's age; the stream carries book errors and resubscribes (`stream.rs:325-370`) | — (no separate "Resyncing" label; a resync surfaces as a stream note and a REST refetch) |
 | F-31 | Resync on a sequence gap, as each venue documents | `crates/data/src/book/venues.rs:113-270,339-352` | HAVE | per-venue book sync in `crates/market-feeds/src/*_book.rs`, `depth.rs` | — (backend) |
-| F-32 | Book tab: price, amount, running total (cumulative), grouped | `dom/mod.rs:280,469-480` | MISSING | no book UI | Whole tab |
-| F-33 | Price grouping per symbol | `dom/mod.rs:39-41,418` | MISSING | — | — |
-| F-34 | Spread shown | `dom/mod.rs:571` | MISSING | — | — |
+| F-32 | Book tab: price, amount, running total (cumulative), grouped | `dom/mod.rs:280,469-480` | HAVE | order-flow-panel.tsx ladder (price, size, the side's running total, depth bars); order-flow-model.ts `buildLadder` | — (tick grouping is F-33, still open) |
+| F-33 | Price grouping per symbol | `dom/mod.rs:39-41,418` | MISSING | the order-flow ladder landed (features/order-flow) but draws the raw price levels | Tick grouping (a WP-F9 exception) |
+| F-34 | Spread shown | `dom/mod.rs:571` | HAVE | order-flow-panel.tsx spread row (Mid and Spread, with the spread percent); order-flow-model.ts `spreadAndMid` | — |
 | F-35 | Delta tab: bids and asks added or pulled per price, traded balance, window 5 s–5 min | `dom/mod.rs:281,600-676` | MISSING | — | Needs book diffs kept over time |
 | F-36 | DOM tab: still price ladder (bids, price, asks) centred between best bid and ask | `dom/mod.rs:282,879-905`; CHANGELOG 0.3.10 fixes | MISSING | — | — |
 | F-37 | Sold and Bought at each price from public trades, with Reset traded | `dom/mod.rs:355,367-371,888-896` | MISSING | public trades are fetched only to build seconds bars (`crates/market-core/src/trades.rs`); stream `Feed` has no trades channel `stream.rs:180-185` | Live public-trades stream and per-price aggregation |
 | F-38 | Optional DOM columns: Change, Total, B−S | `dom/mod.rs:46-52,354-357,908-921` | MISSING | — | — |
 | F-39 | Auto-center and a "centre on last price" button | `dom/mod.rs:53,358,800` | MISSING | — | — |
 | F-40 | Highlight big orders | `dom/mod.rs:54,360` | MISSING | — | — |
-| F-41 | Amounts in coin or in quote value | `dom/mod.rs:44-45,337-348` | MISSING | — | — |
+| F-41 | Amounts in coin or in quote value | `dom/mod.rs:44-45,337-348` | MISSING | the order-flow ladder landed but shows base (coin) amounts only | A value/coin toggle (a WP-F9 exception) |
 | F-42 | Trade switch: click a bid to buy or an ask to sell; picks limit or stop by side versus last (PAPER tag) | `dom/mod.rs:1262-1310,1541-1547` | MISSING | — | — |
 | F-43 | Hover preview of the order a click would place | `dom/mod.rs:1321-1345` | MISSING | — | — |
 | F-44 | DOM order size control | `dom/mod.rs:56,830` | MISSING | — | — |
 | F-45 | Own working orders on their rows with × to cancel; position average marker | `dom/mod.rs:1173,1212,1235,1487` | MISSING | — | — |
 | F-46 | DOM footer: position size, Close position at market (reduce), Cancel all orders on symbol | `dom/mod.rs:1432-1470,1501-1516` | MISSING | Joseph has Close (F-22) but no "cancel all on symbol" anywhere | Footer, plus a bulk cancel per symbol |
 | F-47 | Trading pauses while the book is stale | `dom/mod.rs:1228` | MISSING | — | — |
-| F-48 | Demo made-up book | `dom/mod.rs:396` | HAVE | `joseph-terminal/packages/mock-provider/src/market/demo-market-client.ts:401` | (no UI to show it) |
-| F-49 | Redraw ≤ 30/s while order books stream (CHANGELOG 0.3.17 "Lighter while prices stream") | CHANGELOG 0.3.17 | MISSING | no book UI | Throttled rendering for the future ladder |
+| F-48 | Demo made-up book | `dom/mod.rs:396` | HAVE | `joseph-terminal/packages/mock-provider/src/market/demo-market-client.ts` `getOrderBook` (a synthetic book) | — (the order-flow ladder now shows it in DEMO) |
+| F-49 | Redraw ≤ 30/s while order books stream (CHANGELOG 0.3.17 "Lighter while prices stream") | CHANGELOG 0.3.17 | HAVE | order-flow-panel.tsx batches stream redraws through one animation frame (`scheduleFrame`/`pendingRef`) | — (frame-batched; no explicit 30/s cap) |
 
 #### Alert conditions
 
@@ -1481,8 +1495,8 @@ WP-H1 blocks safe schema changes for nearly every other package that adds fields
 
 | ID | Title | Rows | Size | Priority | Dependencies | Joseph components |
 |---|---|---|---|---|---|---|
-| WP-A1 | Simple chart types and style favourites | A-02, A-05, A-06, A-08, A-09, A-10, A-19 | M | P2 | `ChartType` contract change (JSON Schema, generated TS, Rust contracts, Python models, migration) | contracts, chart-core LWC adapter, top-bar, Rust shell chart-core |
-| WP-A2 | Transformed chart types | A-12..A-18 | L | P2 | WP-A1, WP-A5 (settings); engine must run studies/strategies on transformed bars | chart-core transforms, Market scripts API, python-studies |
+| WP-A1 | Simple chart types and style favourites — the six variant styles landed 2026-12-22 (A-02, A-05, A-06, A-08, A-09, A-10); style favourites (A-19) remain | A-02, A-05, A-06, A-08, A-09, A-10, A-19 | M | P2 | `ChartType` contract change (JSON Schema, generated TS, Rust contracts, Python models, migration) | contracts, chart-core LWC adapter, top-bar, Rust shell chart-core |
+| WP-A2 | Transformed chart types — Renko, kagi, line break and point & figure landed 2026-12-22 (A-12..A-15) with a style-settings surface (A-16 partial); studies still run on the raw bars (A-17) | A-12..A-18 | L | P2 | WP-A1, WP-A5 (settings); engine must run studies/strategies on transformed bars | chart-core transforms, Market scripts API, python-studies |
 
 #### P2-b Compare, formula symbols, layouts and multi-chart
 
@@ -1532,7 +1546,7 @@ WP-D10 (economic calendar) merges into WP-E12.
 
 | ID | Title | Rows | Size | Priority | Dependencies | Joseph components |
 |---|---|---|---|---|---|---|
-| C-WP2 | Visible-range and second-symbol built-ins | C-42, C-45 | M | P2 | C-WP1; second-series request for `correlation` (baseline "Open") | `rust_indicators.py`, script requests, `web/shell/python-studies.tsx` (refeed on range change) |
+| C-WP2 | Visible-range and second-symbol built-ins — C-45's engine half is proven (indicator-correlation guest + engine test); its catalog entry still needs a Python-side decision; C-42's visible-range refeed remains | C-42, C-45 | M | P2 | C-WP1; second-series request for `correlation` (baseline "Open") | `rust_indicators.py`, script requests, `web/shell/python-studies.tsx` (refeed on range change) |
 | C-WP4 | Saved defaults and indicator templates (+ star to top bar, JSON) | C-07, C-08, C-20, C-21 | M | P2 | C-WP3 | `terminal-shell` templates/persistence, `top-bar.tsx`, `templates-menu.tsx` |
 | C-WP5 | Richer inputs: inline/active/display/confirm, time/timeframe/session/textarea/price/symbol kinds, arrow stepping, interactive time/price markers | C-10..C-12, C-27 | L | P2 | `joseph_script.Input` + Rust SDK declaration; Pine port | `joseph_script/__init__.py`, `script-sdk/declare.rs`, settings dialog, `chart-core` overlay |
 | C-WP6 | Indicators on indicators | C-13 | M | P2 | C-WP3; batch runs ordered by dependency | `python-studies.tsx`, `/v1/scripts` batch run, schema |
@@ -1546,7 +1560,7 @@ WP-D10 (economic calendar) merges into WP-E12.
 | C-WP9 | Explorer: folders, rename (with on-chart follow-up), duplicate, move, keyboard ops, copy built-ins | C-48..C-51, C-63 | M | P2 | Script store needs folders + rename/alias of slugs | `me/scripts/repository.py`, `/v1/scripts` API, editor |
 | C-WP11 | Completions (Python `joseph_script`, Rust SDK; Pine later) | C-61 | M | P2 | C-WP8 | editor, SDK metadata export |
 | C-WP14 | Python runtime extras: numpy/pandas in runner image, `Bars.df()`; Docker runtime on by default | C-69, C-70 | S | P2 | Image size/security review | `script-runner/Dockerfile`, `joseph_script`, deploy |
-| C-WP15 | Rust user scripts from the Terminal (editor, build sandbox, API) | C-76 | L | P2 | baseline "Open" items | `crates/script-runner`, `guest_build.rs`, `/v1/scripts`, editor |
+| C-WP15 | Rust user scripts from the Terminal (editor, build sandbox, API) — landed 2026-12-22 (C-76) | C-76 | L | P2 | baseline "Open" items | `crates/script-runner`, `guest_build.rs`, `/v1/scripts`, editor |
 
 #### P2-h Strategy marks, equity chart and Strategy Lab
 
@@ -1598,12 +1612,12 @@ Fundamentals (WP-E3) feed Valuation charts and index boards.
 
 #### P2-m Order flow (DOM)
 
-The books already stream in both Market services; only the UI and a trades stream are missing.
+The books already stream in both Market services; the depth-ladder UI (WP-F9) landed 2026-12-22, leaving the public-trades stream, tick grouping and the value/coin toggle.
 
 | ID | Title | Rows | Size | Priority | Dependencies | Joseph components |
 |---|---|---|---|---|---|---|
 | WP-F8 | Public trades live stream (per venue) | F-37 | M | P2 | Venue WS trade channels; market-feeds | `crates/market-feeds`, `crates/market-engine/src/api/stream.rs`, Python `ME/market_data` twin, contracts |
-| WP-F9 | Order flow panel UI: Book tab (grouping, cumulative, spread), status and unsupported states, value/coin toggle, demo book | F-27..F-30, F-32..F-34, F-41, F-48, F-49 | L | P2 | Existing `/v1/market/orderbook` + `orderbook` stream | new `JT/features/order-flow`, feature-registry slot, contracts client, chart-core-free canvas or table |
+| WP-F9 | Order flow panel UI: Book tab (grouping, cumulative, spread), status and unsupported states, value/coin toggle, demo book — landed 2026-12-22 except tick grouping (F-33) and the value/coin toggle (F-41) | F-27..F-30, F-32..F-34, F-41, F-48, F-49 | L | P2 | Existing `/v1/market/orderbook` + `orderbook` stream | new `JT/features/order-flow`, feature-registry slot, contracts client, chart-core-free canvas or table |
 | WP-F10 | Delta tab and DOM ladder (still ladder, Sold/Bought, Change, Total, B−S, auto-center, big orders, reset traded) | F-35..F-40 | L | P2 | WP-F8, WP-F9 | `JT/features/order-flow` |
 | WP-F11 | Trade from the ladder: click to place limit or stop, preview, size, own orders with × cancel, avg marker, footer close and cancel-all-on-symbol, pause when stale | F-42..F-47 | M | P2 | WP-F10; existing preview/confirm intent flow (Paper by default; LIVE gates apply) | `JT/features/order-flow`, `CT/intent-builder.ts`, execution client (batch cancel per symbol may need a new endpoint) |
 
@@ -1837,7 +1851,7 @@ after this table hold every finding with its evidence.
 6. **Agent row in the proposal** (`OPENTERN_RUST_MIGRATION_PROPOSAL.md:320`, `:348`) describes the target (chat, three CLIs, accounts, history, attachments, usage, stop, 1/2/3 approvals). None of the in-app panel exists. The baseline does not list it under "Open:" for phase 6 (`OPENTERN_RUST_BASELINE.md:103` lists only update key, Windows update, visual/keyboard parity), so the gap is unrecorded.
 7. **Languages.** The proposal (`:321`) says "原有 10 語系配合 Joseph 語系", and phase 6 (`:547`) expects desktop and browser to match "同 viewport、語系、字型". The code has no locale layer: `JT/app/layout.tsx:70` hard-codes `lang="en"`, `lwc-chart-port.ts:396,983` hard-codes `en-US`, and no Joseph locale (e.g. zh-TW) is defined anywhere. The baseline does not record this as open.
 8. **Themes and fonts.** The proposal (`:321`) promises "六對 12 主題…9 字型…主題專屬圖表色". The code has one pair (`tokens.css:18,98`), one font (`tokens.css:55`) and no user chart colours. The baseline does not record these as open.
-9. **MCP tool count.** "71 Python MCP tools" (`OPENTERN_RUST_BASELINE.md:101`) is verified: 71 `/v1` operations in `crates/market-mcp/contracts/{market,execution}-openapi.json`, excluding `/v1/mcp/connections`. They are generic REST wrappers. There is no watchlist, workspace, seasonality, custom-index or Strategy Lab tool (G-46, G-52, G-55, G-61, G-63).
+9. **MCP tool count.** The study-date figure is superseded: the baseline's "71 Python MCP tools" (a count of `/v1` operations in `crates/market-mcp/contracts/{market,execution}-openapi.json`, excluding `/v1/mcp/connections`) is now **116** — 90 market + 26 execution (`crates/market-mcp/fixtures/python-tools.json`; see `docs/MCP_CAPABILITIES.md` and `docs/migration/RUST_MCP.md`). They are generic REST wrappers. There is no watchlist, workspace, seasonality, custom-index or Strategy Lab tool (G-46, G-52, G-55, G-61, G-63).
 
 ### H. Platform
 

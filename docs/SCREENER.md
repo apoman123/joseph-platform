@@ -89,9 +89,9 @@ A value column runs a script on each instrument's bars of the column's
 timeframe (`tf`, default `1d`) with its own `inputs`:
 
 - a built-in indicator (`builtin:<id>`, the 102 Rust built-ins and the
-  Python ones), a plugin script, or one of your saved Python or Pine
-  studies, filters, alerts or strategies (`script_id`, optional
-  `version`);
+  Python ones), a plugin script, or one of your saved Python, Pine or
+  Rust studies, filters, alerts or strategies (`script_id`, optional
+  `version`; Rust sources are served by the Rust engine only);
 - `plot` names the plot to read (its result series name); without it the
   first plot is read. The job's `columns[i].plots` lists the plot names a
   script gave, so a client can offer them after a first screen;
