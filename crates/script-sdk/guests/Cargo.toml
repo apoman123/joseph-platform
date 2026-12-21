@@ -6,6 +6,7 @@
 members = [
     "alert-cross",
     "filter-trend",
+    "indicator-correlation",
     "indicator-ema",
     "indicator-inputs",
     "indicator-visuals",

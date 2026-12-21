@@ -117,6 +117,7 @@ fn module_dir(label: &str) -> PathBuf {
     let modules = guests();
     for (name, file) in [
         ("guest_indicator_ema", "ema.wasm"),
+        ("guest_indicator_correlation", "correlation.wasm"),
         ("guest_filter_trend", "trend.wasm"),
         ("guest_strategy_cross", "cross.wasm"),
         ("guest_strategy_htf", "htf.wasm"),
@@ -422,6 +423,80 @@ async fn wasm_strategies_read_declared_requests() {
     assert!(
         fills >= 1.0,
         "the 4h request should drive an entry: {result}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Checks that an indicator guest declaring a peer-symbol request has the
+/// second symbol fetched by the host and paired bar by bar: the catalog
+/// lists the request, the run feeds the `correlation` built-in the chart's
+/// and the peer's aligned closes, the warm-up stays missing and every value
+/// stays within [-1, 1].
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn wasm_indicators_pair_a_second_symbol() {
+    let Some(command) = python() else { return };
+    let dir = module_dir("peer");
+    let host = ScriptsHost::start(
+        settings(command, &dir, &[], &["plugin:wasm:rust_correlation"]),
+        None,
+    )
+    .await
+    .unwrap();
+    let entry = host
+        .catalog
+        .get("plugin:wasm:rust_correlation")
+        .expect("the correlation guest is in the catalog");
+    let peer = entry
+        .requests
+        .get("peer")
+        .expect("the guest declares the peer request");
+    assert_eq!(
+        peer.get("instrument_id"),
+        Some(&json!("mock:perp:ETHUSD")),
+        "the catalog lists the peer symbol: {peer}"
+    );
+    assert_eq!(
+        peer.get("tf"),
+        Some(&json!("1h")),
+        "the peer request runs at the chart's resolution: {peer}"
+    );
+    assert_eq!(
+        peer.get("limit").and_then(Value::as_u64),
+        Some(500),
+        "the request bounds itself to five hundred bars: {peer}"
+    );
+    let base = serve_demo(host).await;
+    let (status, result) = post(
+        &base,
+        "/v1/scripts/plugin:wasm:rust_correlation/run",
+        &json!({"instrument_id": BTC, "tf": "1h", "limit": 200}),
+    )
+    .await;
+    assert_eq!(status, 200, "{result}");
+    Contracts::load().assert_valid("python-scripts", "ScriptResult", &result);
+    let plots = result["plots"].as_array().expect("one plot");
+    assert_eq!(plots.len(), 1, "{result}");
+    assert_eq!(plots[0]["name"], json!("Correlation"));
+    let points = plots[0]["points"].as_array().expect("the points");
+    // The 200 fetched hourly bars, the one holding the clock's minute still
+    // forming and left out.
+    assert_eq!(points.len(), 199, "{result}");
+    // The length-20 warm-up is missing; every window after it computes.
+    assert!(
+        points[..19].iter().all(|point| point["value"].is_null()),
+        "the warm-up stays missing: {result}"
+    );
+    let values: Vec<f64> = points[19..]
+        .iter()
+        .map(|point| {
+            point["value"]
+                .as_f64()
+                .expect("a value once the window is full")
+        })
+        .collect();
+    assert!(
+        values.iter().all(|value| (-1.0..=1.0).contains(value)),
+        "a correlation stays within [-1, 1]: {result}"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -17,6 +17,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "guest-indicator-correlation"
+version = "0.1.0"
+dependencies = [
+ "joseph-script-sdk",
+]
+
+[[package]]
 name = "guest-indicator-ema"
 version = "0.1.0"
 dependencies = [
