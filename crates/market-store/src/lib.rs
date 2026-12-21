@@ -20,6 +20,7 @@ mod bodies;
 mod candles;
 mod catalog;
 mod instrument_groups;
+mod mcp_connections;
 mod migrations;
 mod outbox;
 pub mod pyjson;
@@ -41,6 +42,10 @@ pub use catalog::CatalogEntry;
 pub use instrument_groups::{UserGroupRow, UserGroupStore};
 pub use joseph_contracts::{Candle, Instrument, MarketType, PriceAdjustment, Timeframe, Venue};
 pub use joseph_schema_migrations::{MigrationError, Outcome as MigrationOutcome};
+pub use mcp_connections::{
+    ConnectionRecord, ConnectionStore, McpStoreError, McpStoreFuture, MemoryConnections,
+    SqlConnections,
+};
 pub use migrations::CATALOG as MIGRATIONS;
 pub use outbox::{DeliveryRecord, DeliveryStatus};
 pub use screener_setups::{ScreenerSetupRow, ScreenerSetupStore};

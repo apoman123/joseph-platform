@@ -161,14 +161,25 @@ pub fn prepare<'a>(
     })
 }
 
-/// Refuses terminal browser commands in `body` that could trade unless
-/// `grants` include trading.
+/// Refuses terminal browser operations that could trade unless `grants`
+/// include trading, in the Python gateway's order: replay trades first,
+/// then unclassified commands, then the trading command families.
 fn check_terminal_command(body: &JsonObject, grants: Grants) -> Result<(), ToolError> {
     if grants.trade {
         return Ok(());
     }
+    let operation = body
+        .get("operation")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     let command = body.get("command_id").map(python_str).unwrap_or_default();
-    let is_command = body.get("operation").and_then(Value::as_str) == Some("command");
+    if operation == "replay_trade" {
+        return Err(denied(
+            "Trading permission is required for replay trades; \
+             they remain paper-only and pass every preview and risk gate.",
+        ));
+    }
+    let is_command = operation == "command";
     if is_command && !in_family(&command, &UI_COMMANDS) {
         return Err(denied(
             "Trading permission is required for unclassified terminal commands.",
@@ -289,6 +300,39 @@ mod tests {
             json!({"path": {"session_id": "owned"}, "body": {"operation": "command", "command_id": "layout.1"}}),
         );
         assert!(prepare(action, &arguments, write).is_ok());
+    }
+
+    /// Checks that replay trades need the trade grant while other
+    /// operations do not, the Python gateway's replay-trade rule.
+    #[test]
+    fn replay_trades_need_the_trade_grant() {
+        let catalog = catalog();
+        let action = catalog
+            .operation("market_post_terminal_sessions_session_id_actions")
+            .expect("tool");
+        let write = Grants {
+            write: true,
+            trade: false,
+        };
+        let replay = object(json!({
+            "path": {"session_id": "owned"},
+            "body": {"operation": "replay_trade", "arguments": {}},
+        }));
+        let error = prepare(action, &replay, write).expect_err("denied");
+        assert_eq!(error.kind, ErrorKind::PermissionDenied);
+        assert!(error.message.contains("replay trades"), "{}", error.message);
+        // The same body passes with the trade grant.
+        let trade = Grants {
+            write: true,
+            trade: true,
+        };
+        assert!(prepare(action, &replay, trade).is_ok());
+        // A viewport move is not a trading operation: write scope suffices.
+        let viewport = object(json!({
+            "path": {"session_id": "owned"},
+            "body": {"operation": "viewport", "arguments": {}},
+        }));
+        assert!(prepare(action, &viewport, write).is_ok());
     }
 
     /// Checks that dot segments, escapes and CRLF never reach a path.

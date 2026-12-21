@@ -402,19 +402,6 @@ impl EngineServer {
             trade: verified.scopes.iter().any(|scope| scope == "trade"),
         };
         let api_request = gate::prepare(operation, &arguments, grants)?;
-        // The Python gateway's replay-trade rule, which the shared gate
-        // does not carry: replay trades stay paper-only without trade.
-        if !grants.trade
-            && operation.path.contains("/terminal/")
-            && let Some(Value::Object(body)) = arguments.get("body")
-            && body.get("operation").and_then(Value::as_str) == Some("replay_trade")
-        {
-            return Err(ToolError::new(
-                ErrorKind::PermissionDenied,
-                "Trading permission is required for replay trades; \
-                 they remain paper-only and pass every preview and risk gate.",
-            ));
-        }
         let _permit = self.inner.permits.acquire().await.map_err(|_| {
             ToolError::new(
                 ErrorKind::UpstreamUnavailable,
