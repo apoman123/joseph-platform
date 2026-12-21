@@ -77,6 +77,7 @@ import type {
 import type {
   CandleQuery,
   ExecutionClient,
+  ExtendedHoursQuote,
   InstrumentQuery,
   MarketDataClient,
   SessionQuery,
@@ -414,6 +415,16 @@ export class HttpMarketDataClient implements MarketDataClient {
     return this.http.request('GET', '/v1/market/snapshots', {
       instrument_ids: instrumentIds.join(','),
     });
+  }
+
+  /**
+   * Fetches the extended-hours prices of one US symbol
+   * (`GET /v1/quotes/extended-hours`).
+   * @param symbol US ticker such as `AAPL`.
+   * @return The session prices with the derived market state.
+   */
+  getExtendedHours(symbol: string): Promise<ExtendedHoursQuote> {
+    return this.http.request('GET', '/v1/quotes/extended-hours', {symbol});
   }
 
   /**

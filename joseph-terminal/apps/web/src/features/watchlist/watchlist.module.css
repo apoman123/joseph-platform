@@ -165,3 +165,28 @@
 .dragging {
   opacity: 0.5;
 }
+
+/* The row's left-edge flag, its colour menu and the US extended-hours
+   badge (declared after `.menu` so the flag menu anchors left). */
+.instrumentCell {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.flagButton {
+  color: var(--haze-dim);
+}
+
+.extBadge {
+  align-items: center;
+  color: var(--haze);
+  display: inline-flex;
+  font-size: var(--text-xs);
+  gap: 3px;
+}
+
+.flagMenu {
+  left: 0;
+  right: auto;
+}

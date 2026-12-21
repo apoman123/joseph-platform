@@ -7,8 +7,11 @@
 /**
  * @fileoverview Watchlist feature: the user's named watchlists of
  * exact-venue instruments with live prices, saved by the market engine;
- * selecting a row changes the active chart. It publishes the open list on
- * `watchlist.active` so the symbol search can star rows into it.
+ * selecting a row changes the active chart. Rows carry one flag per
+ * symbol (saved in the feature settings, shown in every list), US stock
+ * and ETF rows carry their pre/post-market indicator, and it publishes
+ * the open list on `watchlist.active` so the symbol search can star rows
+ * into it.
  */
 
 import {createStore} from '@joseph/feature-registry';
@@ -25,6 +28,7 @@ import {
   type WatchSort,
   type WatchlistPrefs,
 } from './columns';
+import {normalizeFlags} from './flags';
 import {instrumentsOf} from './sections';
 
 export type {WatchlistPrefs} from './columns';
@@ -45,6 +49,8 @@ export interface WatchlistSettings {
   sort?: WatchSort | null;
   /** Row source: the user's list or the engine's qualified perpetuals. */
   source?: 'mine' | 'qualified';
+  /** Flags by symbol (the palette index; see `flags.ts`). */
+  flags?: Record<string, number>;
 }
 
 /**
@@ -111,7 +117,7 @@ export const WATCHLIST_FEATURE: WebFeature = {
     owner: 'terminal-trading',
     displayName: 'Watchlist',
     description:
-      'Named watchlists in sections with last price, change, volume, funding and data freshness.',
+      'Named watchlists in sections with last price, change, volume, funding, row flags, US pre/post-market prices and data freshness.',
     uiSlots: ['side-panel'],
     requiredCapabilities: ['market'],
     permissions: ['market:read'],
@@ -134,6 +140,9 @@ export const WATCHLIST_FEATURE: WebFeature = {
       legacyItems: legacy,
     });
     const prefs = createStore<WatchlistPrefs>(prefsFromSettings(stored));
+    const flags = createStore<Record<string, number>>(
+      normalizeFlags(stored.flags)
+    );
     const persist = () => {
       const view = prefs.get();
       const {activeId} = book.state.get();
@@ -143,6 +152,7 @@ export const WATCHLIST_FEATURE: WebFeature = {
         columns: [...view.columns],
         sort: view.sort,
         source: view.source,
+        flags: {...flags.get()},
       });
     };
     const publish = () => {
@@ -158,6 +168,7 @@ export const WATCHLIST_FEATURE: WebFeature = {
       publish();
     });
     const offPrefs = prefs.subscribe(persist);
+    const offFlags = flags.subscribe(persist);
     void book.load();
     /**
      * Renders the panel bound to the feature's lists and preferences.
@@ -165,7 +176,12 @@ export const WATCHLIST_FEATURE: WebFeature = {
      * @return Element.
      */
     function WatchlistSlot(props: WebSlotProps) {
-      return createElement(WatchlistPanel, {ctx: props.ctx, book, prefs});
+      return createElement(WatchlistPanel, {
+        ctx: props.ctx,
+        book,
+        prefs,
+        flags,
+      });
     }
     const view: WebView = WatchlistSlot;
     const removeAdd = ctx.commands.register({
@@ -219,6 +235,7 @@ export const WATCHLIST_FEATURE: WebFeature = {
       removeToggle();
       offBook();
       offPrefs();
+      offFlags();
       ctx.events.emit('watchlist.active', {
         watchlistId: null,
         name: '',

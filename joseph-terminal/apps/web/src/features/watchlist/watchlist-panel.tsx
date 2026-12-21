@@ -8,8 +8,10 @@
  * @fileoverview Watchlists laid out like TradingView's: a strip of list
  * names, a list menu, sections that fold, rows dragged to reorder or move
  * between sections, a row menu and live prices. Rows are exact-venue
- * instruments; the same symbol on two venues is two rows. Lists are saved
- * by the market engine per user.
+ * instruments; the same symbol on two venues is two rows. Each row carries
+ * one flag per symbol (click its left edge, or right-click for the menu),
+ * and US stock and ETF rows carry their pre/post-market price. Lists are
+ * saved by the market engine per user.
  */
 
 'use client';
@@ -21,6 +23,7 @@ import {
   groupThousands,
 } from '@joseph/chart-trading';
 import type {
+  ExtendedHoursQuote,
   Instrument,
   MarketSnapshot,
   WatchlistSection,
@@ -33,7 +36,11 @@ import {
   ChevronRight,
   Columns3,
   Ellipsis,
+  Flag,
+  Moon,
   Plus,
+  Star,
+  Sun,
   X,
 } from 'lucide-react';
 import {
@@ -75,6 +82,13 @@ import {
   stepInstrument,
   toggleSection,
 } from './sections';
+import {
+  displayOf,
+  loadExtendedHours,
+  usSymbolOf,
+  type ExtendedHoursMap,
+} from './extended';
+import {FLAG_COLORS, flagOf, symbolOf, withFlag} from './flags';
 import styles from './watchlist.module.css';
 
 /** Props of the watchlist panel. */
@@ -85,6 +99,8 @@ export interface WatchlistPanelProps {
   book: WatchlistBook;
   /** Columns, sort and row source (persisted by the feature). */
   prefs: WritableStore<WatchlistPrefs>;
+  /** Flags by symbol (persisted by the feature). */
+  flags: WritableStore<Record<string, number>>;
 }
 
 /** Command that reveals a panel tab (the shell's). */
@@ -92,6 +108,12 @@ const SHOW_PANEL_COMMAND = 'shell.showPanel';
 
 /** Most snapshots one batch request asks for. */
 const SNAPSHOT_BATCH = 50;
+
+/**
+ * Refresh interval of the extended-hours quotes: the route spends the
+ * provider's API budget, so it refreshes slower than the snapshots.
+ */
+const EXTENDED_REFRESH_MS = 30_000;
 
 /**
  * Renders one snapshot cell. Prices are grouped decimal strings, never
@@ -150,6 +172,158 @@ function cellContent(
 
 /** Snapshot, or the error of its request, per instrument id. */
 type SnapshotMap = Record<string, MarketSnapshot | {error: string}>;
+
+/**
+ * Renders the row's flag control: the flag glyph at the row's left edge
+ * and, when open, the colour menu. Clicking a set flag removes it; an
+ * unset one opens the menu, which sets a colour, clears it, or toggles
+ * the current colour off.
+ * @param props Row instrument, current palette index, open state and the
+ *     glyph, pick and close handlers.
+ * @return Element.
+ */
+function FlagControl({
+  instrumentId,
+  index,
+  open,
+  onToggle,
+  onPick,
+  onClose,
+}: {
+  /** Row's instrument id. */
+  instrumentId: string;
+  /** Current palette index, or null without a flag. */
+  index: number | null;
+  /** Whether the colour menu is open. */
+  open: boolean;
+  /** Glyph click: removes a set flag, opens the menu otherwise. */
+  onToggle: () => void;
+  /** Menu pick: palette index, or null for no flag. */
+  onPick: (color: number | null) => void;
+  /** Menu dismiss. */
+  onClose: () => void;
+}): ReactNode {
+  const color = index === null ? null : (FLAG_COLORS[index] ?? null);
+  return (
+    <span className={styles.menuAnchor}>
+      <button
+        type="button"
+        className={`j-btn j-btn--ghost j-btn--sm j-btn--icon ${styles.flagButton}`}
+        aria-label={
+          color === null
+            ? `Flag ${instrumentId}`
+            : `Remove the ${color.label} flag from ${instrumentId}`
+        }
+        title={
+          color === null
+            ? 'Choose a flag colour'
+            : 'Click to remove the flag; right-click the row for more'
+        }
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-testid={`watch-row-flag-${instrumentId}`}
+        data-flagged={color !== null}
+        onClick={event => {
+          // The glyph must not also select the row.
+          event.stopPropagation();
+          onToggle();
+        }}
+      >
+        <Flag
+          size={12}
+          aria-hidden
+          fill={color === null ? 'none' : 'currentColor'}
+          style={color === null ? undefined : {color: color.color}}
+        />
+      </button>
+      {open && (
+        <div
+          className={`j-menu ${styles.menu} ${styles.flagMenu}`}
+          role="menu"
+          aria-label={`Flag colours for ${instrumentId}`}
+          onClick={event => {
+            event.stopPropagation();
+            onClose();
+          }}
+          onKeyDown={event => {
+            if (event.key === 'Escape') onClose();
+          }}
+        >
+          {FLAG_COLORS.map((entry, colorIndex) => (
+            <button
+              key={entry.id}
+              type="button"
+              role="menuitem"
+              className="j-menu__item"
+              aria-pressed={index === colorIndex}
+              data-testid={`watch-flag-color-${entry.id}`}
+              onClick={() => void onPick(colorIndex)}
+            >
+              <Flag
+                size={12}
+                aria-hidden
+                fill="currentColor"
+                style={{color: entry.color}}
+              />
+              {entry.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            role="menuitem"
+            className="j-menu__item"
+            data-testid="watch-flag-none"
+            disabled={index === null}
+            onClick={() => void onPick(null)}
+          >
+            No flag
+          </button>
+        </div>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Renders a US row's extended-hours badge: the session state, its price
+ * and the change against the session's reference, with the print's
+ * timestamp and source in the tooltip.
+ * @param props Quote for the row's symbol, or undefined while loading or
+ *     unavailable.
+ * @return Element, or null without a displayable session.
+ */
+function ExtendedBadge({
+  quote,
+}: {
+  /** Extended-hours quote, or undefined without one. */
+  quote: ExtendedHoursQuote | undefined;
+}): ReactNode {
+  if (!quote) return null;
+  const display = displayOf(quote);
+  if (!display) return null;
+  const session = quote.market_state;
+  const night = session === 'POST' || session === 'CLOSED';
+  return (
+    <span
+      className={styles.extBadge}
+      data-testid={`watch-ext-${quote.symbol}`}
+      title={`${session} · vs ${display.reference}${
+        display.asOfUtc === null ? '' : ` · as of ${display.asOfUtc}`
+      } · ${quote.source}`}
+    >
+      {night ? <Moon size={10} aria-hidden /> : <Sun size={10} aria-hidden />}
+      {session}
+      <span className="j-tabular">{formatFixed(String(display.price), 2)}</span>
+      {display.changePct !== null && (
+        <span
+          className={`j-tabular ${display.changePct < 0 ? 'j-neg' : 'j-pos'}`}
+        >
+          {formatSignedPct(String(display.changePct))}
+        </span>
+      )}
+    </span>
+  );
+}
 
 /**
  * Moves an item one place up or down within a list.
@@ -346,9 +520,11 @@ export function WatchlistPanel({
   ctx,
   book,
   prefs,
+  flags,
 }: WatchlistPanelProps): ReactNode {
   const state = useStore(book.state);
   const view = useStore(prefs);
+  const flagMap = useStore(flags);
   const qualifiedSource = view.source === 'qualified';
   const qualified = useQualified(ctx, qualifiedSource);
   const active =
@@ -359,6 +535,7 @@ export function WatchlistPanel({
   const [showColumns, setShowColumns] = useState(false);
   const [listMenu, setListMenu] = useState(false);
   const [rowMenu, setRowMenu] = useState<string | null>(null);
+  const [flagMenu, setFlagMenu] = useState<string | null>(null);
   const [editing, setEditing] = useState<NameEdit | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
   const selection = useStore(ctx.selection);
@@ -369,6 +546,19 @@ export function WatchlistPanel({
     () => loadSnapshots(ctx, list),
     list.join('|'),
     5000
+  );
+  // The US tickers of the rows, for the extended-hours indicator.
+  const usSymbols: string[] = [];
+  for (const id of list) {
+    const symbol = usSymbolOf(id);
+    if (symbol !== null && !usSymbols.includes(symbol)) {
+      usSymbols.push(symbol);
+    }
+  }
+  const extended = usePolling<ExtendedHoursMap>(
+    () => loadExtendedHours(ctx, usSymbols),
+    usSymbols.join('|'),
+    EXTENDED_REFRESH_MS
   );
 
   // Search from two characters on, once typing pauses for 200 ms.
@@ -400,6 +590,25 @@ export function WatchlistPanel({
   };
   const remove = (instrumentId: string) => {
     if (!qualifiedSource) void book.removeItem(instrumentId);
+  };
+  // One flag per symbol, shown in every list; null clears it.
+  const setFlag = (instrumentId: string, color: number | null) => {
+    void flags.update(current =>
+      withFlag(current, symbolOf(instrumentId), color)
+    );
+    setFlagMenu(null);
+  };
+  // The star in the panel's search: add or remove the result from the
+  // open list, like the symbol search's star.
+  const star = (instrumentId: string) => {
+    const name = active?.name ?? '';
+    void book.toggle(instrumentId).then(outcome => {
+      if (outcome === 'added') {
+        ctx.notifier.notify(`${instrumentId} added to ${name}.`, 'success');
+      } else if (outcome === 'removed') {
+        ctx.notifier.notify(`${instrumentId} removed from ${name}.`);
+      }
+    });
   };
   // Reordering works only in the manual order of the user's list.
   const manual = view.sort === null && !qualifiedSource;
@@ -521,6 +730,12 @@ export function WatchlistPanel({
     const others = sections.filter(
       other => other.section_id !== section?.section_id
     );
+    const flagIndex = flagOf(flagMap, symbolOf(id));
+    const usSymbol = usSymbolOf(id);
+    const extendedEntry =
+      usSymbol === null ? undefined : extended.data?.[usSymbol];
+    const extendedQuote =
+      extendedEntry && !('error' in extendedEntry) ? extendedEntry : undefined;
     return (
       <tr
         key={id}
@@ -542,11 +757,31 @@ export function WatchlistPanel({
           if (section) drop(event, section, id);
         }}
         onClick={() => void ctx.select({instrumentId: id})}
+        onContextMenu={event => {
+          // Right-click opens the row menu, whose Flag item opens the
+          // colour menu.
+          event.preventDefault();
+          setRowMenu(id);
+        }}
         onKeyDown={e => void onRowKey(e, id)}
         data-testid={`watch-row-${id}`}
       >
         <td>
-          <InstrumentLabel instrumentId={id} />
+          <span className={styles.instrumentCell}>
+            <FlagControl
+              instrumentId={id}
+              index={flagIndex}
+              open={flagMenu === id}
+              onToggle={() => {
+                if (flagIndex !== null) setFlag(id, null);
+                else setFlagMenu(open => (open === id ? null : id));
+              }}
+              onPick={color => void setFlag(id, color)}
+              onClose={() => void setFlagMenu(null)}
+            />
+            <InstrumentLabel instrumentId={id} />
+            <ExtendedBadge quote={extendedQuote} />
+          </span>
         </td>
         {columns.map(column => (
           <td
@@ -646,6 +881,18 @@ export function WatchlistPanel({
                       onClick={() => void addAlert(id)}
                     >
                       Add alert
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="j-menu__item"
+                      data-testid={`watch-row-flag-item-${id}`}
+                      onClick={() => {
+                        setRowMenu(null);
+                        setFlagMenu(id);
+                      }}
+                    >
+                      {flagIndex === null ? 'Flag…' : 'Change flag…'}
                     </button>
                     {others.map(other => (
                       <button
@@ -903,7 +1150,11 @@ export function WatchlistPanel({
             onChange={e => void setQuery(e.target.value)}
             onKeyDown={e => {
               const first = results[0];
-              if (e.key === 'Enter' && first) add(first.instrument_id);
+              if (e.key === 'Enter' && first) {
+                // Like the symbol search: Enter adds, Shift+Enter stars.
+                if (e.shiftKey) star(first.instrument_id);
+                else add(first.instrument_id);
+              }
               if (e.key === 'Escape') setQuery('');
             }}
           />
@@ -913,27 +1164,54 @@ export function WatchlistPanel({
               role="listbox"
               aria-label="Search results"
             >
-              {results.map(instrument => (
-                <li
-                  key={instrument.instrument_id}
-                  role="option"
-                  aria-selected={false}
-                >
-                  <button
-                    type="button"
-                    className="j-menu__item"
-                    onClick={() => void add(instrument.instrument_id)}
+              {results.map(instrument => {
+                const held = mine.includes(instrument.instrument_id);
+                return (
+                  <li
+                    key={instrument.instrument_id}
+                    role="option"
+                    aria-selected={false}
                   >
-                    <InstrumentLabel
-                      instrumentId={instrument.instrument_id}
-                      showType
-                    />
-                    {mine.includes(instrument.instrument_id) && (
-                      <span className="j-muted">Added</span>
-                    )}
-                  </button>
-                </li>
-              ))}
+                    <button
+                      type="button"
+                      className="j-menu__item"
+                      onClick={() => void add(instrument.instrument_id)}
+                    >
+                      <InstrumentLabel
+                        instrumentId={instrument.instrument_id}
+                        showType
+                      />
+                      {held && <span className="j-muted">Added</span>}
+                      {/* An option holds no control of its own (a listbox
+                          row is one target): the star is for the pointer,
+                          Shift+Enter for the keyboard, like the symbol
+                          search's star. */}
+                      <span
+                        className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
+                        aria-hidden="true"
+                        data-starred={held}
+                        title={
+                          held
+                            ? `Remove ${instrument.instrument_id} from the watchlist`
+                            : `Add ${instrument.instrument_id} to the watchlist`
+                        }
+                        data-testid={`watch-star-${instrument.instrument_id}`}
+                        onClick={event => {
+                          // Starring must not also add the row.
+                          event.stopPropagation();
+                          star(instrument.instrument_id);
+                        }}
+                      >
+                        <Star
+                          size={12}
+                          aria-hidden="true"
+                          fill={held ? 'currentColor' : 'none'}
+                        />
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

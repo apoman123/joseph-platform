@@ -218,7 +218,8 @@ describe('HttpMarketDataClient routes', () => {
     await client.getSnapshots(['a', 'b']);
     await client.getOrderBook('i', 10);
     await client.getSessions({calendar: 'XNYS', fromMs: 1, toMs: 2});
-    expect(calls).toHaveLength(7);
+    await client.getExtendedHours?.('AAPL');
+    expect(calls).toHaveLength(8);
     expect(calls[0]?.url).toBe('http://e.test/v1/venues');
     const instruments = queryOf(calls[1] as Call);
     expect(calls[1]?.url.startsWith('http://e.test/v1/instruments?')).toBe(
@@ -244,6 +245,9 @@ describe('HttpMarketDataClient routes', () => {
     expect(book.get('depth')).toBe('10');
     expect(calls[6]?.url).toBe(
       'http://e.test/v1/calendars/XNYS/sessions?from_ms=1&to_ms=2'
+    );
+    expect(calls[7]?.url).toBe(
+      'http://e.test/v1/quotes/extended-hours?symbol=AAPL'
     );
   });
 

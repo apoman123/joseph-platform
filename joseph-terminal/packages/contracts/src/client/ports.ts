@@ -231,6 +231,63 @@ export interface SignalQuery {
   limit?: number;
 }
 
+/** The pre-market block of an extended-hours quote. */
+export interface ExtendedHoursPreMarket {
+  /** Newest pre-market price. */
+  price: number | null;
+  /** Its timestamp text, e.g. `2026-12-15 21:19 UTC`. */
+  as_of_utc: string | null;
+  /** Change against the previous close, in percent. */
+  change_vs_previous_close_pct: number | null;
+  /** The previous close the change compares against. */
+  reference_close: number | null;
+}
+
+/** The regular-session block of an extended-hours quote. */
+export interface ExtendedHoursRegular {
+  /** Live last during the session, the daily close afterwards. */
+  price: number | null;
+  /** Its timestamp text, null before the first regular print. */
+  as_of_utc: string | null;
+  /** Change against the previous close, in percent. */
+  change_pct: number | null;
+}
+
+/** The post-market block of an extended-hours quote. */
+export interface ExtendedHoursPostMarket {
+  /** Newest post-market price. */
+  price: number | null;
+  /** Its timestamp text, e.g. `2026-12-15 21:19 UTC`. */
+  as_of_utc: string | null;
+  /** Change against the regular close, in percent. */
+  change_vs_regular_close_pct: number | null;
+}
+
+/**
+ * Pre-market, regular and post-market prices of one US symbol
+ * (`GET /v1/quotes/extended-hours`).
+ */
+export interface ExtendedHoursQuote {
+  /** Upper-case symbol. */
+  symbol: string;
+  /** Always `USD`. */
+  currency: string;
+  /** Always null: the stock snapshot names no listing exchange. */
+  exchange: unknown;
+  /** `PRE`, `REGULAR`, `POST` or `CLOSED`. */
+  market_state: 'PRE' | 'REGULAR' | 'POST' | 'CLOSED';
+  /** Previous session close, null when unknown. */
+  previous_close: number | null;
+  /** Pre-market block, null when that session has no print yet. */
+  pre_market: ExtendedHoursPreMarket | null;
+  /** Regular-session block, null without a regular price. */
+  regular: ExtendedHoursRegular | null;
+  /** Post-market block, null when that session has no print yet. */
+  post_market: ExtendedHoursPostMarket | null;
+  /** Always `alpaca`. */
+  source: string;
+}
+
 /** Read-only public market data and backend indicator outputs. */
 export interface MarketDataClient {
   /**
@@ -264,6 +321,15 @@ export interface MarketDataClient {
    * @return Snapshots in request order and the instruments without one.
    */
   getSnapshots?(instrumentIds: readonly string[]): Promise<MarketSnapshotList>;
+  /**
+   * Fetches the pre-market, regular-session and post-market prices of one
+   * US symbol (`GET /v1/quotes/extended-hours`). Optional: without it the
+   * terminal shows no extended-hours indicator, and an engine without the
+   * US market reads answers 503 `VENUE_UNAVAILABLE`.
+   * @param symbol US ticker such as `AAPL`.
+   * @return The session prices with the derived market state.
+   */
+  getExtendedHours?(symbol: string): Promise<ExtendedHoursQuote>;
   /**
    * Fetches the reconciled order book.
    * @param instrumentId Canonical instrument id.
