@@ -739,6 +739,52 @@ mod tests {
         }
     }
 
+    /// Clips the rows the widened window collected back to the requested
+    /// range: the venue truncates `endTime` to seconds, so the request
+    /// rounds the exclusive end up, and trades at or past it — or before
+    /// the start — never enter the coverage, as Python's fills-history
+    /// reader does.
+    #[tokio::test]
+    async fn clips_rows_widened_past_the_end() {
+        let base = 1_795_348_000_000u64;
+        let rows = vec![
+            fill(1, base - 500, "buy"),
+            fill(2, base + 100, "sell"),
+            fill(3, base + 1_500, "buy"),
+            fill(4, base + 1_900, "sell"),
+        ];
+        let queries = Arc::default();
+        let (origin, server) = serve_fills(
+            Arc::new(Mutex::new(vec![reply(rows)])),
+            Arc::clone(&queries),
+        )
+        .await;
+        let bitget = adapter(&origin, base + 10_000);
+        // An exclusive end inside a second: the request rounds it up to
+        // the second bound, and the rows past the end clip away.
+        let coverage = bitget
+            .trade_history(&btcusdt(), base, base + 1_500, MAX_PAGES)
+            .await
+            .unwrap();
+        assert_eq!(coverage.from_ms, base);
+        assert_eq!(coverage.to_ms, base + 1_500);
+        assert_eq!(
+            coverage
+                .trades
+                .iter()
+                .map(|trade| trade.trade_id.as_str())
+                .collect::<Vec<_>>(),
+            ["2"]
+        );
+        {
+            let seen = queries.lock().unwrap();
+            assert_eq!(seen.len(), 1);
+            assert_eq!(seen[0]["startTime"], base.to_string());
+            assert_eq!(seen[0]["endTime"], (base + 2_000).to_string());
+        }
+        server.abort();
+    }
+
     /// Reports the Python trade spec: a REST history of five pages, no
     /// subscribe replay and the venue's taker side.
     #[test]

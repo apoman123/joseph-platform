@@ -591,6 +591,184 @@ mod tests {
         assert_eq!(trades[0].quantity.to_string(), "0.0002");
     }
 
+    /// Encodes a deal wrapper into one Protobuf push frame.
+    fn pb_frame(wrapper: &DealWrapper) -> Frame {
+        use prost::Message as _;
+        let mut bytes = Vec::new();
+        wrapper.encode(&mut bytes).expect("encodes");
+        Frame::Binary(bytes)
+    }
+
+    /// Decodes every captured Protobuf push: each carries one deal whose
+    /// trade IDs ascend across the capture and whose taker sides cover
+    /// buy and sell, as Python's
+    /// `test_captured_deal_pushes_decode_to_the_json_layout` pins.
+    #[test]
+    fn decodes_the_whole_protobuf_capture() {
+        let pushes = [
+            Frame::Binary(include_bytes!("../fixtures/mexc/ws_deal_push1.bin").to_vec()),
+            Frame::Binary(include_bytes!("../fixtures/mexc/ws_deal_push2.bin").to_vec()),
+            Frame::Binary(include_bytes!("../fixtures/mexc/ws_deal_push3.bin").to_vec()),
+            Frame::Binary(include_bytes!("../fixtures/mexc/ws_deal_push4.bin").to_vec()),
+        ];
+        let mut parsed = Vec::with_capacity(pushes.len());
+        for push in &pushes {
+            let TradeFrame::Trades(trades) = parse_frame(push, "BTC_USDT", size(), CAPTURE_MS)
+            else {
+                panic!("deal push");
+            };
+            assert_eq!(trades.len(), 1);
+            parsed.push(trades);
+        }
+        let ids: Vec<i64> = parsed
+            .iter()
+            .map(|trades| trades[0].trade_id.parse().unwrap())
+            .collect();
+        assert!(ids.windows(2).all(|pair| pair[0] < pair[1]), "{ids:?}");
+        let sides: Vec<AggressorSide> = parsed.iter().map(|trades| trades[0].side).collect();
+        assert!(sides.contains(&AggressorSide::Buy) && sides.contains(&AggressorSide::Sell));
+        // The third and fourth captures decode to their recorded values.
+        let third = &parsed[2][0];
+        assert_eq!(third.trade_id, "17133941601");
+        assert_eq!(third.ts_ms, 1_795_427_296_236);
+        assert_eq!(third.price.to_string(), "61452.8");
+        assert_eq!(third.quantity.to_string(), "0.001");
+        assert_eq!(third.side, AggressorSide::Sell);
+        let fourth = &parsed[3][0];
+        assert_eq!(fourth.trade_id, "17133941604");
+        assert_eq!(fourth.ts_ms, 1_795_427_296_249);
+        assert_eq!(fourth.price.to_string(), "61452.9");
+        assert_eq!(fourth.quantity.to_string(), "0.0075");
+        assert_eq!(fourth.side, AggressorSide::Buy);
+    }
+
+    /// Decodes a `deals` (2006) batch into one trade per entry — arrival
+    /// order, contract volumes scaled by the contract size — as Python's
+    /// `test_deals_batches_decode_every_deal` pins.
+    #[test]
+    fn decodes_deal_batches() {
+        let deal = |t: i32, i: i64| Deal {
+            p: Some("1.5".to_owned()),
+            v: Some("3".to_owned()),
+            t: Some(t),
+            o: None,
+            m: None,
+            ts: Some(9),
+            i: Some(i),
+            cts: 0,
+        };
+        let wrapper = DealWrapper {
+            symbol: String::new(),
+            channel: "push.deal".to_owned(),
+            ts: 0,
+            data: Some(DealPayload::Deals(Deals {
+                deals: vec![deal(1, 1), deal(2, 2)],
+            })),
+        };
+        let TradeFrame::Trades(trades) = parse_frame(&pb_frame(&wrapper), "BTC_USDT", size(), 0)
+        else {
+            panic!("batch");
+        };
+        assert_eq!(trades.len(), 2);
+        assert_eq!(trades[0].trade_id, "1");
+        assert_eq!(trades[0].side, AggressorSide::Buy);
+        assert_eq!(trades[1].trade_id, "2");
+        assert_eq!(trades[1].side, AggressorSide::Sell);
+        assert_eq!(trades[0].price.to_string(), "1.5");
+        assert_eq!(trades[0].quantity.to_string(), "0.0003");
+    }
+
+    /// Loses the trades of a deal missing any required field — proto3
+    /// presence makes unset optionals absent, and a deal without its
+    /// trade ID, time, side, price or volume parses to None as Python's
+    /// KeyError does — while a wrapper without the deal payload or for
+    /// another channel carries none.
+    #[test]
+    fn rejects_deals_missing_fields() {
+        let wrapper = |data: Option<DealPayload>| DealWrapper {
+            symbol: "BTC_USDT".to_owned(),
+            channel: "push.deal".to_owned(),
+            ts: 0,
+            data,
+        };
+        let deal = Deal {
+            p: Some("61450.2".to_owned()),
+            v: Some("12".to_owned()),
+            t: Some(1),
+            o: None,
+            m: None,
+            ts: Some(1_795_427_295_236),
+            i: Some(17_133_941_459),
+            cts: 0,
+        };
+        // A deal without any field carries only the proto3 default cts.
+        assert!(matches!(
+            parse_frame(
+                &pb_frame(&wrapper(Some(DealPayload::Deal(Deal::default())))),
+                "BTC_USDT",
+                size(),
+                0
+            ),
+            TradeFrame::Malformed
+        ));
+        for missing in [
+            Deal {
+                i: None,
+                ..deal.clone()
+            },
+            Deal {
+                t: None,
+                ..deal.clone()
+            },
+            Deal {
+                ts: None,
+                ..deal.clone()
+            },
+            Deal {
+                p: None,
+                ..deal.clone()
+            },
+            Deal {
+                v: None,
+                ..deal.clone()
+            },
+        ] {
+            assert!(matches!(
+                parse_frame(
+                    &pb_frame(&wrapper(Some(DealPayload::Deal(missing)))),
+                    "BTC_USDT",
+                    size(),
+                    0
+                ),
+                TradeFrame::Malformed
+            ));
+        }
+        // The complete deal parses.
+        assert!(matches!(
+            parse_frame(
+                &pb_frame(&wrapper(Some(DealPayload::Deal(deal)))),
+                "BTC_USDT",
+                size(),
+                0
+            ),
+            TradeFrame::Trades(trades) if trades.len() == 1
+        ));
+        // A wrapper without the deal payload carries no trades.
+        assert!(matches!(
+            parse_frame(&pb_frame(&wrapper(None)), "BTC_USDT", size(), 0),
+            TradeFrame::Trades(empty) if empty.is_empty()
+        ));
+        // A push for another channel carries no trades.
+        let ticker = DealWrapper {
+            channel: "push.ticker".to_owned(),
+            ..wrapper(None)
+        };
+        assert!(matches!(
+            parse_frame(&pb_frame(&ticker), "BTC_USDT", size(), 0),
+            TradeFrame::Trades(empty) if empty.is_empty()
+        ));
+    }
+
     /// Checks the transcribed messages against the official definitions.
     #[test]
     fn transcription_matches_official_protos() {
