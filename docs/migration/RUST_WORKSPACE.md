@@ -704,7 +704,9 @@ served from it for Bitget, Lighter and MEXC, and instrument metadata from
 the venues (seed the catalog, above). The Terminal answers those routes'
 404s as it does for a venue that is not enabled. The heatmaps, the MCP
 server, `feed_health` and the timeframes a venue does not natively publish
-(folded from shorter native bars) are served.
+(folded from shorter native bars) are served. The mission's working state —
+slices in flight, the queue and the resumption disciplines — lives in
+[RUST_PARITY_MISSION.md](RUST_PARITY_MISSION.md).
 
 ## Read candle history from Rust
 
