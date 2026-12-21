@@ -975,6 +975,70 @@
             }
           }
         },
+        "baseline": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Baseline chart style: where the close line splits. Up and down colours follow the chart colours.",
+          "properties": {
+            "level_percent": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "Level as a percent of the pane's height from the bottom; omitted keeps the default of 50."
+            }
+          }
+        },
+        "kagi": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Kagi display options. Strokes are a rendering transform of the raw bars; studies, scripts and orders always see the raw bars.",
+          "properties": {
+            "reversal": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "exclusiveMinimum": 0,
+              "maximum": 1000000000,
+              "description": "Reversal threshold in price units; null derives one from the ATR of the last 14 bars."
+            }
+          }
+        },
+        "line_break": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Line Break display options. Lines are a rendering transform of the raw bars; studies, scripts and orders always see the raw bars.",
+          "properties": {
+            "lines": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Number of recent lines a reversal must break; omitted keeps the default of 3."
+            }
+          }
+        },
+        "point_figure": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Point & Figure display options. Columns are a rendering transform of the raw bars; studies, scripts and orders always see the raw bars.",
+          "properties": {
+            "box_size": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "exclusiveMinimum": 0,
+              "maximum": 1000000000,
+              "description": "Box size in price units; null derives one from the ATR of the last 14 bars."
+            },
+            "reversal": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Boxes a column reversal needs; omitted keeps the default of 3."
+            }
+          }
+        },
         "colors": {
           "type": "object",
           "additionalProperties": false,

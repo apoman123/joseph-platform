@@ -1540,6 +1540,7 @@ export class LwcChartPort implements ChartPort {
         transform,
         colors: look.colors,
         lineWidth: look.lineWidth,
+        levelPercent: look.baselineLevelPercent,
       });
     } else {
       drawHighLowVariant(ctx, {

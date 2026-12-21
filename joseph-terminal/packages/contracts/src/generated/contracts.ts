@@ -9309,6 +9309,46 @@ export interface ChartSettings {
     brick_size?: number | null;
   };
   /**
+   * Baseline chart style: where the close line splits. Up and down colours follow the chart colours.
+   */
+  baseline?: {
+    /**
+     * Level as a percent of the pane's height from the bottom; omitted keeps the default of 50.
+     */
+    level_percent?: number;
+  };
+  /**
+   * Kagi display options. Strokes are a rendering transform of the raw bars; studies, scripts and orders always see the raw bars.
+   */
+  kagi?: {
+    /**
+     * Reversal threshold in price units; null derives one from the ATR of the last 14 bars.
+     */
+    reversal?: number | null;
+  };
+  /**
+   * Line Break display options. Lines are a rendering transform of the raw bars; studies, scripts and orders always see the raw bars.
+   */
+  line_break?: {
+    /**
+     * Number of recent lines a reversal must break; omitted keeps the default of 3.
+     */
+    lines?: number;
+  };
+  /**
+   * Point & Figure display options. Columns are a rendering transform of the raw bars; studies, scripts and orders always see the raw bars.
+   */
+  point_figure?: {
+    /**
+     * Box size in price units; null derives one from the ATR of the last 14 bars.
+     */
+    box_size?: number | null;
+    /**
+     * Boxes a column reversal needs; omitted keeps the default of 3.
+     */
+    reversal?: number;
+  };
+  /**
    * Colours per theme: each theme keeps its own, so switching back restores them.
    */
   colors?: {

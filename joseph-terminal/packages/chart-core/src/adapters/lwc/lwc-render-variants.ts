@@ -7,9 +7,9 @@
 /**
  * @fileoverview Render-variant chart styles the library cannot draw itself:
  * the hollow candle colours per bar, and the canvas paint of the baseline
- * (the close line split at a level a share of the pane's height from the
- * bottom) and the high-low variant (one vertical bar per bar). The semantics
- * mirror OpenTern's `draw_series` for these styles.
+ * (the close line split at the configured level, a share of the pane's
+ * height from the bottom) and the high-low variant (one vertical bar per
+ * bar). The semantics mirror OpenTern's `draw_series` for these styles.
  */
 
 import {barRises} from '../../appearance';
@@ -21,12 +21,6 @@ import type {
 } from '../../chart-port';
 import {withAlpha} from '../../theme';
 import {TRANSPARENT} from './lwc-chart-options';
-
-/**
- * The baseline level as a share of the pane's height from the bottom,
- * OpenTern's default; a chart setting for it comes with the settings batch.
- */
-export const BASELINE_LEVEL_PERCENT = 50;
 
 /** Opacity of the band fills between the close line and the level. */
 const BASELINE_FILL_ALPHA = 0.28;
@@ -133,13 +127,16 @@ export interface BaselineVariantOptions {
   colors: ChartAppearanceColors;
   /** Width of the close line. */
   lineWidth: number;
+  /** Level as a percent of the pane's height from the bottom (0..100). */
+  levelPercent: number;
 }
 
 /**
- * Paints the baseline variant: the close line split at a level a share of
- * the pane's height from the bottom, the band between line and level filled,
- * and the level itself dotted (OpenTern's Baseline). One pass for the band
- * fills, then one polyline per run of one side, as OpenTern draws them.
+ * Paints the baseline variant: the close line split at the configured
+ * level, a share of the pane's height from the bottom, the band between
+ * line and level filled, and the level itself dotted (OpenTern's
+ * Baseline). One pass for the band fills, then one polyline per run of one
+ * side, as OpenTern draws them.
  * @param ctx Context in CSS pixels.
  * @param options Variant options.
  */
@@ -147,8 +144,8 @@ export function drawBaselineVariant(
   ctx: CanvasRenderingContext2D,
   options: BaselineVariantOptions
 ): void {
-  const {bars, transform, colors, lineWidth} = options;
-  const baseY = transform.height * (1 - BASELINE_LEVEL_PERCENT / 100);
+  const {bars, transform, colors, lineWidth, levelPercent} = options;
+  const baseY = transform.height * (1 - levelPercent / 100);
   const points: VariantPoint[] = [];
   for (const bar of bars) {
     const x = transform.timeToX(bar.timeMs);

@@ -49,6 +49,12 @@ import {
 import {KEYBOARD_SETTINGS_COMMAND} from '../features/shell/shell-features';
 import {CompareMenu} from './compare-menu';
 import {openChartSettings} from './chart-settings-dialog';
+import {
+  BaselineLevelField,
+  KagiReversalField,
+  LineBreakLinesField,
+  PointFigureFields,
+} from './chart-style-fields';
 import {ids} from './ids';
 import {InstrumentSelector} from './instrument-selector';
 import {IndicatorsButton} from './indicator-library';
@@ -206,6 +212,16 @@ export function TopBar(): ReactElement {
             ))}
           </select>
           {chart.chart_type === 'renko' && <RenkoBrickSize chart={chart} />}
+          {chart.chart_type === 'baseline' && (
+            <BaselineLevelField chart={chart} />
+          )}
+          {chart.chart_type === 'kagi' && <KagiReversalField chart={chart} />}
+          {chart.chart_type === 'line_break' && (
+            <LineBreakLinesField chart={chart} />
+          )}
+          {chart.chart_type === 'point_figure' && (
+            <PointFigureFields chart={chart} />
+          )}
           <label className="sr-only" htmlFor="price-scale">
             Price scale
           </label>

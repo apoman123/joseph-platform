@@ -71,6 +71,7 @@ export function appearanceFor(
     wicksVisible: s.symbol.wicks_visible,
     colorOnPreviousClose: s.symbol.color_on_previous_close,
     lineWidth: s.symbol.line_width,
+    baselineLevelPercent: s.baseline.level_percent,
     precision: s.symbol.precision,
     gridVert: s.lines.grid_vert,
     gridHorz: s.lines.grid_horz,

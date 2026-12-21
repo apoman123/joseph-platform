@@ -17,6 +17,13 @@ import {
 import type {ChartAppearance, ChartBar, ChartTheme} from './chart-port';
 
 /**
+ * The baseline level as a share of the pane's height from the bottom,
+ * OpenTern's default; the chart's `baseline.level_percent` setting
+ * overrides it.
+ */
+export const BASELINE_LEVEL_PERCENT = 50;
+
+/**
  * Returns the appearance a chart has before any settings: theme colours,
  * candles with wicks and no borders, a dashed crosshair, grid lines, 11 px
  * text, auto scale on the right with every price label.
@@ -47,6 +54,7 @@ export function defaultAppearance(theme: ChartTheme): ChartAppearance {
     wicksVisible: true,
     colorOnPreviousClose: false,
     lineWidth: 2,
+    baselineLevelPercent: BASELINE_LEVEL_PERCENT,
     precision: null,
     gridVert: true,
     gridHorz: true,

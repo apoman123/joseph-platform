@@ -248,7 +248,8 @@ describe('transform chart styles', () => {
           'kagi'
         )
     );
-    // The transformed styles have no settings field of their own.
+    // The Kagi style shows its own reversal field, not the Renko one.
+    expect(screen.getByTestId('kagi-reversal')).toBeInTheDocument();
     expect(screen.queryByTestId('renko-brick-size')).toBeNull();
     runtime.flush();
   });
@@ -325,6 +326,79 @@ describe('transform chart pane', () => {
       seriesKey(chart.instrument_id, chart.timeframe, chart.feed_mode)
     );
     expect(cached?.bars).toEqual(batch.candles.map(toChartBar));
+    runtime.flush();
+  });
+
+  it('feeds transformed series with the saved style settings', async () => {
+    const {runtime, chartId, batch} = await paneRuntime();
+    render(
+      <RuntimeProvider runtime={runtime}>
+        <PaneHost runtime={runtime} />
+      </RuntimeProvider>
+    );
+    const port = await fakePort(runtime, chartId);
+    await waitFor(() => void expect(port.bars).toHaveLength(40));
+    const raw = batch.candles.map(toChartBar);
+
+    // A fixed Kagi reversal replaces the automatic box size.
+    act(() => {
+      runtime.dispatch({
+        type: 'patchChartSettings',
+        chartId,
+        patch: {kagi: {reversal: 4}},
+      });
+      runtime.dispatch({type: 'setChartType', chartId, chartType: 'kagi'});
+    });
+    await waitFor(() => void expect(port.bars).toEqual(toKagiStrokes(raw, 4)));
+
+    // A fixed Line Break count replaces the factory default.
+    act(() => {
+      runtime.dispatch({
+        type: 'patchChartSettings',
+        chartId,
+        patch: {line_break: {lines: 2}},
+      });
+      runtime.dispatch({
+        type: 'setChartType',
+        chartId,
+        chartType: 'line_break',
+      });
+    });
+    await waitFor(() => void expect(port.bars).toEqual(toLineBreaks(raw, 2)));
+
+    // A fixed Point & Figure box size and reversal replace the automatic
+    // ones.
+    act(() => {
+      runtime.dispatch({
+        type: 'patchChartSettings',
+        chartId,
+        patch: {point_figure: {box_size: 3, reversal: 2}},
+      });
+      runtime.dispatch({
+        type: 'setChartType',
+        chartId,
+        chartType: 'point_figure',
+      });
+    });
+    await waitFor(
+      () => void expect(port.bars).toEqual(toPointFigureColumns(raw, 3, 2))
+    );
+
+    // Clearing the settings returns the transforms to their automatic
+    // values and defaults.
+    act(() => {
+      runtime.dispatch({
+        type: 'patchChartSettings',
+        chartId,
+        patch: {point_figure: {box_size: null, reversal: null}},
+      });
+    });
+    await waitFor(
+      () =>
+        void expect(port.bars).toEqual(
+          toPointFigureColumns(raw, autoBoxSize(raw), DEFAULT_PNF_REVERSAL)
+        )
+    );
     runtime.flush();
   });
 

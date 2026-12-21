@@ -186,6 +186,7 @@ describe('drawBaselineVariant', () => {
       transform: transform(),
       colors: appearance.colors,
       lineWidth: 2,
+      levelPercent: appearance.baselineLevelPercent,
     });
     // Height 500 with the default 50% level: the dotted level sits at 250.
     expect(
@@ -196,6 +197,25 @@ describe('drawBaselineVariant', () => {
     // level itself.
     expect(calls.filter(call => call.op === 'stroke')).toHaveLength(3);
     // One band fill per piece of the split segment.
+    expect(calls.filter(call => call.op === 'fill')).toHaveLength(2);
+  });
+
+  it('splits at the configured level instead of the default', () => {
+    const {ctx, calls} = createRecordingContext();
+    drawBaselineVariant(ctx, {
+      bars: [bar(0, 0, 0, 140), bar(0, 0, 0, 105, 60_000)],
+      transform: transform(),
+      colors: look().colors,
+      lineWidth: 2,
+      levelPercent: 20,
+    });
+    // Height 500 with a 20% level: the dotted level sits at 400.
+    expect(
+      calls.some(call => call.op === 'moveTo' && call.args[1] === 400)
+    ).toBe(true);
+    // The crossing splits the line into an up run and a down run, plus the
+    // level itself.
+    expect(calls.filter(call => call.op === 'stroke')).toHaveLength(3);
     expect(calls.filter(call => call.op === 'fill')).toHaveLength(2);
   });
 
@@ -210,6 +230,7 @@ describe('drawBaselineVariant', () => {
       transform: transform(),
       colors: look().colors,
       lineWidth: 2,
+      levelPercent: look().baselineLevelPercent,
     });
     // One up run plus the level; no band splits.
     expect(calls.filter(call => call.op === 'stroke')).toHaveLength(2);

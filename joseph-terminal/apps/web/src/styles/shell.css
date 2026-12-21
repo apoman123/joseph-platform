@@ -201,6 +201,10 @@ kbd {
   width: 88px;
 }
 
+.topbar__style-field {
+  width: 88px;
+}
+
 .instrument-trigger {
   align-items: center;
   background: var(--abyss);

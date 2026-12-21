@@ -93,6 +93,14 @@ export interface ResolvedChartSettings {
   events: Required<Section<'events'>>;
   /** Renko display: the brick size, null when automatic. */
   renko: Required<Section<'renko'>>;
+  /** Baseline style: the level as a percent of the pane's height. */
+  baseline: Required<Section<'baseline'>>;
+  /** Kagi display: the reversal threshold, null when automatic. */
+  kagi: Required<Section<'kagi'>>;
+  /** Line Break display: the number of recent lines a reversal breaks. */
+  line_break: Required<Section<'line_break'>>;
+  /** Point & Figure display: the box size, null when automatic. */
+  point_figure: Required<Section<'point_figure'>>;
 }
 
 /** Factory defaults (TradingView's defaults where Joseph has the feature). */
@@ -149,6 +157,13 @@ export const DEFAULT_CHART_SETTINGS: Readonly<ResolvedChartSettings> =
     trading: {positions: true, orders: true},
     events: {executions: true},
     renko: {brick_size: null},
+    // The baseline level, the line-break count and the P&F reversal keep
+    // OpenTern's defaults; the kagi reversal and the P&F box size derive
+    // one from the ATR of the last 14 bars until set (null).
+    baseline: {level_percent: 50},
+    kagi: {reversal: null},
+    line_break: {lines: 3},
+    point_figure: {box_size: null, reversal: 3},
   } satisfies ResolvedChartSettings);
 
 /** Colour rule of the contract. */
@@ -157,8 +172,11 @@ const COLOR = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 /** Time zone rule of the contract. */
 const TIME_ZONE = /^(exchange|local|UTC|[A-Za-z_]+(\/[A-Za-z0-9_+-]+){1,2})$/;
 
-/** Largest Renko brick size the contract accepts, in price units. */
-const MAX_BRICK_SIZE = 1_000_000_000;
+/**
+ * Largest box size the contract accepts (Renko brick, Kagi reversal or
+ * Point & Figure box), in price units.
+ */
+const MAX_BOX_SIZE = 1_000_000_000;
 
 /**
  * Integer limits of the numeric fields, by `section.field`.
@@ -170,6 +188,8 @@ const INTEGER_LIMITS: Readonly<Record<string, readonly [number, number]>> = {
   'canvas.margin_top': [0, 40],
   'canvas.margin_bottom': [0, 40],
   'canvas.margin_right': [0, 100],
+  'line_break.lines': [1, 100],
+  'point_figure.reversal': [1, 100],
 };
 
 /** Allowed values of the enum fields, by `section.field`. */
@@ -202,15 +222,29 @@ function validField(path: string, value: unknown, fallback: unknown): boolean {
   if (path === 'symbol.time_zone') {
     return typeof value === 'string' && TIME_ZONE.test(value);
   }
-  if (path === 'renko.brick_size') {
-    // null is the automatic size; a fixed size is a finite positive
-    // number within the contract maximum.
+  if (
+    path === 'renko.brick_size' ||
+    path === 'kagi.reversal' ||
+    path === 'point_figure.box_size'
+  ) {
+    // null is the automatic size (Renko derives one from recent movement,
+    // Kagi and Point & Figure from the ATR of the last 14 bars); a fixed
+    // size is a finite positive number within the contract maximum.
     if (value === null) return true;
     return (
       typeof value === 'number' &&
       Number.isFinite(value) &&
       value > 0 &&
-      value <= MAX_BRICK_SIZE
+      value <= MAX_BOX_SIZE
+    );
+  }
+  if (path === 'baseline.level_percent') {
+    // A level is a finite share of the pane's height, in percent.
+    return (
+      typeof value === 'number' &&
+      Number.isFinite(value) &&
+      value >= 0 &&
+      value <= 100
     );
   }
   const limits = INTEGER_LIMITS[path];
@@ -265,6 +299,10 @@ export function sanitizeChartSettings(
     'canvas',
     'events',
     'renko',
+    'baseline',
+    'kagi',
+    'line_break',
+    'point_figure',
   ] as const) {
     const stored = value[section];
     if (!isRecord(stored)) continue;
@@ -344,6 +382,10 @@ export function resolveChartSettings(settings: unknown): ResolvedChartSettings {
     trading,
     events: {...d.events, ...clean.events},
     renko: {...d.renko, ...clean.renko},
+    baseline: {...d.baseline, ...clean.baseline},
+    kagi: {...d.kagi, ...clean.kagi},
+    line_break: {...d.line_break, ...clean.line_break},
+    point_figure: {...d.point_figure, ...clean.point_figure},
   };
 }
 
@@ -380,6 +422,14 @@ export interface ChartSettingsPatch {
   events?: Partial<Section<'events'>>;
   /** Renko display values; a null brick size returns to automatic. */
   renko?: Partial<Section<'renko'>>;
+  /** Baseline style values; a null level returns it to its default. */
+  baseline?: {level_percent?: number | null};
+  /** Kagi display values; a null reversal returns to automatic. */
+  kagi?: Partial<Section<'kagi'>>;
+  /** Line Break values; a null count returns it to its default. */
+  line_break?: {lines?: number | null};
+  /** Point & Figure values; a null box size returns to automatic, a null reversal to its default. */
+  point_figure?: {box_size?: number | null; reversal?: number | null};
   /** Colours by theme; null removes a colour. */
   colors?: Partial<
     Record<ChartThemeName, Partial<Record<ChartColorKey, string | null>>>
@@ -406,6 +456,10 @@ export function patchChartSettings(
     'trading',
     'events',
     'renko',
+    'baseline',
+    'kagi',
+    'line_break',
+    'point_figure',
   ] as const) {
     const change = patch[section];
     if (change) merged[section] = {...base[section], ...change};

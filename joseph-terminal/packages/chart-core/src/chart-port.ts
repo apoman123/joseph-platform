@@ -145,6 +145,8 @@ export interface ChartAppearance {
   colorOnPreviousClose: boolean;
   /** Width of line and area charts (1..4 px). */
   lineWidth: number;
+  /** Baseline style: level as a percent of the pane's height from the bottom (0..100). */
+  baselineLevelPercent: number;
   /** Price decimals on the scale; null derives them from the tick size. */
   precision: number | null;
   /** Show vertical grid lines. */

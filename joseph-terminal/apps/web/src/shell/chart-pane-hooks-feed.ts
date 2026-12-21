@@ -45,6 +45,7 @@ import {
   useState,
 } from 'react';
 import type {TerminalRuntime} from '../composition/runtime';
+import {isValidStyleBoxSize, isValidStyleCount} from './chart-style-settings';
 import {toChartBar} from './chart-bars';
 import {
   HISTORY_BARS,
@@ -116,9 +117,10 @@ const TRANSFORM_CHART_TYPES: ReadonlySet<ChartType> = new Set([
 /**
  * Feeds `bars` to the port as the chart's display series: Renko, Kagi,
  * Line Break and Point & Figure draw series transformed from the raw
- * bars, every other chart type draws the raw bars themselves. Transformed
- * series are display only — `barsRef`, the series cache and the engine
- * stream always carry the raw series.
+ * bars with their saved settings (or the automatic value and the factory
+ * default when unset), every other chart type draws the raw bars
+ * themselves. Transformed series are display only — `barsRef`, the series
+ * cache and the engine stream always carry the raw series.
  * @param port Chart port to feed.
  * @param chart Latest chart state (the display mode).
  * @param bars Bars to display, ascending.
@@ -137,19 +139,63 @@ function feedDisplay(
       port.setBars(toRenkoBricks(bars, size));
       return;
     }
-    case 'kagi':
-      port.setBars(toKagiStrokes(bars, autoBoxSize(bars)));
-      return;
-    case 'line_break':
-      port.setBars(toLineBreaks(bars, DEFAULT_LINE_BREAK_LINES));
-      return;
-    case 'point_figure':
+    case 'kagi': {
+      const reversal = chart.settings?.kagi?.reversal;
       port.setBars(
-        toPointFigureColumns(bars, autoBoxSize(bars), DEFAULT_PNF_REVERSAL)
+        toKagiStrokes(
+          bars,
+          isValidStyleBoxSize(reversal) ? reversal : autoBoxSize(bars)
+        )
       );
       return;
+    }
+    case 'line_break': {
+      const lines = chart.settings?.line_break?.lines;
+      port.setBars(
+        toLineBreaks(
+          bars,
+          isValidStyleCount(lines) ? lines : DEFAULT_LINE_BREAK_LINES
+        )
+      );
+      return;
+    }
+    case 'point_figure': {
+      const box = chart.settings?.point_figure?.box_size;
+      const reversal = chart.settings?.point_figure?.reversal;
+      port.setBars(
+        toPointFigureColumns(
+          bars,
+          isValidStyleBoxSize(box) ? box : autoBoxSize(bars),
+          isValidStyleCount(reversal) ? reversal : DEFAULT_PNF_REVERSAL
+        )
+      );
+      return;
+    }
     default:
       port.setBars(bars);
+  }
+}
+
+/**
+ * Builds the key the display series re-feed follows: the chart type plus
+ * the stored transform settings that change the series, so a settings
+ * change re-feeds the port without a reload.
+ * @param chart Chart state, or undefined before the store catches up.
+ * @return Key; equal keys mean equal display inputs.
+ */
+function displayFeedKey(chart: ChartState | undefined): string {
+  const settings = chart?.settings;
+  switch (chart?.chart_type) {
+    case 'renko':
+      return `renko:${settings?.renko?.brick_size ?? 'auto'}`;
+    case 'kagi':
+      return `kagi:${settings?.kagi?.reversal ?? 'auto'}`;
+    case 'line_break':
+      return `line_break:${settings?.line_break?.lines ?? 'default'}`;
+    case 'point_figure':
+      return `point_figure:${settings?.point_figure?.box_size ?? 'auto'}:${settings?.point_figure?.reversal ?? 'default'}`;
+    default:
+      return chart?.chart_type ?? 'candles';
   }
 }
 
@@ -180,15 +226,12 @@ export function useCandleHistory(
     shownRef,
     timeframe,
   } = inputs;
-  // Display mode comes from the workspace store so a chart type or brick
-  // size change re-feeds the port without a reload; the raw series, the
+  // Display mode comes from the workspace store so a chart type or style
+  // setting change re-feeds the port without a reload; the raw series, the
   // cache and the stream stay untouched.
   const workspace = useStore(runtime.workspace);
   const chartState = workspace.charts.find(entry => entry.chart_id === chartId);
-  const chartType = chartState?.chart_type ?? chartRef.current.chart_type;
-  const storedBrick = chartState?.settings?.renko?.brick_size ?? null;
-  const displayKey =
-    chartType === 'renko' ? `renko:${storedBrick ?? 'auto'}` : chartType;
+  const displayKey = displayFeedKey(chartState ?? chartRef.current);
   const replaying = useStore(runtime.replay)[chartId] !== undefined;
   const [status, setStatus] = useState<PaneStatus>({
     phase: 'loading',
@@ -557,7 +600,7 @@ export function useCandleHistory(
     setHover,
   ]);
 
-  // A chart type or brick size change, or the end of a replay, re-feeds
+  // A chart type or style setting change, or the end of a replay, re-feeds
   // the display series from the raw bars; nothing is refetched.
   useEffect(() => {
     if (!port) return;
