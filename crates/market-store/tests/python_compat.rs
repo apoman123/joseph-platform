@@ -11,6 +11,7 @@
 //! a temporary schema.
 
 use joseph_contracts::BuyVolumeMethod;
+use joseph_market_store::trade_archive::{MinuteFlow, TradeArchive, TradeSecond};
 use joseph_market_store::{
     AlertOutbox, Basis, CandleRepository, DeliveryRecord, DeliveryStatus, Instrument, ScriptSave,
     ScriptStore, SeriesKey, SignalFilter, SignalRow, SignalStore, Span, SparseBar,
@@ -18,7 +19,7 @@ use joseph_market_store::{
 };
 use rust_decimal::Decimal;
 use serde_json::Value;
-use sqlx::{AssertSqlSafe, Connection, Executor};
+use sqlx::{AssertSqlSafe, Connection, Executor, Row};
 use std::{
     path::{Path, PathBuf},
     process::Command,
@@ -532,6 +533,245 @@ fn run_python(mut python: Command, command: &str, path: &Path) {
     );
 }
 
+/// A minute boundary (2026-11-22) shared with the embedded Python writer.
+const TRADE_T0: u64 = 1_795_349_040_000;
+
+/// Python source that writes the shared recorded-trade dataset with the
+/// Python `SqlTradeArchive`, mirroring the Rust vectors byte for byte.
+const TRADE_PYTHON: &str = r#"
+import sys
+from decimal import Decimal
+
+from joseph.domain import instruments
+from joseph.domain import market
+from joseph.domain import quality
+from joseph.domain import timeframes
+from joseph.market_data.adapters import trade_archive_sql
+from joseph.platform import db
+
+_T0 = 1_795_349_040_000
+_ID = instruments.InstrumentId.parse("hyperliquid:perp:BTC")
+
+
+def _second(start, price="10", qty="1", taker="1"):
+    return market.Candle(
+        instrument_id=_ID,
+        timeframe=timeframes.Timeframe.S1,
+        start_ms=start,
+        end_ms=start + 1_000,
+        open=Decimal(price),
+        high=Decimal(price) + 1,
+        low=Decimal(price) - 1,
+        close=Decimal(price),
+        base_volume=Decimal(qty),
+        is_final=True,
+        source="hyperliquid.trades",
+        feed_state=quality.FeedState.LIVE,
+        received_at_ms=start + 1_500,
+        quote_turnover=Decimal(price) * Decimal(qty),
+        trade_count=None if taker is None else 2,
+        event_ts_ms=start + 10,
+        taker_buy_base_volume=None if taker is None else Decimal(taker),
+    )
+
+
+def write(path):
+    engine = db.create_engine(f"sqlite:///{path}")
+    archive = trade_archive_sql.SqlTradeArchive(engine)
+    rows = [
+        _second(_T0),
+        _second(_T0 + 1_000, "11", "0.50", None),
+        _second(_T0 + 2_000, "2.50", "2.50", "1.50"),
+        _second(_T0 + 3_000, "10", "0", None),
+    ]
+    archive.put(_ID, rows, [(_T0, _T0 + 4_000)])
+    engine.dispose()
+
+
+write(sys.argv[1])
+"#;
+
+/// Builds a recorded 1s aggregate mirroring the Python spec's `_second`
+/// factory, so both languages write the same rows.
+fn trade_second(start_ms: u64, price: &str, qty: &str, taker: Option<&str>) -> TradeSecond {
+    let price: Decimal = price.parse().unwrap();
+    let qty: Decimal = qty.parse().unwrap();
+    TradeSecond {
+        start_ms,
+        open: price,
+        high: price + Decimal::ONE,
+        low: price - Decimal::ONE,
+        close: price,
+        base_volume: qty,
+        quote_turnover: Some(price * qty),
+        taker_buy_base_volume: taker.map(|value| value.parse().unwrap()),
+        trade_count: taker.map(|_| 2),
+        event_ts_ms: Some(start_ms + 10),
+        source: "hyperliquid.trades".into(),
+        received_at_ms: start_ms + 1_500,
+    }
+}
+
+/// Returns the shared recorded-trade dataset; the decimal strings exercise
+/// trailing-zero normalization and zero in both directions.
+fn trade_rows() -> Vec<TradeSecond> {
+    vec![
+        trade_second(TRADE_T0, "10", "1", Some("1")),
+        trade_second(TRADE_T0 + 1_000, "11", "0.50", None),
+        trade_second(TRADE_T0 + 2_000, "2.50", "2.50", Some("1.50")),
+        trade_second(TRADE_T0 + 3_000, "10", "0", None),
+    ]
+}
+
+/// Runs the embedded trade writer on `path` with `python`, asserting success.
+fn run_trade_python(mut python: Command, path: &Path) {
+    let output = python
+        .current_dir(repository_root())
+        .arg("-c")
+        .arg(TRADE_PYTHON)
+        .arg(path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "python trade write failed: {}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// Writes the shared trade dataset through the Rust port.
+async fn write_trade_dataset(store: &SqlStore) {
+    let id: Instrument = "hyperliquid:perp:BTC".parse().unwrap();
+    TradeArchive::put(
+        store,
+        &id,
+        &trade_rows(),
+        &[Span::new(TRADE_T0, TRADE_T0 + 4_000)],
+    )
+    .await
+    .unwrap();
+}
+
+/// Reads the shared trade dataset back through the Rust port and checks the
+/// decoded values.
+async fn assert_trade_dataset(store: &SqlStore) {
+    let id: Instrument = "hyperliquid:perp:BTC".parse().unwrap();
+    assert_eq!(
+        TradeArchive::seconds(store, &id, TRADE_T0, TRADE_T0 + 4_000)
+            .await
+            .unwrap(),
+        trade_rows()
+    );
+    assert_eq!(
+        TradeArchive::coverage(store, &id, TRADE_T0, TRADE_T0 + 1)
+            .await
+            .unwrap(),
+        vec![Span::new(TRADE_T0, TRADE_T0 + 4_000)]
+    );
+    assert_eq!(
+        TradeArchive::covered_until(store, &id).await.unwrap(),
+        Some(TRADE_T0 + 4_000)
+    );
+    assert_eq!(
+        TradeArchive::minute_flows(store, &id, TRADE_T0, TRADE_T0 + 60_000)
+            .await
+            .unwrap(),
+        vec![MinuteFlow {
+            start_ms: TRADE_T0,
+            base_volume: "4".parse().unwrap(),
+            taker_buy_base_volume: None,
+        }]
+    );
+    assert_eq!(TradeArchive::instruments(store).await.unwrap(), vec![id]);
+}
+
+/// A stored `trade_seconds` row, for cross-language byte comparison.
+#[derive(Debug, PartialEq)]
+struct RawTradeSecond {
+    instrument_id: String,
+    start_ms: i64,
+    open: String,
+    high: String,
+    low: String,
+    close: String,
+    base_volume: String,
+    quote_turnover: Option<String>,
+    taker_buy_base_volume: Option<String>,
+    trade_count: Option<i64>,
+    event_ts_ms: Option<i64>,
+    source: String,
+    received_at_ms: i64,
+}
+
+/// Returns the stored `trade_seconds` rows of the SQLite file `path` exactly
+/// as written, for cross-language byte comparison.
+async fn raw_trade_seconds(path: &Path) -> Vec<RawTradeSecond> {
+    let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", path.display()))
+        .await
+        .unwrap();
+    let rows = sqlx::query(
+        "SELECT instrument_id, start_ms, open, high, low, close, base_volume, \
+         quote_turnover, taker_buy_base_volume, trade_count, event_ts_ms, source, \
+         received_at_ms FROM trade_seconds ORDER BY instrument_id, start_ms",
+    )
+    .fetch_all(&mut conn)
+    .await
+    .unwrap();
+    let mut out = Vec::with_capacity(rows.len());
+    for row in &rows {
+        out.push(RawTradeSecond {
+            instrument_id: row.try_get("instrument_id").unwrap(),
+            start_ms: row.try_get("start_ms").unwrap(),
+            open: row.try_get("open").unwrap(),
+            high: row.try_get("high").unwrap(),
+            low: row.try_get("low").unwrap(),
+            close: row.try_get("close").unwrap(),
+            base_volume: row.try_get("base_volume").unwrap(),
+            quote_turnover: row.try_get("quote_turnover").unwrap(),
+            taker_buy_base_volume: row.try_get("taker_buy_base_volume").unwrap(),
+            trade_count: row.try_get("trade_count").unwrap(),
+            event_ts_ms: row.try_get("event_ts_ms").unwrap(),
+            source: row.try_get("source").unwrap(),
+            received_at_ms: row.try_get("received_at_ms").unwrap(),
+        });
+    }
+    conn.close().await.unwrap();
+    out
+}
+
+/// Returns the stored `trade_minutes` rows of the SQLite file `path`.
+async fn raw_trade_minutes(path: &Path) -> Vec<(String, i64, String, Option<String>)> {
+    let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", path.display()))
+        .await
+        .unwrap();
+    let rows = sqlx::query_as(
+        "SELECT instrument_id, start_ms, base_volume, taker_buy_base_volume \
+         FROM trade_minutes ORDER BY instrument_id, start_ms",
+    )
+    .fetch_all(&mut conn)
+    .await
+    .unwrap();
+    conn.close().await.unwrap();
+    rows
+}
+
+/// Returns the stored `trade_coverage` rows of the SQLite file `path`.
+async fn raw_trade_coverage(path: &Path) -> Vec<(String, i64, i64)> {
+    let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", path.display()))
+        .await
+        .unwrap();
+    let rows = sqlx::query_as(
+        "SELECT instrument_id, from_ms, to_ms FROM trade_coverage \
+         ORDER BY instrument_id, from_ms",
+    )
+    .fetch_all(&mut conn)
+    .await
+    .unwrap();
+    conn.close().await.unwrap();
+    rows
+}
+
 /// Reads the committed Python dump through the Rust ports, checks that
 /// migration leaves the Python schema alone and writes into it.
 #[tokio::test]
@@ -651,4 +891,41 @@ async fn round_trips_on_postgres_when_configured() {
     if let Err(err) = result {
         std::panic::resume_unwind(err.into_panic());
     }
+}
+
+/// Round-trips the recorded-trade archive through both languages: Python
+/// writes and Rust reads it back identically, and the rows Rust wrote match
+/// byte for byte the rows Python wrote for the same input.
+#[tokio::test]
+async fn trade_archive_round_trips_both_ways() {
+    let Some(python) = python() else {
+        return;
+    };
+    let dir = TempDir::new("trade");
+    let python_db = dir.file("python.db");
+    let rust_db = dir.file("nested/rust.db");
+    run_trade_python(python, &python_db);
+    let python_store = SqlStore::connect(&sqlite_url(&python_db)).await.unwrap();
+    python_store.migrate().await.unwrap();
+    assert_trade_dataset(&python_store).await;
+    python_store.close().await;
+    {
+        let rust_store = SqlStore::connect(&sqlite_url(&rust_db)).await.unwrap();
+        rust_store.migrate().await.unwrap();
+        write_trade_dataset(&rust_store).await;
+        assert_trade_dataset(&rust_store).await;
+        rust_store.close().await;
+    }
+    assert_eq!(
+        raw_trade_seconds(&python_db).await,
+        raw_trade_seconds(&rust_db).await
+    );
+    assert_eq!(
+        raw_trade_minutes(&python_db).await,
+        raw_trade_minutes(&rust_db).await
+    );
+    assert_eq!(
+        raw_trade_coverage(&python_db).await,
+        raw_trade_coverage(&rust_db).await
+    );
 }

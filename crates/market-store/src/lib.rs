@@ -30,6 +30,7 @@ mod spans;
 mod sparse;
 mod sql;
 mod subscriptions;
+pub mod trade_archive;
 mod url;
 mod watchlists;
 mod workspaces;
