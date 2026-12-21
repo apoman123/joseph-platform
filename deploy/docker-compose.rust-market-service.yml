@@ -60,10 +60,11 @@ services:
       JOSEPH_TRADE_BACKFILL_MAX_CALLS: ${JOSEPH_TRADE_BACKFILL_MAX_CALLS:-20}
       JOSEPH_TRADE_ARCHIVE_URL: ${JOSEPH_TRADE_ARCHIVE_URL:-}
       # Day-file trade archives folded into the recorded bars: Binance
-      # Vision aggTrades zips and Bitget archive parts. The directories
-      # live under the market-data volume's /app/var; Lighter's parquet
-      # archive lands with its adapter.
+      # Vision aggTrades zips, Bitget archive parts and the Lighter
+      # parquet archive. The directories live under the market-data
+      # volume's /app/var.
       JOSEPH_BINANCE_ARCHIVE: ${JOSEPH_BINANCE_ARCHIVE:-true}
       JOSEPH_BINANCE_ARCHIVE_DIR: ${JOSEPH_BINANCE_ARCHIVE_DIR:-./var/binance-vision}
       JOSEPH_BITGET_ARCHIVE: ${JOSEPH_BITGET_ARCHIVE:-true}
       JOSEPH_BITGET_ARCHIVE_DIR: ${JOSEPH_BITGET_ARCHIVE_DIR:-./var/bitget-archive}
+      JOSEPH_LIGHTER_ARCHIVE: ${JOSEPH_LIGHTER_ARCHIVE:-true}
