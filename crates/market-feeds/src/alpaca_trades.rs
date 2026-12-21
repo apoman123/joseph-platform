@@ -16,11 +16,12 @@
 //! session's last bar, and buy volume reported only when every
 //! volume-updating trade of the bar was classified.
 //!
-//! History is on demand: at most [`SECONDS_HISTORY_MS`] (30 minutes, as
-//! Python's `seconds_history_ms`) ending at the clock trailing the feed
-//! delay and the trade publish lag, extended over a session close's closing
-//! window so the last bar gets its print. The live stream subscribes to the
-//! symbol's trades and quotes channels over the authenticated Alpaca
+//! History is on demand: at most the configured seconds window
+//! ([`SECONDS_HISTORY_MS`] by default, `JOSEPH_ALPACA_SECONDS_HISTORY_MS`
+//! overrides it) ending at the clock trailing the feed delay and the trade
+//! publish lag, extended over a session close's closing window so the last
+//! bar gets its print. The live stream subscribes to the symbol's trades
+//! and quotes channels over the authenticated Alpaca
 //! WebSocket; a reconnect starts a new coverage segment, quiet bars finalize
 //! after the delivery grace, and the stream gives up after
 //! [`MAX_FAILURES`] consecutive unhealthy connections.
@@ -59,9 +60,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
 
-/// Longest window of seconds bars built on demand, as Python's
-/// `seconds_history_ms` default (`JOSEPH_ALPACA_SECONDS_HISTORY_MS`
-/// overrides it in Python).
+/// Default longest window of seconds bars built on demand, as Python's
+/// `seconds_history_ms` default; `JOSEPH_ALPACA_SECONDS_HISTORY_MS`
+/// overrides it through [`crate::alpaca::AlpacaConfig::seconds_history_ms`].
 pub const SECONDS_HISTORY_MS: u64 = 30 * 60_000;
 /// Milliseconds of quotes read before a trades window, so the first trades
 /// have a prevailing quote, as Python's `_tape`.
@@ -632,7 +633,7 @@ impl Inner {
         let calendar = for_instrument(&series.instrument);
         let stop = us_trade_bars::closing_window_end(calendar, end_ms)
             .min(now.saturating_sub(delay + TRADE_PUBLISH_LAG_MS));
-        let window_start = stop.saturating_sub(SECONDS_HISTORY_MS);
+        let window_start = stop.saturating_sub(self.config.seconds_history_ms);
         // Python aligns the window on the UTC grid, as `timeframe.floor`
         // does; the session calendar only places the trades.
         let first = timeframe
@@ -684,7 +685,7 @@ impl Inner {
 impl Alpaca {
     /// Fetches the public trades of `instrument` in `[start_ms, end_ms)`, as
     /// Python's adapter `fetch_trades`: aggressor unknown (the tape publishes
-    /// none), at most [`SECONDS_HISTORY_MS`] of window ending at the delayed
+    /// none), at most the configured seconds window ending at the delayed
     /// clock, the newest `limit` kept.
     ///
     /// # Args
@@ -707,7 +708,7 @@ impl Alpaca {
         let symbol = symbol(instrument)?;
         let now = self.inner.clock.now_ms();
         let stop = end_ms.min(now.saturating_sub(self.inner.config.feed.delay_ms()));
-        let first = start_ms.max(stop.saturating_sub(SECONDS_HISTORY_MS));
+        let first = start_ms.max(stop.saturating_sub(self.inner.config.seconds_history_ms));
         if stop <= first {
             return Ok(Vec::new());
         }
@@ -764,12 +765,12 @@ impl TradePort for Alpaca {
     }
 
     /// Collects the classified trades of `[start_ms, end_ms)` within
-    /// `max_pages` requests: at most [`SECONDS_HISTORY_MS`] of on-demand
-    /// window ending at the clock trailing the feed delay and the trade
-    /// publish lag, extended over a session close's closing window. The
-    /// trades are a complete prefix of the window (Python's `_tape` keeps
-    /// the oldest data when the page cap truncates); their side is the
-    /// Lee-Ready classification.
+    /// `max_pages` requests: at most the configured seconds window ending
+    /// at the clock trailing the feed delay and the trade publish lag,
+    /// extended over a session close's closing window. The trades are a
+    /// complete prefix of the window (Python's `_tape` keeps the oldest
+    /// data when the page cap truncates); their side is the Lee-Ready
+    /// classification.
     fn trade_history(
         &self,
         instrument: &Instrument,
@@ -786,7 +787,7 @@ impl TradePort for Alpaca {
             let calendar = for_instrument(&instrument);
             let stop = us_trade_bars::closing_window_end(calendar, end_ms)
                 .min(now.saturating_sub(delay + TRADE_PUBLISH_LAG_MS));
-            let first = start_ms.max(stop.saturating_sub(SECONDS_HISTORY_MS));
+            let first = start_ms.max(stop.saturating_sub(inner.config.seconds_history_ms));
             if stop <= first {
                 return Ok(TradeCoverage::empty(end_ms));
             }

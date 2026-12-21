@@ -33,9 +33,13 @@
 //! fold; the current exchange date keeps native prices. The `iex` feed has
 //! no closing cross for these listings and reads nothing.
 //!
-//! Live updates poll the recent bars every [`DEFAULT_POLL_INTERVAL`]; the
-//! Python service's multiplexed minute WebSocket is not ported. Seconds bars
-//! are the exception: the consolidated tape publishes no sub-minute bars, so
+//! Live updates: intraday bars (minute to twelve hours) stream over the
+//! authenticated multiplexed Alpaca WebSocket ([`crate::alpaca_minutes`]),
+//! mirroring the Python service: REST-seeded minutes revised by `b`/`u`
+//! messages, trade previews for the current minute and closing prints folded
+//! into each session's last minute. Daily, weekly and monthly bars still
+//! poll the recent bars every [`DEFAULT_POLL_INTERVAL`]. Seconds bars are
+//! the exception: the consolidated tape publishes no sub-minute bars, so
 //! they are built from trades — 30 minutes of history on demand from the REST
 //! tape and quotes, and live from the authenticated Alpaca trade and quote
 //! stream, under the sale-condition rules of [`crate::us_trade_bars`] with
@@ -79,13 +83,16 @@ pub(crate) const PAGE_LIMIT: u64 = 10_000;
 /// REST pages read per call; the oldest data is kept when the cap truncates.
 pub const MAX_PAGES: usize = 20;
 /// Age after its end at which a minute bar is final.
-const BAR_SETTLE_MS: u64 = 60_000;
+pub(crate) const BAR_SETTLE_MS: u64 = 60_000;
 /// Delay of the `delayed_sip` feed (15 minutes).
 const DELAY_MS: u64 = 900_000;
 /// Closing-window requests one history fetch may send (newest first).
 pub const CLOSING_REQUESTS_PER_FETCH: usize = 20;
 /// Closing-window requests per rolling minute, all symbols (of 200/min).
 pub const CLOSING_REQUESTS_PER_MINUTE: usize = 60;
+/// A stream retries an unanswered closing window after this long, as
+/// Python's `_CLOSING_RETRY_MS`.
+pub(crate) const CLOSING_RETRY_MS: u64 = 15_000;
 /// Symbol sessions whose closing prints are kept (oldest dropped).
 const CLOSING_CACHE_SESSIONS: usize = 100_000;
 /// Time after which a trade is published completely.
@@ -93,13 +100,16 @@ pub(crate) const TRADE_PUBLISH_LAG_MS: u64 = 1_000;
 /// Largest response body accepted, in bytes.
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 /// One civil day in milliseconds.
-const DAY_MS: u64 = 86_400_000;
+pub(crate) const DAY_MS: u64 = 86_400_000;
 /// Default delay between live polls, within Alpaca's 200 requests per minute.
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(5);
 /// Delay between polls while the session is closed and the bars are final.
 const CLOSED_POLL_INTERVAL: Duration = Duration::from_secs(60);
 /// Provenance label for history and polled bars.
 const REST: Source = Source::provider(Provider::Alpaca, Transport::Rest);
+/// Provenance label for bars the live minute stream published, as Python's
+/// `alpaca.ws`.
+pub(crate) const WS: Source = Source::provider(Provider::Alpaca, Transport::WebSocket);
 /// Every timeframe Alpaca serves: the seconds intervals built from the tape,
 /// then the klines, as Python's `_TF` lists them.
 const TIMEFRAMES: &[Timeframe] = &[
@@ -129,7 +139,7 @@ pub(crate) const MISSING_KEYS: &str =
 pub(crate) const REJECTED_KEYS: &str = "alpaca rejected the request: check the Alpaca keys and that the subscription covers JOSEPH_ALPACA_FEED";
 
 /// Locks `mutex`, recovering the data of a panicked holder.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -190,13 +200,13 @@ impl Feed {
 
     /// Returns whether minute bars get the closing prints folded in; only
     /// the consolidated feeds carry the listing exchange's closing cross.
-    const fn closing_prints(self) -> bool {
+    pub(crate) const fn closing_prints(self) -> bool {
         !matches!(self, Self::Iex)
     }
 }
 
 /// Alpaca credentials and feed choice. Debug output redacts the keys.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct AlpacaConfig {
     /// API key id, None when not configured.
     pub key_id: Option<Secret>,
@@ -204,21 +214,47 @@ pub struct AlpacaConfig {
     pub secret_key: Option<Secret>,
     /// Data feed.
     pub feed: Feed,
+    /// Longest window of seconds bars built on demand from the REST tape,
+    /// in milliseconds, as Python's `seconds_history_ms`.
+    pub seconds_history_ms: u64,
+}
+
+impl Default for AlpacaConfig {
+    /// Returns an unconfigured config on the default feed with the Python
+    /// default seconds history window.
+    fn default() -> Self {
+        Self {
+            key_id: None,
+            secret_key: None,
+            feed: Feed::default(),
+            seconds_history_ms: crate::alpaca_trades::SECONDS_HISTORY_MS,
+        }
+    }
 }
 
 impl AlpacaConfig {
     /// Reads `JOSEPH_ALPACA_KEY_ID`, `JOSEPH_ALPACA_SECRET_KEY` (or their
-    /// `_FILE` variants) and `JOSEPH_ALPACA_FEED` through `lookup`. Returns
-    /// InvalidRequest for an unknown feed.
+    /// `_FILE` variants), `JOSEPH_ALPACA_FEED` and
+    /// `JOSEPH_ALPACA_SECONDS_HISTORY_MS` through `lookup`. Returns
+    /// InvalidRequest for an unknown feed or a malformed window.
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, MarketError> {
         let feed = match lookup("JOSEPH_ALPACA_FEED").filter(|value| !value.trim().is_empty()) {
             Some(value) => value.parse()?,
             None => Feed::Iex,
         };
+        let seconds_history_ms = match lookup("JOSEPH_ALPACA_SECONDS_HISTORY_MS") {
+            None => crate::alpaca_trades::SECONDS_HISTORY_MS,
+            Some(value) => value.trim().parse().map_err(|_| {
+                MarketError::InvalidRequest(
+                    "JOSEPH_ALPACA_SECONDS_HISTORY_MS must be an integer of milliseconds",
+                )
+            })?,
+        };
         Ok(Self {
             key_id: Secret::from_lookup("JOSEPH_ALPACA_KEY_ID", &lookup),
             secret_key: Secret::from_lookup("JOSEPH_ALPACA_SECRET_KEY", &lookup),
             feed,
+            seconds_history_ms,
         })
     }
 
@@ -232,6 +268,8 @@ impl AlpacaConfig {
 pub struct AlpacaEndpoints {
     /// HTTP origin serving `/v2/stocks/{symbol}/bars` and `/trades`.
     pub data: String,
+    /// Stream origin override; None uses the production market-data stream.
+    pub stream: Option<String>,
 }
 
 impl Default for AlpacaEndpoints {
@@ -239,6 +277,7 @@ impl Default for AlpacaEndpoints {
     fn default() -> Self {
         Self {
             data: "https://data.alpaca.markets".into(),
+            stream: None,
         }
     }
 }
@@ -298,7 +337,7 @@ pub fn unsettled(rows: Vec<Candle>, holes: &[Span]) -> Vec<Candle> {
 
 /// Alpaca bar object `{t,o,h,l,c,v,n}` with exact JSON numbers.
 #[derive(Deserialize)]
-struct BarRow {
+pub(crate) struct BarRow {
     /// RFC 3339 bar time.
     t: String,
     /// Open.
@@ -379,14 +418,14 @@ pub(crate) fn rfc3339(ms: u64) -> Result<String, MarketError> {
 }
 
 /// Returns the New York date of `ms` as `YYYY-MM-DD`.
-fn ny_date(ms: u64) -> Result<String, MarketError> {
+pub(crate) fn ny_date(ms: u64) -> Result<String, MarketError> {
     XNYS.local_day(ms)
         .map(|day| day.to_string())
         .ok_or(MarketError::Unavailable)
 }
 
 /// Returns the last minute `(start, close)` of the session closing at `close_ms`.
-fn closing_slot(close_ms: u64) -> Span {
+pub(crate) fn closing_slot(close_ms: u64) -> Span {
     let start = XNYS
         .floor(Timeframe::Minute, close_ms.saturating_sub(1))
         .unwrap_or(close_ms.saturating_sub(60_000));
@@ -411,15 +450,17 @@ fn closing_prints(trades: Vec<TapeTrade>, close_ms: u64) -> Vec<TapeTrade> {
 /// Folds the closing `prints` of a session into its last bar `bar` of
 /// `series` starting at `start_ms`. Each print updates only what its
 /// conditions allow; quote turnover and buy volume are dropped when prints
-/// add volume. Returns `bar` with finality `is_final` when no print applies,
-/// or None when there is neither a bar nor a price-updating print.
-fn fold_closing_prints(
+/// add volume. `source` labels a bar created from prints alone. Returns
+/// `bar` with finality `is_final` when no print applies, or None when there
+/// is neither a bar nor a price-updating print.
+pub(crate) fn fold_closing_prints(
     bar: Option<&Candle>,
     prints: &[TapeTrade],
     series: &Series,
     start_ms: u64,
     now_ms: u64,
     is_final: bool,
+    source: Source,
 ) -> Result<Option<Candle>, MarketError> {
     let mut open = bar.map(|bar| bar.open);
     let mut high = bar.map(|bar| bar.high);
@@ -470,7 +511,7 @@ fn fold_closing_prints(
         event_ts_ms: event_ts,
     };
     let receipt = BarReceipt {
-        source: bar.map_or(REST, |bar| bar.source),
+        source: bar.map_or(source, |bar| bar.source),
         feed_state: bar.map_or(FeedState::Live, |bar| bar.feed_state),
         now_ms,
         is_final: Some(is_final),
@@ -484,14 +525,15 @@ fn fold_closing_prints(
 /// Folds the closing `prints` per session close into the sessions' last
 /// minute bars of `minutes` and reopens the last minutes of the `pending`
 /// closes. A last minute created from prints alone is final once its close
-/// is at or before `settled_ms`.
-fn with_closing_prints(
+/// is at or before `settled_ms`; `source` labels such a bar.
+pub(crate) fn with_closing_prints(
     minutes: Vec<Candle>,
     series: &Series,
     prints: &BTreeMap<u64, Vec<TapeTrade>>,
     pending: &[u64],
     now_ms: u64,
     settled_ms: u64,
+    source: Source,
 ) -> Result<Vec<Candle>, MarketError> {
     let mut by_start: BTreeMap<u64, Candle> =
         minutes.into_iter().map(|bar| (bar.start_ms, bar)).collect();
@@ -499,7 +541,9 @@ fn with_closing_prints(
         let (start, _) = closing_slot(*close);
         let bar = by_start.get(&start);
         let is_final = bar.map_or(*close <= settled_ms, |bar| bar.is_final);
-        if let Some(folded) = fold_closing_prints(bar, trades, series, start, now_ms, is_final)? {
+        if let Some(folded) =
+            fold_closing_prints(bar, trades, series, start, now_ms, is_final, source)?
+        {
             by_start.insert(start, folded);
         }
     }
@@ -513,17 +557,17 @@ fn with_closing_prints(
 
 /// Bars of one REST range and how far they are complete.
 #[derive(Default)]
-struct Fetched {
+pub(crate) struct Fetched {
     /// Ascending session bars (minute bars without closing prints).
-    rows: Vec<Candle>,
+    pub(crate) rows: Vec<Candle>,
     /// Bars starting before this time were all delivered and are final.
-    proven_ms: u64,
+    pub proven_ms: u64,
     /// False when the page cap cut the range short.
-    complete: bool,
+    pub complete: bool,
     /// Raw closing prints per close of the sessions ending in the range.
-    prints: BTreeMap<u64, Vec<TapeTrade>>,
+    pub(crate) prints: BTreeMap<u64, Vec<TapeTrade>>,
     /// Closes of sessions ending in the range whose prints are not known.
-    pending: Vec<u64>,
+    pub(crate) pending: Vec<u64>,
 }
 
 /// Closing prints per symbol and session close, bounded in insertion order.
@@ -561,6 +605,36 @@ pub(crate) struct Inner {
     budget: RequestBudget,
     /// Daily split-factor cache for raw tape prices.
     pub(crate) normalizer: DailyPriceNormalizer,
+    /// Multiplexed minute stream shared by the live streams, created on
+    /// first use.
+    stream: Mutex<Option<Arc<crate::alpaca_stream::AlpacaStream>>>,
+}
+
+impl Inner {
+    /// Returns the shared multiplexed stream connection, creating it on the
+    /// first use; NotConfigured without keys.
+    pub(crate) fn stream(&self) -> Result<Arc<crate::alpaca_stream::AlpacaStream>, MarketError> {
+        let mut cached = lock(&self.stream);
+        if let Some(stream) = cached.as_ref() {
+            return Ok(stream.clone());
+        }
+        let (Some(key_id), Some(secret_key)) = (&self.config.key_id, &self.config.secret_key)
+        else {
+            return Err(MarketError::NotConfigured(MISSING_KEYS));
+        };
+        let url = self.endpoints.stream.clone().unwrap_or_else(|| {
+            crate::alpaca_stream::STREAM_URL.replace("{feed}", self.config.feed.stream())
+        });
+        let stream = Arc::new(crate::alpaca_stream::AlpacaStream::new(
+            key_id.clone(),
+            secret_key.clone(),
+            url,
+            self.clock.clone(),
+            crate::alpaca_stream::Timing::default(),
+        ));
+        *cached = Some(stream.clone());
+        Ok(stream)
+    }
 }
 
 /// Returns the symbol of `instrument` after checking that it is a Nasdaq,
@@ -608,6 +682,7 @@ impl Alpaca {
                 normalizer: DailyPriceNormalizer::new(clock.clone()),
                 clock,
                 closing: Mutex::default(),
+                stream: Mutex::default(),
             }),
             poll_interval: DEFAULT_POLL_INTERVAL,
         })
@@ -727,13 +802,14 @@ impl Inner {
     }
 
     /// Converts `row` to a `series` bar starting at `start_ms` with finality
-    /// `is_final`, received at `now_ms`.
+    /// `is_final`, received at `now_ms` and labelled `source`.
     fn bar(
         series: &Series,
         row: &BarRow,
         start_ms: u64,
         now_ms: u64,
         is_final: bool,
+        source: Source,
     ) -> Result<Candle, MarketError> {
         let mut values = BarValues::ohlcv(
             number_decimal(&row.o)?,
@@ -752,7 +828,7 @@ impl Inner {
             start_ms,
             values,
             BarReceipt {
-                source: REST,
+                source,
                 feed_state: FeedState::Live,
                 now_ms,
                 is_final: Some(is_final),
@@ -761,12 +837,14 @@ impl Inner {
     }
 
     /// Converts a session minute `row` of `instrument`, final when it ends
-    /// by `settled_ms`; None for minutes outside the XNYS session.
-    fn minute_bar(
+    /// by `settled_ms` and labelled `source`; None for minutes outside the
+    /// XNYS session.
+    pub(crate) fn minute_bar(
         instrument: &Instrument,
         row: &BarRow,
         now_ms: u64,
         settled_ms: u64,
+        source: Source,
     ) -> Result<Option<Candle>, MarketError> {
         let start = parse_ms(&row.t)?;
         if !XNYS.is_open(start) || !XNYS.is_aligned(Timeframe::Minute, start) {
@@ -779,7 +857,7 @@ impl Inner {
             instrument: instrument.clone(),
             timeframe: Timeframe::Minute,
         };
-        Self::bar(&series, row, start, now_ms, end <= settled_ms).map(Some)
+        Self::bar(&series, row, start, now_ms, end <= settled_ms, source).map(Some)
     }
 
     /// Re-stamps a daily `row` of `instrument` from New York midnight to its
@@ -811,6 +889,7 @@ impl Inner {
             session.open_ms,
             now_ms,
             day_end + delay_ms <= now_ms,
+            REST,
         )
         .map(Some)
     }
@@ -857,7 +936,7 @@ impl Inner {
     /// prices times the session's factor and sizes divided by it. The raw
     /// cached tape is unchanged; the current exchange date keeps native
     /// values. Returns DataError when past-session evidence is missing.
-    async fn adjusted_closing_prices(
+    pub(crate) async fn adjusted_closing_prices(
         &self,
         instrument: &Instrument,
         prints: &BTreeMap<u64, Vec<TapeTrade>>,
@@ -903,7 +982,7 @@ impl Inner {
     /// newest first while `max_requests` and the shared per-minute budget
     /// allow and read concurrently; a failed read leaves its session
     /// unknown. Returns the prints per known close.
-    async fn closing_prints(
+    pub(crate) async fn closing_prints(
         &self,
         symbol: &str,
         closes: &[u64],
@@ -1039,7 +1118,7 @@ impl Inner {
     /// Fetches the session minute bars of `instrument` in `[start_ms,
     /// end_ms)` and the closing prints of the sessions ending in the proven
     /// part. Sessions ending before the first bar returned read none.
-    async fn minutes(
+    pub(crate) async fn minutes(
         &self,
         instrument: &Instrument,
         start_ms: u64,
@@ -1068,7 +1147,7 @@ impl Inner {
         let settled = self.settled_before();
         let mut out = Vec::new();
         for row in &rows {
-            if let Some(bar) = Self::minute_bar(instrument, row, now, settled)?
+            if let Some(bar) = Self::minute_bar(instrument, row, now, settled, REST)?
                 && (start_ms..end_ms).contains(&bar.start_ms)
             {
                 out.push(bar);
@@ -1193,6 +1272,7 @@ impl Inner {
                 &fetched.pending,
                 now,
                 settled,
+                REST,
             )?;
             let holes: Vec<Span> = fetched
                 .pending
@@ -1296,11 +1376,26 @@ impl MarketDataPort for Alpaca {
         })
     }
 
-    /// Opens a polling stream for `series`, or the trade stream for seconds
-    /// series, which the tape builds live.
+    /// Opens a polling stream for `series`, the multiplexed minute stream
+    /// for intraday series, or the trade stream for seconds series, which
+    /// the tape builds live.
     fn connect(&self, series: Series) -> BoxFuture<'_, Result<CandleStream, MarketError>> {
         if series.timeframe.is_seconds() {
             let stream = crate::alpaca_trades::seconds_stream(self, series);
+            return Box::pin(async move { Ok(stream) });
+        }
+        if is_intraday(series.timeframe) {
+            // The checks are eager so a misconfigured series fails the
+            // connect, as the polling path does.
+            if let Err(err) = symbol(&series.instrument) {
+                return Box::pin(futures_util::future::ready(Err(err)));
+            }
+            if !self.inner.config.configured() {
+                return Box::pin(futures_util::future::ready(Err(
+                    MarketError::NotConfigured(MISSING_KEYS),
+                )));
+            }
+            let stream = crate::alpaca_minutes::minute_stream(self, series);
             return Box::pin(async move { Ok(stream) });
         }
         Box::pin(self.open(series))
@@ -1517,6 +1612,7 @@ mod tests {
             key_id: Some(Secret::Value("kid".into())),
             secret_key: Some(Secret::Value("sek".into())),
             feed,
+            seconds_history_ms: crate::alpaca_trades::SECONDS_HISTORY_MS,
         }
     }
 
@@ -1525,6 +1621,7 @@ mod tests {
         Alpaca::new(
             AlpacaEndpoints {
                 data: origin.to_owned(),
+                stream: None,
             },
             config(feed),
             clock.clone(),
@@ -2486,21 +2583,36 @@ mod tests {
             "JOSEPH_ALPACA_KEY_ID" => Some("kid".to_owned()),
             "JOSEPH_ALPACA_SECRET_KEY_FILE" => Some("/run/secret".to_owned()),
             "JOSEPH_ALPACA_FEED" => Some(" Delayed_SIP ".to_owned()),
+            "JOSEPH_ALPACA_SECONDS_HISTORY_MS" => Some(" 600000 ".to_owned()),
             _ => None,
         };
         let config = AlpacaConfig::from_lookup(lookup).unwrap();
         assert!(config.configured());
         assert_eq!(config.feed, Feed::DelayedSip);
+        assert_eq!(config.seconds_history_ms, 600_000);
         assert_eq!(
             (config.feed.rest(), config.feed.delay_ms()),
             ("sip", DELAY_MS)
         );
         assert!(!format!("{config:?}").contains("kid"));
-        assert_eq!(AlpacaConfig::from_lookup(|_| None).unwrap().feed, Feed::Iex);
+        let plain = AlpacaConfig::from_lookup(|_| None).unwrap();
+        assert_eq!(plain.feed, Feed::Iex);
+        assert_eq!(
+            plain.seconds_history_ms,
+            crate::alpaca_trades::SECONDS_HISTORY_MS
+        );
         assert!(matches!(
             AlpacaConfig::from_lookup(|key| (key == "JOSEPH_ALPACA_FEED").then(|| "otc".to_owned())),
             Err(MarketError::InvalidRequest(_))
         ));
+        for bad in ["", "abc", "-1"] {
+            assert!(matches!(
+                AlpacaConfig::from_lookup(
+                    |key| (key == "JOSEPH_ALPACA_SECONDS_HISTORY_MS").then(|| bad.to_owned())
+                ),
+                Err(MarketError::InvalidRequest(_))
+            ));
+        }
         for valid in ["nasdaq:stock:AAPL", "nyse:stock:BRK.B", "cboe:etf:GOVT"] {
             assert!(symbol(&valid.parse().unwrap()).is_ok(), "{valid}");
         }

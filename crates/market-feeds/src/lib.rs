@@ -8,6 +8,8 @@
 //! keyless and delayed US and NSE stock source and overview boards.
 
 pub mod alpaca;
+mod alpaca_minutes;
+mod alpaca_stream;
 mod alpaca_trades;
 pub mod binance;
 pub mod binance_book;
