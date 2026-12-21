@@ -682,8 +682,8 @@ async fn trades(
 
 /// Serves Lighter seconds bars from the `trades` REST history under the
 /// `lighter.trades.rest` label. The public trade stream is not exercised:
-/// its WebSocket URL is a hardcoded constant in the adapter, so no local
-/// mock can serve it.
+/// the test covers the REST history end to end (the stream URL is
+/// injectable, but no local socket subscribes here).
 #[tokio::test]
 async fn serves_lighter_seconds_bars_from_trades_rest_history() {
     let clock = TestClock::at(LIGHTER_BASE + 4_300);
@@ -697,6 +697,7 @@ async fn serves_lighter_seconds_bars_from_trades_rest_history() {
         Lighter::new(
             LighterEndpoints {
                 rest: format!("http://{venue_addr}"),
+                ws: format!("ws://{venue_addr}/stream"),
             },
             clock.clone(),
             joseph_market_feeds::lighter::DEFAULT_POLL_INTERVAL,

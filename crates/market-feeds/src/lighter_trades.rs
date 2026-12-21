@@ -46,8 +46,6 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::time::Duration;
 
-/// Public read-only stream URL; see the module docs for the regional note.
-const WS_URL: &str = "wss://mainnet.zklighter.elliot.ai/stream?readonly=true";
 /// Trade rows of one `trades` request (the venue's page size).
 const MAX_TRADES: usize = 100;
 /// REST requests per trade-history call, as Python's `TRADE_MAX_PAGES`.
@@ -64,6 +62,20 @@ fn epoch_ms(value: Option<&Value>) -> Option<u64> {
         Some(Value::Number(number)) => number.as_u64(),
         Some(Value::String(text)) => text.parse().ok(),
         _ => None,
+    }
+}
+
+/// Returns whether Python treats `value` as true, as its
+/// `if row["is_maker_ask"]` does: a boolean as is, a number as nonzero,
+/// text, arrays and objects as nonempty, null as false.
+fn python_truthy(value: &Value) -> bool {
+    match value {
+        Value::Bool(flag) => *flag,
+        Value::Number(number) => number.as_f64().is_some_and(|n| n != 0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(members) => !members.is_empty(),
+        Value::Null => false,
     }
 }
 
@@ -94,6 +106,8 @@ fn parse_row(row: &Value, now_ms: u64) -> Result<Option<Trade>, MarketError> {
         _ => return Err(invalid()),
     };
     let ts_ms = epoch_ms(row.get("timestamp")).ok_or_else(invalid)?;
+    // Python reads `row["is_maker_ask"]`: a missing key raises and loses
+    // the batch's trades.
     let maker_ask = row.get("is_maker_ask").ok_or_else(invalid)?;
     let quote = match row.get("usd_amount") {
         None => None,
@@ -106,9 +120,9 @@ fn parse_row(row: &Value, now_ms: u64) -> Result<Option<Trade>, MarketError> {
         price: value_decimal(row.get("price"))?,
         quantity: value_decimal(row.get("size"))?,
         quote_quantity: quote,
-        // A selling maker means the taker bought; the venue sends a JSON
-        // boolean.
-        side: if maker_ask.as_bool().unwrap_or(false) {
+        // A selling maker means the taker bought; Python's truthiness
+        // decides, so any nonzero value is a buy, not only a JSON true.
+        side: if python_truthy(maker_ask) {
             AggressorSide::Buy
         } else {
             AggressorSide::Sell
@@ -284,7 +298,7 @@ impl TradePort for Lighter {
             })
             .to_string();
             let frames = ws::open(ws::Channel {
-                url: WS_URL.to_owned(),
+                url: self.rest.endpoints.ws.clone(),
                 subscribe: Some(subscribe),
                 keepalive: Some(HEARTBEAT),
                 idle: IDLE,
@@ -306,8 +320,12 @@ mod tests {
     use crate::lighter::{Lighter, LighterEndpoints};
     use axum::{
         Json, Router,
-        extract::Query,
+        extract::{
+            Query, WebSocketUpgrade,
+            ws::{Message, WebSocket},
+        },
         http::{StatusCode, header},
+        response::Response,
         routing::get,
     };
     use joseph_market_core::Clock;
@@ -372,11 +390,13 @@ mod tests {
         (origin, server)
     }
 
-    /// Builds a Lighter adapter over `origin` at `now_ms`.
+    /// Builds a Lighter adapter over `origin` at `now_ms`; the stream
+    /// endpoint is a dead local address the REST tests never reach.
     fn adapter(origin: &str, now_ms: u64) -> Lighter {
         Lighter::new(
             LighterEndpoints {
                 rest: origin.to_owned(),
+                ws: "ws://127.0.0.1:9".to_owned(),
             },
             Arc::new(FixedClock(AtomicU64::new(now_ms))),
             Duration::from_secs(5),
@@ -450,7 +470,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             matched.side,
-            if row["is_maker_ask"].as_bool().unwrap() {
+            if python_truthy(&row["is_maker_ask"]) {
                 AggressorSide::Buy
             } else {
                 AggressorSide::Sell
@@ -515,6 +535,117 @@ mod tests {
                 TradeFrame::Trades(trades) if trades.is_empty()
             ));
         }
+    }
+
+    /// The taker side follows Python's truthiness of `is_maker_ask`, not
+    /// only a JSON boolean: any nonzero value is a buy.
+    #[test]
+    fn side_follows_python_truthiness() {
+        let side = |value: Value| {
+            let mut row = trade_row(1, 100);
+            row["is_maker_ask"] = value.clone();
+            parse_row(&row, 0)
+                .expect("a parseable row")
+                .expect("a counted trade")
+                .side
+        };
+        for buy in [
+            json!(true),
+            json!(1),
+            json!(-1),
+            json!("1"),
+            // Python treats any nonempty text as true, `"false"` included.
+            json!("false"),
+            json!([1]),
+            json!({"maker": true}),
+        ] {
+            assert_eq!(side(buy.clone()), AggressorSide::Buy, "{buy}");
+        }
+        for sell in [
+            json!(false),
+            json!(0),
+            json!(0.0),
+            json!(""),
+            json!(Value::Null),
+            json!([]),
+            json!({}),
+        ] {
+            assert_eq!(side(sell.clone()), AggressorSide::Sell, "{sell}");
+        }
+        // A missing key raises in Python and loses the batch's trades.
+        let mut row = trade_row(1, 100);
+        row.as_object_mut().unwrap().remove("is_maker_ask");
+        assert!(parse_row(&row, 0).is_err());
+    }
+
+    /// Answers a subscription with the capture's trade frames, proving
+    /// the trade stream runs on the endpoint it is given.
+    async fn trade_socket(mut socket: WebSocket) {
+        while let Some(Ok(Message::Text(raw))) = socket.recv().await {
+            let Ok(request) = serde_json::from_str::<Value>(raw.as_str()) else {
+                continue;
+            };
+            if request["type"] != json!("subscribe") || request["channel"] != json!("trade/1") {
+                continue;
+            }
+            for frame in stream_frames() {
+                socket.send(Message::Text(frame.into())).await.unwrap();
+            }
+        }
+    }
+
+    /// Upgrades a connection to the trade socket.
+    async fn upgrade(ws: WebSocketUpgrade) -> Response {
+        ws.on_upgrade(trade_socket)
+    }
+
+    /// The trade stream connects to the injected ws endpoint: a local
+    /// socket answering the subscription replays the capture's trades.
+    #[tokio::test]
+    async fn streams_on_the_injected_endpoint() {
+        let catalog = include_bytes!("../fixtures/lighter/order_books.json").to_vec();
+        let app = Router::new()
+            .route(
+                "/api/v1/orderBooks",
+                get(move || {
+                    let catalog = catalog.clone();
+                    async move {
+                        (
+                            StatusCode::OK,
+                            [(header::CONTENT_TYPE, "application/json")],
+                            catalog,
+                        )
+                    }
+                }),
+            )
+            .route("/stream", get(upgrade));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let lighter = Lighter::new(
+            LighterEndpoints {
+                rest: format!("http://{addr}"),
+                ws: format!("ws://{addr}/stream"),
+            },
+            Arc::new(FixedClock(AtomicU64::new(CAPTURE_MS))),
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        let mut frames = lighter.connect_trades(&btc()).await.unwrap();
+        let mut trades = Vec::new();
+        // The capture's eight frames carry 19 trades between them.
+        for _ in 0..8 {
+            let frame = tokio::time::timeout(Duration::from_secs(10), frames.next())
+                .await
+                .expect("a frame within the idle budget")
+                .expect("a frame")
+                .expect("a parsed frame");
+            if let TradeFrame::Trades(rows) = frame {
+                trades.extend(rows);
+            }
+        }
+        assert_eq!(trades.len(), 19);
+        server.abort();
     }
 
     /// Folds the captured page into the contract-valid range of the Python

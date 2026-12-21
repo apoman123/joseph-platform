@@ -156,6 +156,9 @@ async fn setup(now: u64) -> Harness {
     let lighter = Lighter::new(
         LighterEndpoints {
             rest: format!("http://{mock}"),
+            // The stream is never connected in this test; the endpoint is
+            // injectable but unused here.
+            ws: format!("ws://{mock}/stream"),
         },
         clock.clone(),
         Duration::from_millis(50),

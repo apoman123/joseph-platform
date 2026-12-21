@@ -58,17 +58,21 @@ const TIMEFRAMES: &[Timeframe] = &[
     Timeframe::Day,
 ];
 
-/// Public Lighter REST origin.
+/// Public Lighter REST origin and read-only trade stream.
 pub struct LighterEndpoints {
     /// HTTP origin serving `/api/v1/orderBooks` and `/api/v1/candles`.
     pub rest: String,
+    /// Public read-only WebSocket URL serving the trade channel; see the
+    /// module docs of `lighter_trades` for the regional note.
+    pub ws: String,
 }
 
 impl Default for LighterEndpoints {
-    /// Uses the public mainnet origin, which requires no credentials.
+    /// Uses the public mainnet endpoints, which require no credentials.
     fn default() -> Self {
         Self {
             rest: "https://mainnet.zklighter.elliot.ai".into(),
+            ws: "wss://mainnet.zklighter.elliot.ai/stream?readonly=true".into(),
         }
     }
 }
