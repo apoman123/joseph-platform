@@ -15,18 +15,29 @@
 //! The service talks to the Docker Engine API over its Unix socket
 //! (`DOCKER_HOST=unix://...`, default `/var/run/docker.sock`) with plain
 //! HTTP/1.1, so it needs neither the Docker CLI nor an HTTP client crate.
+//!
+//! The daemon transport is a Unix socket; on other platforms the runner
+//! keeps this module's public behavior and reports the daemon as
+//! unavailable for every enabled run.
 
 use crate::api::error::V1Error;
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(unix)]
+use serde_json::json;
+#[cfg(unix)]
 use std::{
     collections::VecDeque,
+    sync::{Mutex, PoisonError},
+};
+use std::{
     path::PathBuf,
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
 };
+#[cfg(unix)]
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::UnixStream,
@@ -35,12 +46,14 @@ use tokio::{
 };
 
 /// Deadline of Docker control calls (image lookup, create, start, logs).
+#[cfg(unix)]
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(30);
 /// Largest bundle, as the Python runner's.
 const MAX_INPUT: usize = 8_000_000;
 /// Largest reply, as the Python runner's.
 const MAX_OUTPUT: usize = 16_000_000;
 /// Largest Docker API response read, with room for log framing.
+#[cfg(unix)]
 const MAX_RESPONSE: usize = 2 * MAX_OUTPUT;
 /// Message of a disabled runtime (Python `DockerRunner.run`).
 pub const DISABLED: &str = "enable JOSEPH_SCRIPT_RUNTIME=docker and rebuild the runner image";
@@ -135,10 +148,13 @@ enum DockerError {
     /// The socket is missing or refused the connection.
     Unavailable,
     /// The runner image is not present.
+    #[cfg(unix)]
     ImageMissing,
     /// A call took longer than its deadline.
+    #[cfg(unix)]
     Timeout,
     /// The daemon answered something unexpected.
+    #[cfg(unix)]
     Protocol(String),
 }
 
@@ -149,10 +165,13 @@ impl DockerError {
             Self::Unavailable => V1Error::unsupported(
                 "Python runner is unavailable; check Docker setup and permissions",
             ),
+            #[cfg(unix)]
             Self::ImageMissing => V1Error::unsupported(
                 "rebuild the trusted Python runner image; see README script setup",
             ),
+            #[cfg(unix)]
             Self::Timeout => V1Error::validation("script exceeded its wall-clock limit"),
+            #[cfg(unix)]
             Self::Protocol(detail) => {
                 eprintln!("Docker control call failed: {detail}");
                 V1Error::unsupported("Docker control connection failed")
@@ -162,6 +181,7 @@ impl DockerError {
 }
 
 /// A Docker API response.
+#[cfg(unix)]
 struct Response {
     /// HTTP status.
     status: u16,
@@ -169,6 +189,7 @@ struct Response {
     body: Vec<u8>,
 }
 
+#[cfg(unix)]
 impl Response {
     /// Returns the body as JSON, or a protocol error.
     fn json(&self) -> Result<Value, DockerError> {
@@ -178,6 +199,7 @@ impl Response {
 }
 
 /// Returns the index just past the `\r\n\r\n` ending the head of `data`.
+#[cfg(unix)]
 fn head_end(data: &[u8]) -> Option<usize> {
     data.windows(4)
         .position(|window| window == b"\r\n\r\n")
@@ -185,6 +207,7 @@ fn head_end(data: &[u8]) -> Option<usize> {
 }
 
 /// Decodes a chunked transfer-encoded `body`.
+#[cfg(unix)]
 fn dechunk(mut body: &[u8]) -> Result<Vec<u8>, DockerError> {
     let malformed = || DockerError::Protocol("malformed chunked body".into());
     let mut out = Vec::new();
@@ -209,6 +232,7 @@ fn dechunk(mut body: &[u8]) -> Result<Vec<u8>, DockerError> {
 }
 
 /// Parses a complete HTTP/1.1 `response`.
+#[cfg(unix)]
 fn parse_response(response: &[u8]) -> Result<Response, DockerError> {
     let end = head_end(response)
         .ok_or_else(|| DockerError::Protocol("incomplete response head".into()))?;
@@ -235,6 +259,7 @@ fn parse_response(response: &[u8]) -> Result<Response, DockerError> {
 /// Returns the length of the complete response at the start of `data`, or
 /// None while more is needed: by `Content-Length`, by the chunked framing,
 /// or at the head for statuses without a body.
+#[cfg(unix)]
 fn response_length(data: &[u8]) -> Option<usize> {
     let end = head_end(data)?;
     let head = String::from_utf8_lossy(&data[..end]).to_ascii_lowercase();
@@ -274,6 +299,7 @@ fn response_length(data: &[u8]) -> Option<usize> {
 
 /// Joins the stdout payloads of a multiplexed log `stream` (8-byte frame
 /// headers: stream type, three zero bytes, big-endian length).
+#[cfg(unix)]
 fn demux(stream: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut rest = stream;
@@ -289,12 +315,14 @@ fn demux(stream: &[u8]) -> Vec<u8> {
 }
 
 /// A Docker API client over the daemon's Unix socket.
+#[cfg(unix)]
 #[derive(Clone)]
 struct Docker {
     /// Daemon socket.
     socket: PathBuf,
 }
 
+#[cfg(unix)]
 impl Docker {
     /// Opens a connection to the daemon.
     async fn connect(&self) -> Result<UnixStream, DockerError> {
@@ -570,10 +598,12 @@ pub fn read_reply(output: &[u8], status: i64) -> Result<Value, V1Error> {
 }
 
 /// A container being created for the next lease.
+#[cfg(unix)]
 type Prewarm = JoinHandle<Result<String, DockerError>>;
 
 /// Runs parallel isolated jobs in prestarted single-use containers
 /// (Python `DockerRunner`).
+#[cfg(unix)]
 pub struct DockerRunner {
     /// Settings.
     settings: DockerSettings,
@@ -589,6 +619,7 @@ pub struct DockerRunner {
     closed: AtomicBool,
 }
 
+#[cfg(unix)]
 impl DockerRunner {
     /// Creates a runner with `settings`; nothing contacts Docker until
     /// [`DockerRunner::start`] or the first run.
@@ -744,13 +775,80 @@ impl DockerRunner {
     }
 }
 
+/// Runs isolated jobs where the Docker daemon's Unix socket transport does
+/// not exist: like the Python runner with an unreachable daemon, every
+/// enabled run reports the runtime as unavailable.
+#[cfg(not(unix))]
+pub struct DockerRunner {
+    /// Settings.
+    settings: DockerSettings,
+    /// Whether the runner was closed.
+    closed: AtomicBool,
+}
+
+#[cfg(not(unix))]
+impl DockerRunner {
+    /// Creates a runner with `settings`; no container is ever created
+    /// because this platform has no daemon socket transport.
+    pub fn new(settings: DockerSettings) -> Arc<Self> {
+        Arc::new(Self {
+            settings,
+            closed: AtomicBool::new(false),
+        })
+    }
+
+    /// Returns whether tenant source may run.
+    pub fn enabled(&self) -> bool {
+        self.settings.enabled
+    }
+
+    /// Starts prewarming; a no-op without a daemon socket transport.
+    pub fn start(&self) {}
+
+    /// Runs `bundle`: applies the Unix runner's input checks and then
+    /// reports the daemon as unreachable, as the Python runner does when
+    /// its socket is missing.
+    ///
+    /// # Errors
+    ///
+    /// `UNSUPPORTED` with [`DISABLED`] when the runtime is disabled or the
+    /// runner is closed; `VALIDATION_FAILED` for non-finite JSON or input
+    /// over the size limit; otherwise the unreachable-daemon `UNSUPPORTED`.
+    // `unused_async`: the signature stays `async` so the callers in
+    // `scripts` compile unchanged on every platform.
+    #[allow(clippy::unused_async)]
+    pub async fn run(self: &Arc<Self>, bundle: &Value) -> Result<Value, V1Error> {
+        if !self.settings.enabled || self.closed.load(Ordering::SeqCst) {
+            return Err(V1Error::unsupported(DISABLED));
+        }
+        let serialized = serde_json::to_vec(bundle)
+            .map_err(|_| V1Error::validation("script input is not finite JSON"))?;
+        if serialized.len() > MAX_INPUT {
+            return Err(V1Error::validation("script input exceeds eight MB"));
+        }
+        Err(DockerError::Unavailable.into_v1())
+    }
+
+    /// Marks the runner closed; no container exists to remove here.
+    // `unused_async`: the signature stays `async` for caller parity.
+    #[allow(clippy::unused_async)]
+    pub async fn close(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(not(unix))]
+    use serde_json::json;
+    #[cfg(unix)]
     use std::sync::atomic::AtomicUsize;
+    #[cfg(unix)]
     use tokio::net::UnixListener;
 
     /// A fake Docker daemon speaking the calls the runner makes.
+    #[cfg(unix)]
     #[derive(Default)]
     struct Fake {
         /// Whether the runner image exists.
@@ -764,6 +862,7 @@ mod tests {
     }
 
     /// Reads one request head and body from `stream`.
+    #[cfg(unix)]
     async fn request(stream: &mut UnixStream) -> Option<(String, String, Vec<u8>)> {
         let mut data = Vec::new();
         let mut byte = [0_u8; 1];
@@ -788,6 +887,7 @@ mod tests {
     }
 
     /// Answers one connection of the fake daemon.
+    #[cfg(unix)]
     async fn answer(fake: Arc<Fake>, mut stream: UnixStream) {
         let Some((method, path, _)) = request(&mut stream).await else {
             return;
@@ -866,6 +966,7 @@ mod tests {
 
     /// Serves a fake daemon with or without the `image`; returns the runner
     /// settings pointing at it and its state.
+    #[cfg(unix)]
     fn fake(image: bool) -> (DockerSettings, Arc<Fake>) {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let socket = std::env::temp_dir().join(format!(
@@ -896,6 +997,7 @@ mod tests {
     }
 
     /// Runs bundles in single-use containers and removes each of them.
+    #[cfg(unix)]
     #[tokio::test]
     async fn runs_each_bundle_in_a_fresh_container() {
         let (settings, state) = fake(true);
@@ -918,6 +1020,7 @@ mod tests {
     }
 
     /// Reports a missing image, a disabled runtime and an absent daemon.
+    #[cfg(unix)]
     #[tokio::test]
     async fn reports_missing_docker_like_python() {
         let (settings, _) = fake(false);
@@ -951,6 +1054,7 @@ mod tests {
     /// Describes and runs tenant source in the real runner image; needs
     /// Docker and `make script-runner`, so it runs only with
     /// `JOSEPH_SCRIPT_TESTS=1`, like the Python service's Docker tests.
+    #[cfg(unix)]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn runs_tenant_source_in_the_runner_image() {
         if std::env::var("JOSEPH_SCRIPT_TESTS").as_deref() != Ok("1") {
@@ -1034,6 +1138,29 @@ mod tests {
         );
     }
 
+    /// The non-Unix stub reports the disabled runtime and the unreachable
+    /// daemon exactly like the Python runner does.
+    #[cfg(not(unix))]
+    #[tokio::test]
+    async fn stub_reports_like_python_when_disabled() {
+        let disabled = DockerRunner::new(DockerSettings::default())
+            .run(&json!({}))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            (disabled.code(), disabled.message()),
+            ("UNSUPPORTED", DISABLED)
+        );
+        let enabled = DockerRunner::new(DockerSettings {
+            enabled: true,
+            ..DockerSettings::default()
+        })
+        .run(&json!({}))
+        .await
+        .unwrap_err();
+        assert!(enabled.message().contains("check Docker setup"));
+    }
+
     /// Reads the Python service's variables.
     #[test]
     fn reads_the_python_settings() {
@@ -1061,6 +1188,7 @@ mod tests {
     }
 
     /// Decodes chunked bodies and multiplexed logs.
+    #[cfg(unix)]
     #[test]
     fn decodes_docker_framing() {
         assert_eq!(

@@ -12,7 +12,10 @@ mod support;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Arc;
@@ -20,7 +23,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use joseph_execution_core::memory::ManualClock;
-use joseph_execution_engine::storage::{SqlStore, WriterLockError, lock_file_path};
+#[cfg(unix)]
+use joseph_execution_engine::storage::lock_file_path;
+use joseph_execution_engine::storage::{SqlStore, WriterLockError};
 use sqlx::{AssertSqlSafe, Connection, Executor, Row};
 use support::{START_MS, TempDir, python, repository_root, sqlite_url};
 
@@ -77,6 +82,13 @@ impl Engine {
     fn start(mut command: Command, port: u16, database_url: &str, dir: &Path, name: &str) -> Self {
         let log = dir.join(format!("{name}.log"));
         let file = std::fs::File::create(&log).unwrap();
+        // The Unix process group and its Windows analogue keep `stop` able
+        // to signal the whole tree (the Python engine spawns worker
+        // processes of its own).
+        #[cfg(unix)]
+        command.process_group(0);
+        #[cfg(windows)]
+        command.creation_flags(0x0000_0200); // CREATE_NEW_PROCESS_GROUP
         let child = command
             .env("JOSEPH_ENV", "development")
             .env("JOSEPH_DATABASE_URL", database_url)
@@ -89,7 +101,6 @@ impl Engine {
             .stdin(Stdio::null())
             .stdout(Stdio::from(file.try_clone().unwrap()))
             .stderr(Stdio::from(file))
-            .process_group(0)
             .spawn()
             .unwrap();
         Self { child, port, log }
@@ -176,12 +187,32 @@ impl Engine {
         );
     }
 
-    /// Stops the process group (TERM, then KILL) and waits for it.
+    /// Stops the engine: its Unix process group takes TERM, then KILL;
+    /// Windows has no signals, so `taskkill /T /F` brings the whole tree
+    /// down like the group kill, under the same wait deadline.
     fn stop(&mut self) {
-        let group = format!("-{}", self.child.id());
-        for signal in ["-TERM", "-KILL"] {
-            let _ = Command::new("kill")
-                .args([signal, "--", &group])
+        #[cfg(unix)]
+        {
+            let group = format!("-{}", self.child.id());
+            for signal in ["-TERM", "-KILL"] {
+                let _ = Command::new("kill")
+                    .args([signal, "--", &group])
+                    .stderr(Stdio::null())
+                    .status();
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while Instant::now() < deadline {
+                    if self.child.try_wait().unwrap().is_some() {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+        }
+        #[cfg(windows)]
+        {
+            let pid = self.child.id().to_string();
+            let _ = Command::new("taskkill")
+                .args(["/PID", &pid, "/T", "/F"])
                 .stderr(Stdio::null())
                 .status();
             let deadline = Instant::now() + Duration::from_secs(10);
@@ -228,11 +259,22 @@ fn two_rust_engines_never_share_a_sqlite_database() {
     let url = sqlite_url(&dir.file("execution.db"));
     let mut writer = Engine::rust(&url, &dir.0, "rust-a");
     writer.assert_healthy();
-    let holder =
-        std::fs::read_to_string(lock_file_path(&dir.file("execution.db")).unwrap()).unwrap();
-    assert_eq!(holder, format!("{} rust\n", writer.child.id()));
+    // Windows' `File::try_lock` locks through the mandatory `LockFileEx`:
+    // the writer's exclusive range lock makes the lock file unreadable
+    // from this process (ERROR_LOCK_VIOLATION), so checking the holder's
+    // content only works where `flock` is advisory.
+    #[cfg(unix)]
+    {
+        let holder =
+            std::fs::read_to_string(lock_file_path(&dir.file("execution.db")).unwrap()).unwrap();
+        assert_eq!(holder, format!("{} rust\n", writer.child.id()));
+    }
     let mut refused = Engine::rust(&url, &dir.0, "rust-b");
     refused.assert_refused();
+    // The refused engine reads the holder's description the same way; on
+    // Windows that read fails under the mandatory lock, so its message
+    // falls back to naming the lock file instead of the holder's pid.
+    #[cfg(unix)]
     assert!(
         refused
             .log_text()

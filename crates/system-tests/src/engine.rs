@@ -19,7 +19,10 @@
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::net::TcpListener;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
@@ -28,8 +31,10 @@ use std::time::{Duration, Instant};
 use crate::error::HarnessError;
 
 /// Time a stopped engine gets to exit before it is killed.
+#[cfg(unix)]
 const STOP_GRACE: Duration = Duration::from_secs(10);
 /// How long [`EngineProcess::stop`] waits for a killed group to disappear.
+#[cfg(unix)]
 const GROUP_EXIT_WAIT: Duration = Duration::from_secs(2);
 /// Interval between health probes.
 const HEALTH_POLL: Duration = Duration::from_millis(500);
@@ -221,8 +226,14 @@ impl EngineProcess {
                 .envs(spec.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
                 .stdin(Stdio::null())
                 .stdout(Stdio::from(log))
-                .stderr(Stdio::from(log_err))
-                .process_group(0);
+                .stderr(Stdio::from(log_err));
+            #[cfg(unix)]
+            command.process_group(0);
+            // Windows has no process-group signals; the new group keeps
+            // console Ctrl+C away from the engine and `stop`/`kill` end
+            // its tree with `taskkill` instead.
+            #[cfg(windows)]
+            command.creation_flags(0x0000_0200); // CREATE_NEW_PROCESS_GROUP
             if let Some(pythonpath) = &launch.pythonpath {
                 command.env("PYTHONPATH", pythonpath);
             }
@@ -281,47 +292,66 @@ impl EngineProcess {
         })
     }
 
-    /// Kills the process group at once with SIGKILL (a crash: no
-    /// shutdown runs) and waits for it to disappear.
+    /// Kills the engine at once without running any shutdown (a crash) and
+    /// waits for it to disappear: SIGKILL to the process group on Unix,
+    /// `taskkill /T /F` to the whole tree on Windows.
     pub fn kill(&mut self) {
         if let Some(mut watchdog) = self.watchdog.take() {
             let _ = watchdog.kill();
             let _ = watchdog.wait();
         }
-        let group = format!("-{}", self.child.id());
-        signal_group("-KILL", &group);
-        let _ = self.child.wait();
-        let deadline = Instant::now() + GROUP_EXIT_WAIT;
-        while group_alive(&group) && Instant::now() < deadline {
-            thread::sleep(Duration::from_millis(20));
+        #[cfg(unix)]
+        {
+            let group = format!("-{}", self.child.id());
+            signal_group("-KILL", &group);
+            let _ = self.child.wait();
+            let deadline = Instant::now() + GROUP_EXIT_WAIT;
+            while group_alive(&group) && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
+        #[cfg(windows)]
+        {
+            kill_tree(self.child.id());
+            let _ = self.child.wait();
         }
     }
 
-    /// Stops the process group: TERM, then KILL after the grace period.
+    /// Stops the engine: on Unix the process group gets TERM, then KILL
+    /// after the grace period; on Windows `taskkill /T /F` ends the whole
+    /// tree at once because Windows has no SIGTERM.
     pub fn stop(&mut self) {
         if let Some(mut watchdog) = self.watchdog.take() {
             // The watchdog is a plain `sh`; it needs no grace period.
             let _ = watchdog.kill();
             let _ = watchdog.wait();
         }
-        let group = format!("-{}", self.child.id());
-        if self.child.try_wait().ok().flatten().is_none() {
-            signal_group("-TERM", &group);
-            let deadline = Instant::now() + STOP_GRACE;
-            while Instant::now() < deadline {
-                if self.child.try_wait().ok().flatten().is_some() {
-                    break;
+        #[cfg(unix)]
+        {
+            let group = format!("-{}", self.child.id());
+            if self.child.try_wait().ok().flatten().is_none() {
+                signal_group("-TERM", &group);
+                let deadline = Instant::now() + STOP_GRACE;
+                while Instant::now() < deadline {
+                    if self.child.try_wait().ok().flatten().is_some() {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(100));
                 }
-                thread::sleep(Duration::from_millis(100));
+            }
+            // Also reaches a server that outlived its `uv` parent.
+            signal_group("-KILL", &group);
+            let _ = self.child.wait();
+            // Killed grandchildren exist until their new parent reaps them.
+            let deadline = Instant::now() + GROUP_EXIT_WAIT;
+            while group_alive(&group) && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(20));
             }
         }
-        // Also reaches a server that outlived its `uv` parent.
-        signal_group("-KILL", &group);
-        let _ = self.child.wait();
-        // Killed grandchildren exist until their new parent reaps them.
-        let deadline = Instant::now() + GROUP_EXIT_WAIT;
-        while group_alive(&group) && Instant::now() < deadline {
-            thread::sleep(Duration::from_millis(20));
+        #[cfg(windows)]
+        {
+            kill_tree(self.child.id());
+            let _ = self.child.wait();
         }
     }
 }
@@ -370,6 +400,7 @@ pub fn wait_for_health(
 }
 
 /// Sends `signal` (such as `-TERM`) to the process group `group` (`-<pgid>`).
+#[cfg(unix)]
 fn signal_group(signal: &str, group: &str) {
     let _ = Command::new("kill")
         .args([signal, "--", group])
@@ -380,6 +411,7 @@ fn signal_group(signal: &str, group: &str) {
 
 /// Checks whether any process of `group` (a negative process group ID)
 /// still exists.
+#[cfg(unix)]
 fn group_alive(group: &str) -> bool {
     Command::new("kill")
         .args(["-0", "--", group])
@@ -397,6 +429,7 @@ fn group_alive(group: &str) -> bool {
 ///
 /// Returns `None` when `sh` cannot be started; the engine then relies on the
 /// harness dropping it.
+#[cfg(unix)]
 fn spawn_watchdog(parent: u32, pgid: u32) -> Option<Child> {
     let script = r#"while kill -0 "$1" 2>/dev/null; do sleep 1; done
 env kill -TERM -- "-$2" 2>/dev/null
@@ -416,6 +449,24 @@ env kill -KILL -- "-$2" 2>/dev/null"#;
         .process_group(0)
         .spawn()
         .ok()
+}
+
+/// Ends the process tree of `pid` at once (the Windows counterpart of
+/// killing a whole process group).
+#[cfg(windows)]
+fn kill_tree(pid: u32) {
+    let _ = Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+/// Returns `None` on every platform without `sh`: the engine then relies on
+/// the harness dropping it, exactly as when `sh` cannot be started.
+#[cfg(not(unix))]
+fn spawn_watchdog(_parent: u32, _pgid: u32) -> Option<Child> {
+    None
 }
 
 /// Returns the last [`LOG_TAIL_BYTES`] of the log at `path`, lossily decoded.
@@ -479,6 +530,11 @@ mod tests {
     }
 
     /// Checks the pre-synced environment command and its `PYTHONPATH`.
+    /// The pre-synced launch mode spells its interpreter as the Unix
+    /// `.venv/bin/python` with a `:`-separated `PYTHONPATH`; Windows
+    /// engines run as program binaries or through `uv`, so the check is
+    /// Unix-only.
+    #[cfg(unix)]
     #[test]
     fn launches_with_presynced_environments() {
         let mut clocked = spec();
@@ -525,11 +581,17 @@ mod tests {
     #[test]
     fn health_wait_reports_an_exited_process() {
         let http = reqwest::blocking::Client::new();
+        #[cfg(unix)]
         let mut child = Command::new("sh")
             .args(["-c", "exit 3"])
             .spawn()
             .expect("sh starts");
-        let status = child.wait().expect("sh exits");
+        #[cfg(windows)]
+        let mut child = Command::new("cmd")
+            .args(["/C", "exit 3"])
+            .spawn()
+            .expect("cmd starts");
+        let status = child.wait().expect("the shell exits");
         let mut exited = || Some(status);
         let port = free_port().expect("a free port");
         let err = wait_for_health(
@@ -539,10 +601,15 @@ mod tests {
             &mut exited,
         )
         .expect_err("the process exited");
+        #[cfg(unix)]
         assert!(err.to_string().contains("exit status: 3"), "{err}");
+        // Windows' `ExitStatus` displays as "exit code: 3".
+        #[cfg(windows)]
+        assert!(err.to_string().contains("exit code: 3"), "{err}");
     }
 
     /// Checks that the watchdog stops a process group once its parent is gone.
+    #[cfg(unix)]
     #[test]
     fn watchdog_stops_the_group_of_a_vanished_parent() {
         let mut parent = Command::new("sh")
@@ -571,6 +638,7 @@ mod tests {
     }
 
     /// Checks that a started process logs to its file and stops with its group.
+    #[cfg(unix)]
     #[test]
     fn engine_process_logs_and_stops_its_group() {
         let dir =

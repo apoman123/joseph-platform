@@ -37,23 +37,15 @@ const TOKEN: &str = "token-1";
 /// The DEMO perpetual.
 const BTC: &str = "mock:perp:BTCUSD";
 
-/// Returns the command that starts the Market service's Python with the
-/// Python built-ins only (these tests exercise the scripts API on them;
-/// `scripts_goldens` covers the Rust built-ins), or None (failing under
-/// `JOSEPH_REQUIRE_PYTHON_COMPAT=1`) without one.
+/// Returns the command that starts the Market service's Python, or None
+/// (failing under `JOSEPH_REQUIRE_PYTHON_COMPAT=1`) without one; the
+/// environment it runs with comes from [`worker_env`].
 fn python() -> Option<Vec<String>> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let project = root.join("joseph-market-engine");
     let venv = project.join(".venv/bin/python");
-    let mut command = vec![
-        "env".to_owned(),
-        // `probe_hash` replaces this PYTHONPATH, so it stays second.
-        format!("PYTHONPATH={}", project.join("src").display()),
-        "JOSEPH_SCRIPT_RUST_BUILTINS=false".to_owned(),
-    ];
     if venv.is_file() {
-        command.push(venv.display().to_string());
-        return Some(command);
+        return Some(vec![venv.display().to_string()]);
     }
     if Command::new("uv")
         .arg("--version")
@@ -61,9 +53,14 @@ fn python() -> Option<Vec<String>> {
         .is_ok_and(|output| output.status.success())
     {
         let project = project.display().to_string();
-        command
-            .extend(["uv", "run", "--frozen", "--project", &project, "python"].map(str::to_owned));
-        return Some(command);
+        return Some(vec![
+            "uv".to_owned(),
+            "run".to_owned(),
+            "--frozen".to_owned(),
+            "--project".to_owned(),
+            project,
+            "python".to_owned(),
+        ]);
     }
     assert!(
         std::env::var("JOSEPH_REQUIRE_PYTHON_COMPAT").as_deref() != Ok("1"),
@@ -71,6 +68,22 @@ fn python() -> Option<Vec<String>> {
     );
     eprintln!("skipping the scripts API tests: no Market Python environment");
     None
+}
+
+/// Returns the worker environment for the scripts API tests: the sources
+/// for `import joseph` and Python-only built-ins (`scripts_goldens` covers
+/// the Rust ones). The pool sets them on the process itself; the `env(1)`
+/// prefix they used to travel in does not exist on Windows. [`probe_hash`]
+/// replaces the `PYTHONPATH` entry.
+fn worker_env() -> Vec<(String, String)> {
+    let project = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../joseph-market-engine");
+    vec![
+        (
+            "PYTHONPATH".to_owned(),
+            project.join("src").display().to_string(),
+        ),
+        ("JOSEPH_SCRIPT_RUST_BUILTINS".to_owned(), "false".to_owned()),
+    ]
 }
 
 /// A served DEMO market with the scripts API.
@@ -116,6 +129,7 @@ async fn start(command: Vec<String>) -> Served {
     let settings = ScriptsSettings {
         worker: WorkerSettings {
             command,
+            env: worker_env(),
             processes: 2,
             timeout: Duration::from_secs(120),
             startup: Duration::from_secs(300),
@@ -629,17 +643,26 @@ fn write_probe(root: &std::path::Path, helper: &str) {
 /// the worker `command` also imports from `root`.
 async fn probe_hash(command: &[String], root: &std::path::Path) -> String {
     let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../joseph-market-engine/src");
-    let path = format!("PYTHONPATH={}:{}", root.display(), src.display());
-    let mut with_path = vec!["env".to_owned(), path];
-    with_path.extend(
-        command
-            .iter()
-            .skip_while(|part| *part == "env" || part.starts_with("PYTHONPATH="))
-            .cloned(),
-    );
+    // PYTHONPATH entries separate per platform (`:` on Unix, `;` on
+    // Windows); `std::env::join_paths` applies the right rule.
+    let probe = std::env::join_paths([root.as_os_str(), src.as_os_str()])
+        .expect("the probe paths join")
+        .to_string_lossy()
+        .to_string();
+    let with_path: Vec<(String, String)> = worker_env()
+        .into_iter()
+        .map(|(key, value)| {
+            if key == "PYTHONPATH" {
+                (key, probe.clone())
+            } else {
+                (key, value)
+            }
+        })
+        .collect();
     let settings = ScriptsSettings {
         worker: WorkerSettings {
-            command: with_path,
+            command: command.to_vec(),
+            env: with_path,
             processes: 1,
             timeout: Duration::from_secs(120),
             startup: Duration::from_secs(300),

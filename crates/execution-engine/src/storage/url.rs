@@ -17,6 +17,17 @@ pub(crate) enum Target {
     Postgres(String),
 }
 
+/// Slashes between the `sqlite:` scheme and a file path in the SQLx URL.
+/// The `Any` driver parses the URL with `url::Url`, which rejects the
+/// backslashes of a Windows path inside an authority ("invalid port
+/// number"); the opaque `sqlite:C:\...` form parses and the SQLite
+/// driver accepts it exactly like `sqlite://C:\...`.
+#[cfg(windows)]
+const SQLX_URL_SLASHES: &str = "";
+/// Two slashes on every platform whose paths carry no backslashes.
+#[cfg(not(windows))]
+const SQLX_URL_SLASHES: &str = "//";
+
 impl Target {
     /// Parses `url` in SQLAlchemy form (`sqlite:///relative`,
     /// `sqlite:////absolute`, `sqlite://`, `postgresql+driver://`) or SQLx
@@ -86,7 +97,7 @@ impl Target {
                         _ => encoded.push(ch),
                     }
                 }
-                format!("sqlite://{encoded}?mode=rwc")
+                format!("sqlite:{SQLX_URL_SLASHES}{encoded}?mode=rwc")
             }
             Self::Postgres(url) => url.clone(),
         }

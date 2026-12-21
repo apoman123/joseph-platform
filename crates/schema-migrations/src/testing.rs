@@ -72,6 +72,17 @@ pub struct Scratch {
     file: Option<PathBuf>,
 }
 
+/// Slashes between the `sqlite:` scheme and a file path in the SQLx URL:
+/// the `Any` driver parses with `url::Url`, which rejects the backslashes
+/// of a Windows path inside an authority ("invalid port number"); the
+/// opaque `sqlite:C:\...` form parses and is accepted exactly like
+/// `sqlite://C:\...`.
+#[cfg(windows)]
+const SQLX_URL_SLASHES: &str = "";
+/// Two slashes on every platform whose paths carry no backslashes.
+#[cfg(not(windows))]
+const SQLX_URL_SLASHES: &str = "//";
+
 impl Scratch {
     /// Creates an empty scratch database on `server` named after `label`.
     pub async fn new(server: &Server, label: &str) -> Self {
@@ -87,7 +98,7 @@ impl Scratch {
                 remove_sqlite(&path);
                 Self {
                     dialect: Dialect::Sqlite,
-                    sqlx_url: format!("sqlite://{}?mode=rwc", path.display()),
+                    sqlx_url: format!("sqlite:{SQLX_URL_SLASHES}{}?mode=rwc", path.display()),
                     python_url: format!("sqlite:///{}", path.display()),
                     schema: None,
                     file: Some(path),

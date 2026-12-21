@@ -8,6 +8,7 @@
 //! The Python checks need `joseph-execution-engine/.venv` or `uv`; without
 //! them they are skipped unless `JOSEPH_REQUIRE_PYTHON_COMPAT=1`.
 
+#[cfg(unix)]
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -18,17 +19,27 @@ use joseph_schema_migrations::testing::{PythonTool, Scratch, Server, check_cross
 use sqlx::{AnyConnection, AssertSqlSafe, Connection, Executor};
 
 /// Returns the repository root.
+#[cfg(unix)]
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 /// Returns the Python Execution compatibility tool, if Python is available.
+#[cfg(unix)]
 fn tool() -> Option<PythonTool> {
     PythonTool::find(
         &root(),
         "joseph-execution-engine",
         "tools/execution_store_compat.py",
     )
+}
+
+/// Returns None on every platform without the Python Execution service's
+/// `fcntl` database lock: its cross-runtime checks only run on Unix.
+#[cfg(not(unix))]
+fn tool() -> Option<PythonTool> {
+    eprintln!("skipping cross-runtime migration checks: the Python Execution service needs fcntl");
+    None
 }
 
 /// Migrates the database at `url` with the Rust store.

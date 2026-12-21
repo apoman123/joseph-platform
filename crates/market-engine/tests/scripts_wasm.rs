@@ -63,16 +63,8 @@ fn guests() -> &'static BTreeMap<String, Vec<u8>> {
 fn python() -> Option<Vec<String>> {
     let project = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../joseph-market-engine");
     let venv = project.join(".venv/bin/python");
-    let mut command = vec![
-        "env".to_owned(),
-        "JOSEPH_SCRIPT_PLUGIN_PACKAGES=none".to_owned(),
-        // The Wasm tests list the Python built-ins only.
-        "JOSEPH_SCRIPT_RUST_BUILTINS=false".to_owned(),
-        format!("PYTHONPATH={}", project.join("src").display()),
-    ];
     if venv.is_file() {
-        command.push(venv.display().to_string());
-        return Some(command);
+        return Some(vec![venv.display().to_string()]);
     }
     if Command::new("uv")
         .arg("--version")
@@ -80,9 +72,14 @@ fn python() -> Option<Vec<String>> {
         .is_ok_and(|output| output.status.success())
     {
         let project = project.display().to_string();
-        command
-            .extend(["uv", "run", "--frozen", "--project", &project, "python"].map(str::to_owned));
-        return Some(command);
+        return Some(vec![
+            "uv".to_owned(),
+            "run".to_owned(),
+            "--frozen".to_owned(),
+            "--project".to_owned(),
+            project,
+            "python".to_owned(),
+        ]);
     }
     assert!(
         std::env::var("JOSEPH_REQUIRE_PYTHON_COMPAT").as_deref() != Ok("1"),
@@ -90,6 +87,25 @@ fn python() -> Option<Vec<String>> {
     );
     eprintln!("skipping the Wasm script tests: no Market Python environment");
     None
+}
+
+/// Returns the worker environment for the Wasm tests: no plugin packages,
+/// the Python built-ins only, and the sources for `import joseph`. The
+/// pool sets them on the process itself; the `env(1)` prefix they used to
+/// travel in does not exist on Windows.
+fn worker_env() -> Vec<(String, String)> {
+    let project = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../joseph-market-engine");
+    vec![
+        (
+            "JOSEPH_SCRIPT_PLUGIN_PACKAGES".to_owned(),
+            "none".to_owned(),
+        ),
+        ("JOSEPH_SCRIPT_RUST_BUILTINS".to_owned(), "false".to_owned()),
+        (
+            "PYTHONPATH".to_owned(),
+            project.join("src").display().to_string(),
+        ),
+    ]
 }
 
 /// Writes the indicator, filter and strategy guests and a broken module
@@ -123,6 +139,7 @@ fn settings(
 ) -> ScriptsSettings {
     let mut settings = ScriptsSettings::with_worker(WorkerSettings {
         command,
+        env: worker_env(),
         processes: 2,
         timeout: Duration::from_secs(120),
         startup: Duration::from_secs(300),

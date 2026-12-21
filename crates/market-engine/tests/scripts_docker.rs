@@ -107,6 +107,7 @@ async fn start() -> Option<Served> {
     ];
     let mut settings = ScriptsSettings::with_worker(WorkerSettings {
         command,
+        env: Vec::new(),
         processes: 2,
         timeout: Duration::from_secs(120),
         startup: Duration::from_secs(300),

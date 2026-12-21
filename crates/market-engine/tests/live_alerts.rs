@@ -129,6 +129,7 @@ impl Harness {
         let store = memory_store().await;
         let settings = ScriptsSettings::with_worker(WorkerSettings {
             command,
+            env: Vec::new(),
             processes: 1,
             timeout: Duration::from_secs(120),
             startup: Duration::from_secs(300),

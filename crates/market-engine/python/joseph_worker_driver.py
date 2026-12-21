@@ -469,13 +469,27 @@ def main() -> int:
             elif op == "run":
                 entry = catalog.get(str(request["script_id"]))
                 limit = float(request.get("timeout_s") or 0)
-                if limit > 0:
-                    signal.signal(signal.SIGALRM, _expired)
-                    signal.setitimer(signal.ITIMER_REAL, limit)
+                # SIGALRM is Unix-only; the Rust pool enforces the same
+                # limit itself (it kills the worker past the grace), so a
+                # platform without SIGALRM skips the driver-side alarm.
+                # getattr, not direct access: the Windows signal module
+                # lacks these names entirely.
+                alarm = getattr(signal, "SIGALRM", None)
+                timer = getattr(signal, "ITIMER_REAL", None)
+                arm = getattr(signal, "setitimer", None)
+                if (
+                    limit > 0
+                    and alarm is not None
+                    and arm is not None
+                    and timer is not None
+                ):
+                    signal.signal(alarm, _expired)
+                    arm(timer, limit)
                 try:
                     result = _run(worker, entry.cls, request["bundle"])
                 finally:
-                    signal.setitimer(signal.ITIMER_REAL, 0)
+                    if timer is not None and arm is not None:
+                        arm(timer, 0)
             else:
                 result = _tenant_op(op, request)
         except (Exception, Expired) as exc:  # noqa: BLE001 - Reported to the host.

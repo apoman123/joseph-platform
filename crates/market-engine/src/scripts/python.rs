@@ -52,6 +52,10 @@ pub struct WorkerSettings {
     /// `["/path/.venv/bin/python"]` or `["uv", "run", "--project", "...",
     /// "python"]`.
     pub command: Vec<String>,
+    /// Variables set on every worker process on top of the inherited
+    /// environment; an empty vector changes nothing. They replace the
+    /// `env(1)` prefix, which Windows does not have.
+    pub env: Vec<(String, String)>,
     /// Concurrent worker processes.
     pub processes: usize,
     /// Longest run.
@@ -104,6 +108,9 @@ impl Worker {
                 .filter(|id| !id.is_empty() && !id.starts_with(WASM_PREFIX))
                 .collect();
             command.env(REQUIRED_ENV, python.join(","));
+        }
+        for (key, value) in &settings.env {
+            command.env(key, value);
         }
         let mut child = command
             .args(args)

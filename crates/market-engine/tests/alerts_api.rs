@@ -119,6 +119,7 @@ async fn alert_routes_match_the_python_goldens() {
     let settings = ScriptsSettings {
         worker: WorkerSettings {
             command,
+            env: Vec::new(),
             processes: 1,
             timeout: Duration::from_secs(120),
             startup: Duration::from_secs(300),

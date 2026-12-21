@@ -139,6 +139,7 @@ async fn start(command: Vec<String>, store: Arc<SqlStore>, goldens: &Value) -> S
     let venue = Arc::new(DemoVenue::new(clock.clone(), demo::STREAM_INTERVAL));
     let settings = ScriptsSettings::with_worker(WorkerSettings {
         command,
+        env: Vec::new(),
         processes: 2,
         timeout: Duration::from_secs(120),
         startup: Duration::from_secs(300),
