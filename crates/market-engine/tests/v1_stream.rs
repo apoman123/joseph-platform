@@ -234,6 +234,29 @@ async fn serves_several_channels_on_one_socket() {
     assert_eq!(ack["payload"]["channels"], json!([PERP]));
 }
 
+/// REST_POLL stays available on a venue that streams candles natively —
+/// the Python feed router rejects NATIVE_WS on unsupported venues only —
+/// and the accepted channel carries the requested mode.
+#[tokio::test]
+async fn rest_poll_serves_a_native_venue() {
+    let harness = Harness::start(AuthPolicy::default()).await;
+    let _live = harness.provider.stream("binance:spot:ETHUSDT@5m");
+    let mut socket = harness.connect("").await;
+    send(
+        &mut socket,
+        json!({"action": "subscribe", "channels": [
+            candles("binance:spot:ETHUSDT", "5m", Some("REST_POLL")),
+        ]}),
+    )
+    .await;
+    let ack = harness.next(&mut socket).await;
+    assert_eq!(ack["type"], "subscribed", "{ack}");
+    assert_eq!(
+        ack["payload"]["channels"],
+        json!(["candles:binance:spot:ETHUSDT:5m:REST_POLL"])
+    );
+}
+
 /// Replays retained envelopes to a resuming socket and asks a client from
 /// an earlier server run for a snapshot.
 #[tokio::test]

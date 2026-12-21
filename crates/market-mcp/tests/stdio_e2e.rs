@@ -45,9 +45,14 @@ async fn stdio_server_serves_a_full_session() {
     assert!(init["capabilities"]["prompts"].is_object());
 
     let tools = wire.call("tools/list", json!({})).await;
+    // The tool surface follows the regenerated Python fixture — the same
+    // source of truth tool_parity checks against — so regenerating the
+    // catalog never requires editing a count literal here.
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../fixtures/python-tools.json")).expect("fixture JSON");
     assert_eq!(
         tools["result"]["tools"].as_array().expect("tools").len(),
-        95
+        fixture["tools"].as_array().expect("tool list").len()
     );
 
     let venues = wire.tool("market_get_venues", json!({})).await;

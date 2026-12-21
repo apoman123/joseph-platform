@@ -6,12 +6,15 @@
 pub mod activations;
 pub mod alerts;
 pub mod auth;
+pub mod backtest_analytics;
 pub mod backtests;
 pub mod calendars;
 pub mod candles;
 pub mod error;
 pub mod ids;
 pub mod instruments;
+pub mod market_intel;
+pub mod multi_backtests;
 pub mod screening;
 pub mod scripts;
 pub mod snapshot;
@@ -69,6 +72,21 @@ pub struct V1Options {
     pub screener: Option<Arc<crate::screening::Screener>>,
     /// Persisted strategy backtest runs, when a database is configured.
     pub runs: Option<Arc<dyn joseph_market_store::BacktestRunStore>>,
+    /// The tenant's multi-instrument backtest runs, when a database is
+    /// configured: the persisted rows, the resolvers and the
+    /// in-flight batch jobs.
+    pub multi_runs: Option<Arc<multi_backtests::MultiRuns>>,
+    /// Instrument groups application, when a database is configured.
+    pub groups: Option<Arc<crate::groups::Groups>>,
+    /// Heatmap service over the configured public market overview sources.
+    pub heatmap: Option<Arc<crate::heatmap::HeatmapService>>,
+    /// Market-intel services (licensed news, US options and extended
+    /// hours, the pulse's CoinGecko source), when configured.
+    pub market_intel: Option<Arc<market_intel::MarketIntel>>,
+    /// MCP connection grants, when a database is configured.
+    pub mcp_connections: Option<Arc<crate::mcp::connections::Authority>>,
+    /// Terminal browser-control session hub, when configured.
+    pub terminal_sessions: Option<Arc<crate::mcp::sessions::Hub>>,
 }
 
 impl Default for V1Options {
@@ -92,6 +110,12 @@ impl Default for V1Options {
             workspaces: None,
             screener: None,
             runs: None,
+            multi_runs: None,
+            groups: None,
+            heatmap: None,
+            market_intel: None,
+            mcp_connections: None,
+            terminal_sessions: None,
         }
     }
 }
@@ -148,6 +172,18 @@ pub struct V1 {
     pub screener: Option<Arc<crate::screening::Screener>>,
     /// Persisted strategy backtest runs, when configured.
     pub runs: Option<Arc<dyn joseph_market_store::BacktestRunStore>>,
+    /// The tenant's multi-instrument backtest runs, when configured.
+    pub multi_runs: Option<Arc<multi_backtests::MultiRuns>>,
+    /// Instrument groups application, when configured.
+    pub groups: Option<Arc<crate::groups::Groups>>,
+    /// Heatmap service, when configured.
+    pub heatmap: Option<Arc<crate::heatmap::HeatmapService>>,
+    /// Market-intel services, when configured.
+    pub market_intel: Option<Arc<market_intel::MarketIntel>>,
+    /// MCP connection grants, when configured.
+    pub mcp_connections: Option<Arc<crate::mcp::connections::Authority>>,
+    /// Terminal browser-control session hub, when configured.
+    pub terminal_sessions: Option<Arc<crate::mcp::sessions::Hub>>,
 }
 
 impl V1 {
@@ -189,6 +225,12 @@ impl V1 {
             workspaces: options.workspaces,
             screener: options.screener,
             runs: options.runs,
+            multi_runs: options.multi_runs,
+            groups: options.groups,
+            heatmap: options.heatmap,
+            market_intel: options.market_intel,
+            mcp_connections: options.mcp_connections,
+            terminal_sessions: options.terminal_sessions,
         })
     }
 

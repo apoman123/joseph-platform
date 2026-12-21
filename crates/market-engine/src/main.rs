@@ -62,7 +62,14 @@ use joseph_market_feeds::{
     yahoo::{Yahoo, YahooConfig, YahooEndpoints, overview::YahooOverview},
 };
 use joseph_market_store::{CatalogEntry, InstrumentCatalog, SqlStore};
-use std::{env, error::Error, net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    env,
+    error::Error,
+    net::{IpAddr, SocketAddr},
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
 
 /// The live router, its venues in list order and each venue's health with
 /// its routed market types.
@@ -176,9 +183,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 return Err("JOSEPH_RUST_SOURCE must be fixture, mock, binance or live".into());
             }
         };
-    let store = match env::var("JOSEPH_RUST_DATABASE_URL") {
-        Ok(url) if !url.is_empty() => {
-            let store = SqlStore::connect(&url).await?;
+    let database_url = env::var("JOSEPH_RUST_DATABASE_URL")
+        .ok()
+        .filter(|url| !url.is_empty());
+    let store = match database_url.as_deref() {
+        Some(url) => {
+            let store = SqlStore::connect(url).await?;
             // A newer or edited schema stops the start with a plain message.
             let outcome = store.migrate().await.map_err(|err| err.to_string())?;
             if outcome.from != outcome.to {
@@ -195,7 +205,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
             Some(Arc::new(store))
         }
-        _ => None,
+        None => None,
     };
     // Shared by the market, which checks each adjusted basis, and the
     // cache, which keys adjusted bars by the epoch of that basis.
@@ -241,10 +251,145 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // The Terminal calls this service from its own origin, as it calls the
     // Python Market service (JOSEPH_CORS_ORIGINS, the same default).
     let cors_origins = cors::parse_origins(env::var("JOSEPH_CORS_ORIGINS").ok().as_deref());
+    // The heatmap service of the Python composition: DEMO mode builds no
+    // sources at all — every dataset answers disabled there and the
+    // Bitcoin pulse rides the same gate — while every other mode builds
+    // the in-process overview ports that the Python service reaches
+    // through its private Rust origins.
+    let heatmap_demo = demo_venue.is_some();
+    let heatmap_sources = if heatmap_demo {
+        None
+    } else {
+        let binance_spot = overview.clone().map(|board| {
+            Arc::new(joseph_market_engine::heatmap::SpotOverviewPort::new(board))
+                as Arc<
+                    dyn joseph_market_engine::heatmap::OverviewPort<
+                            Board = joseph_market_feeds::overview::SpotBoard,
+                        >,
+                >
+        });
+        let nifty_port = match (&nifty_choice, &nifty, &yahoo_overview) {
+            (Choice::Credentialed, Some((members, token)), _) => Some(Arc::new(
+                joseph_market_engine::heatmap::NiftyOverviewPort::new(Arc::new(
+                    NiftyOverview::new(members.clone(), token.clone(), clock.clone())?,
+                )),
+            )
+                as Arc<
+                    dyn joseph_market_engine::heatmap::OverviewPort<
+                            Board = joseph_market_feeds::upstox::NiftyBoard,
+                        >,
+                >),
+            (Choice::Yahoo, _, Some(yahoo)) => Some(Arc::new(
+                joseph_market_engine::heatmap::YahooNiftyPort::new(yahoo.clone()),
+            )
+                as Arc<
+                    dyn joseph_market_engine::heatmap::OverviewPort<
+                            Board = joseph_market_feeds::upstox::NiftyBoard,
+                        >,
+                >),
+            _ => None,
+        };
+        let sp500 = nonempty_path("JOSEPH_SP500_MEMBERS_FILE").map(|path| {
+            Arc::new(joseph_market_engine::heatmap::LicensedSp500::new(path))
+                as Arc<dyn joseph_market_engine::heatmap::Sp500Members>
+        });
+        let sp500_yahoo = yahoo_overview.clone().map(|board| {
+            Arc::new(joseph_market_engine::heatmap::YahooSp500Port::new(board))
+                as Arc<
+                    dyn joseph_market_engine::heatmap::OverviewPort<
+                            Board = joseph_market_feeds::yahoo::overview::Sp500Board,
+                        >,
+                >
+        });
+        let heatmap_coins = Some(Arc::new(joseph_market_engine::heatmap::CoinGeckoCoins::new(
+            clock.clone(),
+        ))
+            as Arc<dyn joseph_market_engine::heatmap::CoinSource>);
+        Some(joseph_market_engine::heatmap::HeatmapSources {
+            binance_spot,
+            nifty: nifty_port,
+            sp500,
+            sp500_yahoo,
+            coins: heatmap_coins,
+        })
+    };
+    let heatmap_entitlements = joseph_market_engine::heatmap::Entitlements {
+        binance: names("JOSEPH_BINANCE_OVERVIEW_TENANTS"),
+        nifty: names("JOSEPH_NIFTY_OVERVIEW_TENANTS"),
+        sp500: names("JOSEPH_SP500_OVERVIEW_TENANTS"),
+    };
+    // The instrument groups and watchlists of the Python composition,
+    // hoisted because the multi-backtest service consumes both seams.
+    let groups = store.as_ref().map(|store| {
+        Arc::new(joseph_market_engine::groups::Groups::new(
+            store.clone(),
+            clock.clone(),
+            instruments.clone(),
+            Some(Arc::new(
+                joseph_market_engine::groups::sources::CoinGeckoCoins::new(clock.clone()),
+            )),
+            env::var("JOSEPH_SP500_MEMBERS_FILE")
+                .ok()
+                .filter(|path| !path.trim().is_empty())
+                .map(|path| {
+                    Arc::new(joseph_market_engine::groups::sources::LicensedSp500::new(
+                        path,
+                    ))
+                        as Arc<dyn joseph_market_engine::groups::sources::Sp500Constituents>
+                }),
+        ))
+    });
+    let watchlists = store.as_ref().map(|store| {
+        Arc::new(joseph_market_engine::watchlists::Watchlists::new(
+            store.clone(),
+            clock.clone(),
+        ))
+    });
+    // The multi-backtest runs of the Python composition: a second pool
+    // over the same database — the main store migrated first, so the
+    // table from migration 0008 exists — with group IDs expanded through
+    // the groups resolver and watchlist IDs through the watchlists
+    // service, exactly where the Python bootstrap wires them.
+    let multi_runs = match database_url.as_deref() {
+        Some(url) => Some(Arc::new(
+            joseph_market_engine::api::multi_backtests::MultiRuns::new(
+                Arc::new(
+                    joseph_market_engine::api::multi_backtests::SqlMultiRuns::connect(
+                        url,
+                        clock.now_ms() as i64,
+                    )
+                    .await?,
+                ),
+                clock.clone(),
+                groups
+                    .clone()
+                    .map(|group| group as Arc<dyn joseph_market_engine::groups::GroupResolver>),
+                watchlists.clone(),
+            ),
+        )),
+        None => None,
+    };
+    // The MCP endpoint and the connection authority share one store; the
+    // browser-control WebSocket and the session routes share one hub.
+    let mcp_store = match database_url.as_deref() {
+        Some(url) => Some(Arc::new(
+            joseph_market_engine::mcp::connections::SqlConnections::connect(url).await?,
+        )),
+        None => None,
+    };
+    let mcp_authority = match &mcp_store {
+        Some(connections) => Some(Arc::new(
+            joseph_market_engine::mcp::connections::Authority::from_env(connections.clone())
+                .await?,
+        )),
+        None => None,
+    };
+    let terminal_hub = Arc::new(joseph_market_engine::mcp::sessions::Hub::new());
     let options = V1Options {
-        venues,
+        venues: venues.clone(),
         auth: auth_policy()?,
-        instruments,
+        groups,
+        instruments: instruments.clone(),
         snapshots: demo_venue
             .clone()
             .map(|demo| demo as Arc<dyn joseph_market_engine::api::snapshot::SnapshotPort>),
@@ -267,12 +412,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
             Some(store) => Some(AlertsHost::new(AlertSettings::from_env()?, store.clone())?),
             None => None,
         },
-        watchlists: store.as_ref().map(|store| {
-            Arc::new(joseph_market_engine::watchlists::Watchlists::new(
-                store.clone(),
-                clock.clone(),
-            ))
-        }),
+        watchlists,
+        multi_runs,
         screener: match &store {
             Some(store) => {
                 joseph_market_engine::screening::jobs::fail_interrupted(store).await;
@@ -290,6 +431,38 @@ async fn main() -> Result<(), Box<dyn Error>> {
         runs: store
             .clone()
             .map(|store| store as Arc<dyn joseph_market_store::BacktestRunStore>),
+        mcp_connections: mcp_authority.clone(),
+        // The Python composition always builds the terminal hub; the
+        // routes gate on it being configured.
+        terminal_sessions: Some(terminal_hub.clone()),
+        market_intel: {
+            // The news and US-exchange parts degrade to their 503s
+            // without credentials. The Bitcoin pulse rides the heatmap
+            // sources' gate: Python's DEMO mode builds no heatmap
+            // sources, so its pulse degrades to UNKNOWN there; every
+            // other mode always provides the keyless global summary.
+            let mut intel =
+                joseph_market_engine::api::market_intel::MarketIntel::from_env(clock.clone())?;
+            intel.coins = (!heatmap_demo).then(|| {
+                Arc::new(
+                    joseph_market_engine::api::market_intel::coins::CoinGeckoGlobal::new(
+                        clock.clone(),
+                    ),
+                )
+                    as Arc<dyn joseph_market_engine::api::market_intel::pulse::GlobalMarkets>
+            });
+            Some(Arc::new(intel))
+        },
+        heatmap: Some(Arc::new(
+            joseph_market_engine::heatmap::HeatmapService::new(
+                instruments.clone(),
+                venues.clone(),
+                clock.clone(),
+                heatmap_sources,
+                joseph_market_engine::heatmap::BUDGET_S,
+                heatmap_entitlements,
+            ),
+        )),
         ..V1Options::default()
     };
     let mut market = Market::new(provider, clock.clone()).with_bases(bases);
@@ -334,6 +507,44 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     if let Some(feed) = nifty_feed {
         app = with_nifty_overview(app, feed);
+    }
+    // The MCP endpoint serves `/mcp` and the browser-control WebSocket on
+    // the engine's own origin. It authenticates MCP bearer tokens itself,
+    // so it merges outside the API's route layer; without a database there
+    // are no connection grants and nothing to serve.
+    if let (Some(mcp_store), Some(authority)) = (mcp_store, mcp_authority.as_ref()) {
+        let address = listener.local_addr()?;
+        let host = match address.ip() {
+            IpAddr::V4(ip) if ip.is_unspecified() => "127.0.0.1".to_owned(),
+            IpAddr::V6(ip) if ip.is_unspecified() => "[::1]".to_owned(),
+            IpAddr::V6(ip) => format!("[{ip}]"),
+            ip => ip.to_string(),
+        };
+        let endpoint = joseph_market_engine::mcp::endpoint::Endpoint::new(
+            joseph_market_engine::mcp::endpoint::EndpointConfig {
+                store: mcp_store,
+                resource: authority.resource().to_owned(),
+                // Verify with the authority's effective key: an
+                // environment override must sign and verify identically.
+                signing_key: Some(authority.signing_key().to_owned()),
+                dev_tokens: joseph_market_engine::mcp::verify::parse_dev_tokens(
+                    &env::var("JOSEPH_RUST_DEV_TOKENS").unwrap_or_default(),
+                )?,
+                market_origin: format!("http://{host}:{}", address.port()),
+                execution_origin: env::var("JOSEPH_EXECUTION_URL")
+                    .unwrap_or_else(|_| "http://localhost:8100".to_owned()),
+                timeout: Duration::from_secs(45),
+                cors_origins: cors_origins.clone(),
+                allowed_hosts: Vec::new(),
+                max_concurrent_calls: 8,
+                terminal_sessions: Some(terminal_hub.clone()),
+                authenticator: Some(v1.auth.authenticator.clone()),
+            },
+        )
+        .await?;
+        app = app.merge(joseph_market_engine::mcp::endpoint::endpoint_router(
+            endpoint,
+        ));
     }
     let app = cors::with_cors(app, cors_origins);
     axum::serve(listener, app).await?;
@@ -838,6 +1049,9 @@ fn scripts_settings() -> Result<Option<ScriptsSettings>, Box<dyn Error>> {
     Ok(Some(ScriptsSettings {
         worker: WorkerSettings {
             command,
+            // The deployment's command carries its own environment (an
+            // `env(1)` prefix on Unix); nothing extra is set here.
+            env: Vec::new(),
             processes: env_or("JOSEPH_SCRIPT_PROCESSES", cpus.clamp(2, 4))?,
             timeout: seconds("JOSEPH_RUST_SCRIPT_TIMEOUT_S", 60, 1)?,
             startup: seconds("JOSEPH_RUST_SCRIPT_STARTUP_S", 120, 1)?,
@@ -856,6 +1070,7 @@ fn scripts_settings() -> Result<Option<ScriptsSettings>, Box<dyn Error>> {
 }
 
 /// Waits for SIGTERM or SIGINT.
+#[cfg(unix)]
 async fn stop_signal() {
     let mut terminate =
         tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
@@ -868,6 +1083,13 @@ async fn stop_signal() {
             }
         } => {}
     }
+}
+
+/// Waits for Ctrl+C; Windows has no SIGTERM, so Ctrl+C is the whole
+/// contract of [`stop_signal`] there.
+#[cfg(not(unix))]
+async fn stop_signal() {
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 /// Returns the comma-separated items of environment variable `name`.

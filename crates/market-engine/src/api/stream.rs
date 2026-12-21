@@ -667,13 +667,13 @@ fn resolve(
         .map_err(|err| stream_error(&err))?
         .live;
     match (mode.as_str(), live) {
+        // The Python feed router rejects NATIVE_WS only — unsupported
+        // venues raise at acquire — while REST_POLL is bounded REST
+        // polling and stays available on every venue, native ones
+        // included.
         ("NATIVE_WS", LiveMode::Polling { .. }) => Err(error_payload(
             "VALIDATION_FAILED",
             "the venue has no native candle stream; use AUTO or REST_POLL",
-        )),
-        ("REST_POLL", LiveMode::NativeWebSocket) => Err(error_payload(
-            "VALIDATION_FAILED",
-            "the venue streams candles natively; use AUTO or NATIVE_WS",
         )),
         _ => Ok(ChannelRequest {
             key: candle_channel(

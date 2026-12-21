@@ -8,6 +8,9 @@ pub mod catalog;
 pub mod cors;
 pub mod demo;
 pub mod fixture;
+pub mod groups;
+pub mod heatmap;
+pub mod mcp;
 pub mod metrics;
 mod orderbook;
 pub mod screening;
@@ -216,6 +219,12 @@ pub fn app_with(
         .merge(api::screening::routes())
         .merge(api::workspaces::routes())
         .merge(api::backtests::routes())
+        .merge(api::multi_backtests::routes())
+        .merge(api::backtest_analytics::routes())
+        .merge(api::market_intel::routes())
+        .merge(groups::routes())
+        .merge(heatmap::routes())
+        .merge(mcp::routes())
         .fallback(api::error::not_found)
         .method_not_allowed_fallback(api::error::method_not_allowed)
         .route_layer(axum::middleware::from_fn_with_state(

@@ -20,7 +20,13 @@ const EXECUTION_OPENAPI: &str = include_str!("../contracts/execution-openapi.jso
 /// HTTP methods that become tools; `head`, `options` and `trace` never do.
 const METHODS: [&str; 5] = ["get", "post", "put", "patch", "delete"];
 /// POST path suffixes that only calculate or dry-run and change no state.
-const READ_POST_SUFFIXES: [&str; 4] = ["/validate", "/preview", "/close-preview", "/run"];
+const READ_POST_SUFFIXES: [&str; 5] = [
+    "/validate",
+    "/preview",
+    "/close-preview",
+    "/run",
+    "/tearsheet",
+];
 /// Longest tool name the MCP specification and common clients accept.
 const MAX_NAME_LEN: usize = 64;
 
