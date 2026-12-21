@@ -25,6 +25,7 @@ pub mod coinbase;
 pub mod coinbase_book;
 pub mod coinbase_ticker;
 pub mod credentials;
+pub mod day_archive;
 mod depth;
 pub mod deriv;
 pub mod deriv_ticker;
