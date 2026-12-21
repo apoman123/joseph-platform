@@ -50,6 +50,8 @@ pub mod mexc;
 pub mod mexc_book;
 pub mod mexc_ticker;
 mod mexc_trades;
+pub mod mis;
+pub mod mis_bars;
 mod normalize;
 pub mod okx;
 pub mod okx_book;
