@@ -735,6 +735,8 @@ interface OwnedScriptPage {
   scripts: ScriptVersion[];
   /** Whether owned source can execute. */
   runtime_enabled: boolean;
+  /** Whether the Rust script sandbox is enabled; left out without tenant Rust. */
+  rust_enabled?: boolean;
   /** Next page offset, or null at the end. */
   next_offset?: number | null;
 }

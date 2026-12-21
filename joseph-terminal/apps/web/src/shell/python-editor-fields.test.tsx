@@ -55,6 +55,7 @@ function identityProps(
     name: 'My indicator',
     overlay: false,
     pine: false,
+    rust: false,
     saved: null,
     slug: 'my-indicator',
     update: vi.fn(),
@@ -76,6 +77,7 @@ function settingsProps(
     libraries: '{}',
     pine: false,
     requests: '{}',
+    rust: false,
     update: vi.fn(),
     ...overrides,
   };
@@ -156,6 +158,22 @@ describe('script identity fields', () => {
     expect(screen.getByLabelText('Kind')).toHaveValue('Pine strategy');
     expect(screen.getByLabelText('Overlay price chart')).toBeDisabled();
   });
+
+  it('reads the rust module declaration title and role', () => {
+    render(
+      <ScriptIdentityFields
+        {...identityProps({kind: 'indicator', rust: true})}
+      />
+    );
+    const name = screen.getByLabelText('Name');
+    expect(name).toHaveAttribute('readonly');
+    expect(name).toHaveAttribute(
+      'title',
+      'The module declaration\u2019s title'
+    );
+    expect(screen.getByLabelText('Kind')).toHaveValue('Rust indicator');
+    expect(screen.getByLabelText('Overlay price chart')).toBeDisabled();
+  });
 });
 
 describe('script settings fields', () => {
@@ -198,6 +216,22 @@ describe('script settings fields', () => {
     expect(update).toHaveBeenCalledWith({
       libraries: '{"me/BandMath/2": {}}',
     });
+  });
+
+  it('keeps the defaults of a rust script and hides pins and requests', () => {
+    const update = vi.fn();
+    render(<ScriptSettingsFields {...settingsProps({rust: true, update})} />);
+    const defaults = screen.getByLabelText('Default inputs (JSON)');
+    expect(defaults).toHaveValue('{"length": 20}');
+    expect(screen.queryByLabelText('Pinned libraries (JSON)')).toBeNull();
+    expect(
+      screen.queryByLabelText('Library pins by import path (JSON)')
+    ).toBeNull();
+    expect(
+      screen.queryByLabelText('Other timeframes / symbols (JSON)')
+    ).toBeNull();
+    fireEvent.change(defaults, {target: {value: '{"length": 5}'}});
+    expect(update).toHaveBeenCalledWith({defaults: '{"length": 5}'});
   });
 
   it('locks the declared settings but keeps pins editable', () => {

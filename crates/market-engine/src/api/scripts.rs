@@ -54,7 +54,9 @@ fn window(pairs: Vec<(String, String)>) -> Result<(u64, u64), V1Error> {
 }
 
 /// Returns the Python `ScriptList` JSON of stored version `rows` read with
-/// `limit` from `offset`.
+/// `limit` from `offset`. `rust_enabled` reports the build sandbox next to
+/// the Docker runner: tenant Rust source runs through the Wasm paths, so
+/// the Terminal shows it as runnable without the Docker runtime.
 fn script_list(host: &ScriptsHost, rows: &[String], limit: u64, offset: u64) -> Response {
     let next = if rows.len() as u64 == limit {
         (offset + limit).to_string()
@@ -62,9 +64,10 @@ fn script_list(host: &ScriptsHost, rows: &[String], limit: u64, offset: u64) -> 
         "null".to_owned()
     };
     raw_json(format!(
-        "{{\"scripts\":[{}],\"runtime_enabled\":{},\"next_offset\":{next}}}",
+        "{{\"scripts\":[{}],\"runtime_enabled\":{},\"rust_enabled\":{},\"next_offset\":{next}}}",
         rows.join(","),
-        host.docker.enabled()
+        host.docker.enabled(),
+        host.rust.enabled()
     ))
 }
 

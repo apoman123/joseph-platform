@@ -7,9 +7,9 @@
 /**
  * @fileoverview Pure helpers of the script editor that need no editor
  * view: where a `ScriptDiagnostic` lands in a document, the outline of a
- * Python or Pine source, the line and column of an offset, and the editor
- * keys built from the keymap contract's `editor` and `editorText` focus
- * contexts.
+ * Python, Pine or Rust source, the line and column of an offset, and the
+ * editor keys built from the keymap contract's `editor` and `editorText`
+ * focus contexts.
  */
 
 import type {ScriptDiagnostic} from '@joseph/contracts';
@@ -178,6 +178,62 @@ export function pineOutline(source: string): OutlineEntry[] {
     if (match && !/^(if|for|while|switch|else|import)\b/.test(text)) {
       out.push({name: match[1] ?? '', kind: 'variable', line, depth: 0});
     }
+  });
+  return out;
+}
+
+/**
+ * Lists the structs, enums, traits, impls, functions and top-level
+ * constants of a Rust source; a method of an `impl` nests one level under
+ * it by its indentation.
+ * @param source Rust source.
+ * @return Entries in source order.
+ */
+export function rustOutline(source: string): OutlineEntry[] {
+  const out: OutlineEntry[] = [];
+  // Optional visibility and safety modifiers, then the item keyword and
+  // its name; `const fn` consumes `const` as a modifier, a plain `const`
+  // item backtracks into the keyword.
+  const item =
+    /^(?:pub(?:\([^)]*\))?\s+)?(?:(?:async|unsafe|default|const|extern\s+"[^"]*")\s+)*(struct|enum|trait|fn|const|static)\s+(?:<[^>]*>\s+)?(?:mut\s+)?([A-Za-z_]\w*)/;
+  // An `impl` header: its target type, the `for` side skipped.
+  const impl =
+    /^impl(?:<[^>]*>)?\s+(?:[A-Za-z_][\w.]*\s+for\s+)?([A-Za-z_][\w.]*)/;
+  source.split(/\r\n|\r|\n/).forEach((text, index) => {
+    const indent = text.match(/^\s*/)?.[0].length ?? 0;
+    const line = text.trimStart();
+    const block = impl.exec(line);
+    if (block && line.endsWith('{')) {
+      out.push({
+        name: `impl ${block[1] ?? ''}`,
+        kind: 'declaration',
+        line: index + 1,
+        depth: 0,
+      });
+      return;
+    }
+    const match = item.exec(line);
+    if (!match) return;
+    const [, keyword, name = ''] = match;
+    if (keyword === 'fn') {
+      out.push({
+        name,
+        kind: 'function',
+        line: index + 1,
+        depth: indent > 0 ? 1 : 0,
+      });
+      return;
+    }
+    if (keyword === 'const' || keyword === 'static') {
+      out.push({name, kind: 'variable', line: index + 1, depth: 0});
+      return;
+    }
+    out.push({
+      name,
+      kind: keyword === 'struct' ? 'class' : 'type',
+      line: index + 1,
+      depth: 0,
+    });
   });
   return out;
 }

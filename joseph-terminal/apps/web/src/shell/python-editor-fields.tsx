@@ -29,6 +29,8 @@ export interface ScriptIdentityFieldsProps {
   overlay: boolean;
   /** Whether the active tab is Pine. */
   pine: boolean;
+  /** Whether the active tab is Rust. */
+  rust: boolean;
   /** Saved version the active tab edits, or null. */
   saved: ScriptVersion | null;
   /** Script slug of the active tab. */
@@ -48,10 +50,13 @@ export function ScriptIdentityFields({
   name,
   overlay,
   pine,
+  rust,
   saved,
   slug,
   update,
 }: ScriptIdentityFieldsProps): ReactElement {
+  // A Pine or Rust script's name and overlay come from its declaration.
+  const declaredName = declared !== null || pine || rust;
   return (
     <div className={styles.fields}>
       <label className={styles.field}>
@@ -68,8 +73,14 @@ export function ScriptIdentityFields({
         <input
           className="j-input"
           value={name}
-          readOnly={declared !== null || pine}
-          title={pine ? 'The declaration statement’s title' : undefined}
+          readOnly={declaredName}
+          title={
+            pine
+              ? 'The declaration statement’s title'
+              : rust
+                ? 'The module declaration’s title'
+                : undefined
+          }
           onChange={event => void update({name: event.target.value})}
         />
       </label>
@@ -78,14 +89,14 @@ export function ScriptIdentityFields({
         <input
           className="j-input"
           readOnly
-          value={pine ? `Pine ${kind}` : kind}
+          value={pine ? `Pine ${kind}` : rust ? `Rust ${kind}` : kind}
         />
       </label>
       <label className="j-check">
         <input
           type="checkbox"
           checked={overlay}
-          disabled={declared !== null || pine}
+          disabled={declaredName}
           onChange={event => void update({overlay: event.target.checked})}
         />
         Overlay price chart
@@ -106,6 +117,8 @@ export interface ScriptSettingsFieldsProps {
   pine: boolean;
   /** Other timeframes and symbols as JSON text. */
   requests: string;
+  /** Whether the active tab is Rust. */
+  rust: boolean;
   /** Changes fields of the active tab. */
   update: (patch: Partial<ScriptTab>) => void;
 }
@@ -121,6 +134,7 @@ export function ScriptSettingsFields({
   libraries,
   pine,
   requests,
+  rust,
   update,
 }: ScriptSettingsFieldsProps): ReactElement {
   return (
@@ -137,23 +151,27 @@ export function ScriptSettingsFields({
           />
         </label>
       )}
-      <label className={styles.field}>
-        {pine
-          ? 'Library pins by import path (JSON)'
-          : 'Pinned libraries (JSON)'}
-        <textarea
-          className="j-input"
-          placeholder={
-            pine
-              ? '{"me/BandMath/2": {"script_id": "band-math", "version": 2}}'
-              : '{"math": {"script_id": "math-tools", "version": 1}}'
-          }
-          value={libraries}
-          onChange={event => void update({libraries: event.target.value})}
-          rows={4}
-        />
-      </label>
-      {!pine && (
+      {/* A Rust guest imports the script SDK alone; the engine refuses
+          library pins and cross-symbol requests. */}
+      {!rust && (
+        <label className={styles.field}>
+          {pine
+            ? 'Library pins by import path (JSON)'
+            : 'Pinned libraries (JSON)'}
+          <textarea
+            className="j-input"
+            placeholder={
+              pine
+                ? '{"me/BandMath/2": {"script_id": "band-math", "version": 2}}'
+                : '{"math": {"script_id": "math-tools", "version": 1}}'
+            }
+            value={libraries}
+            onChange={event => void update({libraries: event.target.value})}
+            rows={4}
+          />
+        </label>
+      )}
+      {!pine && !rust && (
         <label className={styles.field}>
           Other timeframes / symbols (JSON)
           <textarea

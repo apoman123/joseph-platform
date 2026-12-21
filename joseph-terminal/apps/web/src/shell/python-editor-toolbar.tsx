@@ -96,12 +96,17 @@ export function ScriptEditorToolbar({
           value={newLanguage}
           onChange={event =>
             void setNewLanguage(
-              event.target.value === 'pine' ? 'pine' : 'python'
+              event.target.value === 'pine'
+                ? 'pine'
+                : event.target.value === 'rust'
+                  ? 'rust'
+                  : 'python'
             )
           }
         >
           <option value="python">Python</option>
           <option value="pine">Pine Script v6</option>
+          <option value="rust">Rust</option>
         </select>
       </label>
       {PYTHON_KINDS.map(role => (
@@ -109,7 +114,12 @@ export function ScriptEditorToolbar({
           key={role}
           type="button"
           className="j-btn"
-          disabled={busy}
+          disabled={busy || (newLanguage === 'rust' && role === 'library')}
+          title={
+            newLanguage === 'rust' && role === 'library'
+              ? 'Rust scripts have no library role'
+              : undefined
+          }
           onClick={() => void fresh(role, newLanguage)}
         >
           New {role}

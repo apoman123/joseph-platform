@@ -224,10 +224,10 @@ function IndicatorLibrary({
     (plugins ?? []).filter(info => info.origin === category && info.category)
   ).map(([name]) => name);
   // Languages the filter offers: what this category's items provide, plus
-  // the languages it can grow. Pine scripts are owned tenant versions that
-  // never enter the catalog, so every catalog-backed category offers Pine
-  // (its empty state points at the import path) and My scripts offers
-  // Python and Pine.
+  // the languages it can grow. Pine and Rust scripts are owned tenant
+  // versions that never enter the catalog, so every catalog-backed category
+  // offers Pine (its empty state points at the import path) and My scripts
+  // offers Python, Pine and Rust.
   const languages = scriptLanguages(
     (plugins ?? []).filter(info =>
       category === 'collection'
@@ -241,7 +241,9 @@ function IndicatorLibrary({
           LISTED_KINDS.includes(script.kind)
         )
       : [],
-    category === 'scripts' ? (['python', 'pine'] as const) : LANGUAGE_ORDER
+    category === 'scripts'
+      ? (['python', 'pine', 'rust'] as const)
+      : LANGUAGE_ORDER
   );
   const matches = (plugins ?? []).filter(info => {
     if (category === 'scripts') return false;
@@ -727,7 +729,9 @@ function IndicatorLibrary({
                         ? category === 'scripts'
                           ? 'No Pine scripts yet - import a .pine file or write one in the Pine editor.'
                           : 'Built-ins ship as Rust and Python. PineScript runs from your own scripts: import a .pine file or write one in the Pine editor, and it appears under My scripts.'
-                        : 'Try a different language or category.'
+                        : language === 'rust' && category === 'scripts'
+                          ? 'No Rust scripts yet - write one in the script editor.'
+                          : 'Try a different language or category.'
                       : category === 'scripts'
                         ? 'Indicators you write in the script editor or import appear here.'
                         : category === 'plugin'
@@ -798,7 +802,13 @@ function IndicatorLibrary({
                     <button
                       type="button"
                       className="j-btn"
-                      disabled={!owned?.runtime_enabled}
+                      disabled={
+                        // Rust source runs in the build sandbox's Wasm
+                        // runner, not in the Docker runtime.
+                        ownedLanguage(script) === 'rust'
+                          ? owned?.rust_enabled !== true
+                          : owned?.runtime_enabled !== true
+                      }
                       onClick={() => void attachPython(runtime, chart, script)}
                     >
                       Add {script.name}

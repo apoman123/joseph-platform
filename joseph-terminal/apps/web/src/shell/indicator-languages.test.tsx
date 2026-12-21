@@ -217,7 +217,7 @@ describe('indicator library languages', () => {
     runtime.flush();
   });
 
-  it('offers Python and Pine in an empty My scripts category', async () => {
+  it('offers Python, Pine and Rust in an empty My scripts category', async () => {
     const runtime = createRuntime(() => [], DEMO);
     const python = pythonState(runtime);
     vi.spyOn(python.client, 'list').mockResolvedValue({
@@ -232,12 +232,17 @@ describe('indicator library languages', () => {
       );
     expect([...select.options].map(option => option.value)).toEqual([
       '',
+      'rust',
       'python',
       'pine',
     ]);
     fireEvent.change(select, {target: {value: 'pine'}});
     expect(
       await within(dialog).findByText(/No Pine scripts yet/)
+    ).toBeVisible();
+    fireEvent.change(select, {target: {value: 'rust'}});
+    expect(
+      await within(dialog).findByText(/No Rust scripts yet/)
     ).toBeVisible();
     view.unmount();
     runtime.flush();

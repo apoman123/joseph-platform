@@ -6,7 +6,8 @@
 
 /**
  * @fileoverview The script editor's pure parts: diagnostic ranges, the
- * Python and Pine outlines and the editor keys from the keymap contract.
+ * Python, Pine and Rust outlines and the editor keys from the keymap
+ * contract.
  */
 
 import {Text} from '@codemirror/state';
@@ -20,6 +21,7 @@ import {
   lineColumn,
   pineOutline,
   pythonOutline,
+  rustOutline,
 } from './model';
 
 /** A three-line document. */
@@ -131,6 +133,57 @@ describe('outlines', () => {
       {name: 'length', kind: 'variable', line: 5, depth: 0},
       {name: 'level', kind: 'variable', line: 6, depth: 0},
       {name: 'double', kind: 'function', line: 7, depth: 0},
+    ]);
+  });
+
+  it('lists the Rust items, impls, methods and constants', () => {
+    const source = [
+      'use joseph_script_sdk::Declaration;',
+      '',
+      '/// A momentum indicator.',
+      '#[derive(Default)]',
+      'pub struct Momentum;',
+      '',
+      'pub enum Side {',
+      '    Long,',
+      '    Short,',
+      '}',
+      '',
+      'pub trait Helper {',
+      '    fn help(&self) -> f64;',
+      '}',
+      '',
+      'const LIMIT: usize = 500;',
+      '',
+      'impl Helper for Momentum {',
+      '    fn help(&self) -> f64 {',
+      '        1.0',
+      '    }',
+      '}',
+      '',
+      'impl Momentum {',
+      '    pub fn new() -> Self {',
+      '        Momentum',
+      '    }',
+      '}',
+    ].join('\n');
+    expect(rustOutline(source)).toEqual([
+      {name: 'Momentum', kind: 'class', line: 5, depth: 0},
+      {name: 'Side', kind: 'type', line: 7, depth: 0},
+      {name: 'Helper', kind: 'type', line: 12, depth: 0},
+      {name: 'help', kind: 'function', line: 13, depth: 1},
+      {name: 'LIMIT', kind: 'variable', line: 16, depth: 0},
+      {name: 'impl Momentum', kind: 'declaration', line: 18, depth: 0},
+      {name: 'help', kind: 'function', line: 19, depth: 1},
+      {name: 'impl Momentum', kind: 'declaration', line: 24, depth: 0},
+      {name: 'new', kind: 'function', line: 25, depth: 1},
+    ]);
+  });
+
+  it('reads a const function as a function, not a constant', () => {
+    const source = 'pub const fn bound(value: f64) -> f64 {\n    value\n}\n';
+    expect(rustOutline(source)).toEqual([
+      {name: 'bound', kind: 'function', line: 1, depth: 0},
     ]);
   });
 });

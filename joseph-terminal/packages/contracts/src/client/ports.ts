@@ -98,6 +98,12 @@ export interface PythonCatalog {
   scripts: ScriptVersion[];
   /** Whether the operator enabled the isolated container runtime. */
   runtime_enabled: boolean;
+  /**
+   * Whether the operator enabled the Rust script sandbox; Rust source runs
+   * through the Wasm paths, so it needs no Docker runtime. Left out by an
+   * engine without tenant Rust scripts.
+   */
+  rust_enabled?: boolean;
   /** Next bounded catalog window, or null at the end. */
   next_offset?: number | null;
 }

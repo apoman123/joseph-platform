@@ -1,0 +1,63 @@
+{
+  "schema": "python-scripts.schema.json",
+  "definition": "ScriptVersion",
+  "valid": [
+    {
+      "script_id": "momentum-probe",
+      "kind": "indicator",
+      "name": "Momentum",
+      "source": "use joseph_script_sdk::{Context, Declaration, Indicator, Script, ScriptError, export_script};\n",
+      "source_hash": "sha256:9f2b5c7d1e3a48b6c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d8e0f2a4b6",
+      "version": 1,
+      "created_at_ms": 1795538833250,
+      "language": "rust",
+      "declared": true,
+      "overlay": true,
+      "defaults": {"length": 2},
+      "inputs": {"length": {"default": 2, "title": "Length", "minimum": 1, "maximum": 500}},
+      "libraries": {},
+      "modules": {},
+      "short_title": "",
+      "description": "",
+      "category": ""
+    },
+    {
+      "script_id": "my-strategy",
+      "kind": "strategy",
+      "name": "My strategy",
+      "source": "from joseph_script import Strategy\n",
+      "source_hash": "0123456789abcdef0123456789abcdef01234567",
+      "version": 2,
+      "created_at_ms": 0
+    }
+  ],
+  "invalid": [
+    {
+      "script_id": "momentum-probe",
+      "kind": "indicator",
+      "name": "Momentum",
+      "source": "x",
+      "source_hash": "h",
+      "version": 1,
+      "created_at_ms": 0,
+      "language": "ruby"
+    },
+    {
+      "script_id": "momentum-probe",
+      "kind": "indicator",
+      "name": "Momentum",
+      "source": "x",
+      "version": 1,
+      "created_at_ms": 0
+    },
+    {
+      "script_id": "momentum-probe",
+      "kind": "wizard",
+      "name": "Momentum",
+      "source": "x",
+      "source_hash": "h",
+      "version": 1,
+      "created_at_ms": 0
+    }
+  ]
+}

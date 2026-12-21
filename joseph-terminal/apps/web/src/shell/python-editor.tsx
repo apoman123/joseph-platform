@@ -5,12 +5,12 @@
  */
 
 /**
- * @fileoverview Script editor: tabs of Python and Pine Script sources in a
- * lazily loaded code view, with diagnostics, console, outline and status
- * bar, plus simulations, market scans and alerts. A new script picks its
- * language and role; a Pine tab is checked by the Market service as it is
- * typed (debounced), saved with `language: 'pine'`, and `.pine` files are
- * imported from the file picker or dropped on the editor.
+ * @fileoverview Script editor: tabs of Python, Pine Script and Rust sources
+ * in a lazily loaded code view, with diagnostics, console, outline and
+ * status bar, plus simulations, market scans and alerts. A new script
+ * picks its language and role; a Pine tab is checked by the Market service
+ * as it is typed (debounced), saved with `language: 'pine'`, and `.pine`
+ * files are imported from the file picker or dropped on the editor.
  */
 
 'use client';
@@ -48,7 +48,12 @@ import {
 import {DEMO_RUN} from './demo-owned-scripts';
 import {shellManifest} from '../features/shell/manifest';
 import type {JumpRequest, ScriptLanguage} from './editor/code-editor';
-import {pineOutline, pythonOutline, type EditorCommand} from './editor/model';
+import {
+  pineOutline,
+  pythonOutline,
+  rustOutline,
+  type EditorCommand,
+} from './editor/model';
 import {
   ScriptIdentityFields,
   ScriptSettingsFields,
@@ -71,6 +76,7 @@ import {
   isDirty,
   newTab,
   object,
+  rustDraft,
   versionTab,
   type ImportOutcome,
   type Kind,
@@ -116,6 +122,7 @@ export function PythonEditor({
   const saved = tab.saved;
   const selectedVersion = tab.selectedVersion;
   const pine = tab.language === 'pine';
+  const rust = tab.language === 'rust';
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -221,18 +228,27 @@ export function PythonEditor({
           libraries: object(libraries) as ScriptInput['libraries'],
           expectedVersion: saved?.version ?? null,
         })
-      : {
-          script_id: slug,
-          kind,
-          name,
-          source,
-          defaults: object(defaults),
-          libraries: object(libraries) as ScriptInput['libraries'],
-          requests: object(requests) as ScriptInput['requests'],
-          overlay,
-          ...(saved ? {expected_version: saved.version} : {}),
-          ...(declared ? declaredFields(declared) : {}),
-        };
+      : rust
+        ? rustDraft({
+            slug,
+            kind,
+            name,
+            source,
+            defaults: object(defaults),
+            expectedVersion: saved?.version ?? null,
+          })
+        : {
+            script_id: slug,
+            kind,
+            name,
+            source,
+            defaults: object(defaults),
+            libraries: object(libraries) as ScriptInput['libraries'],
+            requests: object(requests) as ScriptInput['requests'],
+            overlay,
+            ...(saved ? {expected_version: saved.version} : {}),
+            ...(declared ? declaredFields(declared) : {}),
+          };
   // The draft a Pine tab is checked with as it is typed; library pins that
   // do not parse yet leave the last check in place.
   let liveDraft: ScriptInput | null = null;
@@ -345,20 +361,28 @@ export function PythonEditor({
     };
   }, [state, scan]);
   const runtimeEnabled = catalog?.runtime_enabled === true;
+  // Rust source runs through the Wasm paths, so it needs the build sandbox
+  // rather than the Docker runner.
+  const rustEnabled = catalog?.rust_enabled === true;
   const visual = kind !== 'library' && kind !== 'filter';
   const onChart = chart.studies.find(
     study => study.study_id === saved?.script_id
   );
   const dirty = isDirty(tab);
-  // DEMO keeps Pine scripts in memory; Python needs the market engine.
+  // DEMO keeps Pine scripts in memory; Python and Rust need the market engine.
   const offline = runtime.config.demo && !pine;
-  // Pine runs in the Market service itself; Python needs its runner.
-  const canRun = pine ? !runtime.config.demo : runtimeEnabled;
+  // Pine runs in the Market service itself; Rust runs in the build
+  // sandbox's Wasm runner; Python needs its Docker runner.
+  const canRun = pine
+    ? !runtime.config.demo
+    : rust
+      ? rustEnabled
+      : runtimeEnabled;
   /**
    * Returns the run request of a version on the active chart: the
-   * simulation settings only for a Python strategy. Pine strategies use
-   * their own properties and every other kind sends none, so a non-strategy
-   * run never carries backtest settings.
+   * simulation settings only for a Python or Rust strategy. Pine
+   * strategies use their own properties and every other kind sends none,
+   * so a non-strategy run never carries backtest settings.
    * @param version Saved version.
    * @return The request body.
    */
@@ -404,7 +428,9 @@ export function PythonEditor({
       }
       if (!canRun) {
         setMessage(
-          `Saved v${version.version}. Running needs JOSEPH_SCRIPT_RUNTIME=docker and the runner image.`
+          rust
+            ? `Saved v${version.version}. Running needs the Rust script sandbox: set JOSEPH_SCRIPT_RUST_DIR to a writable directory with a wasm32 toolchain (README).`
+            : `Saved v${version.version}. Running needs JOSEPH_SCRIPT_RUNTIME=docker and the runner image.`
         );
         return;
       }
@@ -505,7 +531,11 @@ export function PythonEditor({
         if (pineFiles.current) pineFiles.current.value = '';
       }
     });
-  const outline = pine ? pineOutline(source) : pythonOutline(source);
+  const outline = pine
+    ? pineOutline(source)
+    : rust
+      ? rustOutline(source)
+      : pythonOutline(source);
   const saveState = saving
     ? 'Saving…'
     : dirty
@@ -563,10 +593,14 @@ export function PythonEditor({
       />
       <p className={styles.notice}>
         {runtime.config.demo
-          ? 'DEMO keeps Pine scripts for this session and checks them with the editor; connect the market engine to compile them fully, to run them and for Python. DEMO never fabricates executed script results.'
-          : runtimeEnabled
-            ? 'Isolated Python runtime enabled · closed bars · strategy fills are simulations. Live notifications require an explicitly enabled alert job.'
-            : 'Authoring is available. Execution requires JOSEPH_SCRIPT_RUNTIME=docker and the prebuilt runner image (README).'}{' '}
+          ? 'DEMO keeps Pine scripts for this session and checks them with the editor; connect the market engine to compile them fully, to run them and for Python and Rust. DEMO never fabricates executed script results.'
+          : rust
+            ? rustEnabled
+              ? 'Rust script sandbox enabled · closed bars · strategy fills are simulations. Live notifications require an explicitly enabled alert job.'
+              : 'Authoring is available. Running Rust needs the Rust script sandbox: set JOSEPH_SCRIPT_RUST_DIR to a writable directory with a wasm32 toolchain (README).'
+            : runtimeEnabled
+              ? 'Isolated Python runtime enabled · closed bars · strategy fills are simulations. Live notifications require an explicitly enabled alert job.'
+              : 'Authoring is available. Execution requires JOSEPH_SCRIPT_RUNTIME=docker and the prebuilt runner image (README).'}{' '}
         {chart.instrument_id} · {chart.timeframe}
       </p>
       {pine && (
@@ -598,6 +632,7 @@ export function PythonEditor({
         name={name}
         overlay={overlay}
         pine={pine}
+        rust={rust}
         saved={saved}
         slug={slug}
         update={update}
@@ -617,7 +652,11 @@ export function PythonEditor({
               onClick={() => void setActiveId(item.id)}
             >
               {item.name}
-              {item.language === 'pine' ? ' (Pine)' : ''}
+              {item.language === 'pine'
+                ? ' (Pine)'
+                : item.language === 'rust'
+                  ? ' (Rust)'
+                  : ''}
               {isDirty(item) && (
                 <span className={styles.dirty} aria-label="unsaved">
                   {' ●'}
@@ -654,7 +693,7 @@ export function PythonEditor({
         <span>
           Ln {cursor.line}, Col {cursor.column}
         </span>
-        <span>{pine ? 'Pine Script v6' : 'Python'}</span>
+        <span>{pine ? 'Pine Script v6' : rust ? 'Rust' : 'Python'}</span>
         <span data-testid="save-state">{saveState}</span>
         {checkState !== null && (
           <span data-testid="check-state">{checkState}</span>
@@ -680,6 +719,7 @@ export function PythonEditor({
         libraries={libraries}
         pine={pine}
         requests={requests}
+        rust={rust}
         update={update}
       />
       <ScriptActionBar
@@ -728,7 +768,7 @@ export function PythonEditor({
           maximum={maximum}
           run={run}
           runtime={runtime}
-          runtimeEnabled={runtimeEnabled}
+          runtimeEnabled={rust ? rustEnabled : runtimeEnabled}
           scan={scan}
           setHistory={setHistory}
           setMarket={setMarket}
@@ -748,7 +788,7 @@ export function PythonEditor({
           load={load}
           setMessage={setMessage}
           run={run}
-          runtimeEnabled={runtimeEnabled}
+          runtimeEnabled={rust ? rustEnabled : runtimeEnabled}
           setTargets={setTargets}
           state={state}
           subscriptions={subscriptions}

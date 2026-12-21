@@ -82,7 +82,6 @@ export function ScriptWorkbench({
   tab,
   update,
 }: ScriptWorkbenchProps): ReactElement {
-  const pine = tab.language === 'pine';
   return (
     <div className={styles.workbench} data-sidebar={sidebar}>
       {sidebar && (
@@ -121,7 +120,13 @@ export function ScriptWorkbench({
             language={tab.language}
             diagnostics={tab.diagnostics}
             keys={EDITOR_KEYS}
-            label={pine ? 'Pine source' : 'Python source'}
+            label={
+              tab.language === 'pine'
+                ? 'Pine source'
+                : tab.language === 'rust'
+                  ? 'Rust source'
+                  : 'Python source'
+            }
             jump={jump}
             onChange={text => void update({source: text})}
             onCursor={(line, column) => void setCursor({line, column})}

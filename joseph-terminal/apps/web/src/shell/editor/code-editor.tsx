@@ -7,10 +7,11 @@
 /**
  * @fileoverview The script editor's code view: CodeMirror 6 with line
  * numbers, the active line, bracket matching, auto-indent, comment toggling,
- * completion, Python or Pine highlighting in the Terminal's theme colors,
- * and error marks (gutter and underline) from server diagnostics. Its keys
- * come from the keymap contract's `editorText` focus context. The shell
- * loads this module lazily, so CodeMirror stays out of the first bundle.
+ * completion, Python, Pine or Rust highlighting in the Terminal's theme
+ * colors, and error marks (gutter and underline) from server diagnostics.
+ * Its keys come from the keymap contract's `editorText` focus context. The
+ * shell loads this module lazily, so CodeMirror stays out of the first
+ * bundle.
  */
 
 'use client';
@@ -25,6 +26,7 @@ import {
   insertTab,
   toggleComment,
 } from '@codemirror/commands';
+import {rust} from '@codemirror/lang-rust';
 import {pythonLanguage, python} from '@codemirror/lang-python';
 import {
   HighlightStyle,
@@ -53,7 +55,7 @@ import {josephScriptCompletions} from './python-api';
 import {diagnosticRange, type EditorCommand, type EditorKey} from './model';
 
 /** Source language of an editor tab. */
-export type ScriptLanguage = 'python' | 'pine';
+export type ScriptLanguage = 'python' | 'pine' | 'rust';
 
 /** A request to move the cursor; a new `seq` moves it again. */
 export interface JumpRequest {
@@ -203,6 +205,7 @@ const THEME = EditorView.theme({
  */
 function languageExtension(language: ScriptLanguage): Extension {
   if (language === 'pine') return [pine(), indentUnit.of('    ')];
+  if (language === 'rust') return [rust(), indentUnit.of('    ')];
   return [
     python(),
     pythonLanguage.data.of({autocomplete: josephScriptCompletions}),
