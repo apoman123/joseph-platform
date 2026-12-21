@@ -30,7 +30,10 @@ import {
   type MarketDataClient,
   type MarketSnapshot,
   type MarketSnapshotList,
+  type NewsQuery,
+  type NewsSummary,
   type OrderBook,
+  type SentimentReport,
   type SessionList,
   type SessionQuery,
   type StreamClient,
@@ -539,6 +542,35 @@ export class DemoMarketDataClient implements MarketDataClient {
    */
   async getSessions(query: SessionQuery): Promise<SessionList> {
     return demoSessionList(query);
+  }
+
+  /**
+   * Refuses the licensed news feed: the headlines come from the
+   * market engine's Marketaux subscription, and DEMO has no engine and
+   * no licensed provider to read them from. DEMO never fabricates
+   * headlines attributed to real publishers.
+   * @param query Ticker, category and article limit the caller asked for.
+   * @return Rejected promise without fabricated articles.
+   * @throws Error explaining that the market engine must be connected.
+   */
+  async getNews(query?: NewsQuery): Promise<NewsSummary> {
+    throw new Error(
+      `Licensed news for ${query?.symbol ?? 'the category feed'} comes from the market engine's Marketaux feed; connect the market engine (with JOSEPH_MARKETAUX_API_KEY set) to read news. DEMO mode does not fabricate headlines.`
+    );
+  }
+
+  /**
+   * Refuses the sentiment verdict: the article scores come from the
+   * market engine's Marketaux feed, and DEMO has no engine to read them
+   * from. DEMO never fabricates a sentiment score.
+   * @param symbol Ticker the caller asked to analyze.
+   * @return Rejected promise without a fabricated verdict.
+   * @throws Error explaining that the market engine must be connected.
+   */
+  async getSentiment(symbol: string): Promise<SentimentReport> {
+    throw new Error(
+      `News sentiment for ${symbol} comes from the market engine's Marketaux feed; connect the market engine (with JOSEPH_MARKETAUX_API_KEY set) to read sentiment. DEMO mode does not fabricate scores.`
+    );
   }
 }
 

@@ -1,0 +1,127 @@
+/*
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/* News widget layout: header with refresh, sentiment verdict, feed. */
+.panel {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.head {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.head h2 {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  margin: 0;
+}
+
+.head p {
+  margin: 0;
+}
+
+/* The refresh button spins while a request is in flight. */
+.spinner {
+  animation: news-spin 0.9s linear infinite;
+  border: 2px solid var(--fathom);
+  border-radius: 50%;
+  border-top-color: var(--chalk);
+  display: inline-block;
+  height: 12px;
+  width: 12px;
+}
+
+@keyframes news-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.verdict {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.verdict p {
+  margin: 0;
+}
+
+.verdictRow {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.posts {
+  display: grid;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.post {
+  align-items: baseline;
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* One tone dot per scored article: bullish green, bearish red. */
+.dot {
+  background: var(--haze-dim);
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  height: 7px;
+  width: 7px;
+}
+
+.dot[data-tone='bullish'] {
+  background: var(--bid);
+}
+
+.dot[data-tone='bearish'] {
+  background: var(--ask);
+}
+
+.list {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.item {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.title {
+  color: var(--chalk);
+  font-size: var(--text-md);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.title:hover {
+  color: var(--course);
+  text-decoration: underline;
+}
+
+.meta {
+  font-size: var(--text-xs);
+  margin: 0;
+}
+
+.summary {
+  font-size: var(--text-sm);
+  margin: 0;
+}

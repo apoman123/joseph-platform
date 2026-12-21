@@ -161,3 +161,18 @@ describe('DemoMarketStream', () => {
     vi.useRealTimers();
   });
 });
+
+describe('DemoMarketDataClient licensed news', () => {
+  it('refuses the news feed instead of fabricating headlines', async () => {
+    await expect(client.getNews?.({symbol: 'BTCUSD'})).rejects.toThrow(
+      /connect the market engine/i
+    );
+    await expect(client.getNews?.()).rejects.toThrow(/category feed/i);
+  });
+
+  it('refuses the sentiment verdict instead of fabricating scores', async () => {
+    await expect(client.getSentiment?.('AAPL')).rejects.toThrow(
+      /AAPL.*Marketaux feed/is
+    );
+  });
+});

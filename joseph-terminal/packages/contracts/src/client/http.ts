@@ -80,6 +80,10 @@ import type {
   ExtendedHoursQuote,
   InstrumentQuery,
   MarketDataClient,
+  NewsCategory,
+  NewsQuery,
+  NewsSummary,
+  SentimentReport,
   SessionQuery,
   SignalQuery,
   StrategyClient,
@@ -425,6 +429,36 @@ export class HttpMarketDataClient implements MarketDataClient {
    */
   getExtendedHours(symbol: string): Promise<ExtendedHoursQuote> {
     return this.http.request('GET', '/v1/quotes/extended-hours', {symbol});
+  }
+
+  /**
+   * Loads the licensed news feed (`GET /v1/news`).
+   * @param query Ticker, category and article limit; all optional.
+   * @return The feed with its articles and freshness note.
+   */
+  getNews(query: NewsQuery = {}): Promise<NewsSummary> {
+    return this.http.request('GET', '/v1/news', {
+      symbol: query.symbol,
+      category: query.category,
+      limit: query.limit,
+    });
+  }
+
+  /**
+   * Builds the news-driven sentiment verdict for one symbol
+   * (`GET /v1/news/sentiment`).
+   * @param symbol Ticker to analyze.
+   * @param category Category of the feed; the engine defaults to `all`.
+   * @return Mean score, verdict label, counts and top articles.
+   */
+  getSentiment(
+    symbol: string,
+    category?: NewsCategory
+  ): Promise<SentimentReport> {
+    return this.http.request('GET', '/v1/news/sentiment', {
+      symbol,
+      category,
+    });
   }
 
   /**

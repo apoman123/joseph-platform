@@ -288,6 +288,100 @@ export interface ExtendedHoursQuote {
   source: string;
 }
 
+/** The news category of the licensed feed: `crypto`, `stocks` or `all`. */
+export type NewsCategory = 'crypto' | 'stocks' | 'all';
+
+/** Query for the licensed news feed (`GET /v1/news`). */
+export interface NewsQuery {
+  /** Ticker filter; absent for the category feed. */
+  symbol?: string;
+  /** Category of the feed; the engine defaults to `stocks`. */
+  category?: NewsCategory;
+  /** Articles to return, 1 to 50; the engine defaults to 10. */
+  limit?: number;
+}
+
+/** One licensed news article (`NewsItem` of `GET /v1/news`). */
+export interface NewsItem {
+  /** Headline as published. */
+  title: string;
+  /** Canonical article link. */
+  url: string;
+  /** Publication timestamp text from the provider. */
+  published: string;
+  /** Cleaned description, at most 300 characters. */
+  summary: string;
+  /** Publisher name. */
+  source: string;
+}
+
+/**
+ * The licensed news feed for one symbol or category
+ * (`NewsSummary` of `GET /v1/news`). A spent Marketaux budget or a
+ * failing provider degrades to the `note` instead of failing.
+ */
+export interface NewsSummary {
+  /** Requested ticker, or null for a category feed. */
+  symbol: string | null;
+  /** Requested category. */
+  category: NewsCategory;
+  /** Articles returned. */
+  count: number;
+  /** Articles in the provider's order. */
+  items: NewsItem[];
+  /** Always `marketaux`. */
+  provider: string;
+  /** Response time, ISO 8601 UTC. */
+  timestamp: string;
+  /** Why the feed is stale or unavailable, else null. */
+  note: string | null;
+}
+
+/** One article behind the sentiment verdict (`SentimentArticle`). */
+export interface SentimentArticle {
+  /** Headline, at most 120 characters. */
+  title: string;
+  /** Canonical article link. */
+  url: string;
+  /** `bullish`, `bearish` or `neutral`. */
+  sentiment: 'bullish' | 'bearish' | 'neutral';
+  /** Publisher name. */
+  source: string;
+  /** Publication timestamp text from the provider. */
+  published: string;
+}
+
+/**
+ * The news-driven sentiment verdict for one symbol
+ * (`SentimentReport` of `GET /v1/news/sentiment`).
+ */
+export interface SentimentReport {
+  /** Upper-case ticker that was analyzed. */
+  symbol: string;
+  /** Mean article score in [-1, 1], rounded to three decimals. */
+  sentiment_score: number;
+  /** Verdict for the score, e.g. `Strongly Bullish`. */
+  sentiment_label: string;
+  /** Articles scored. */
+  posts_analyzed: number;
+  /** Articles scoring above 0.05. */
+  bullish_count: number;
+  /** Articles scoring below -0.05. */
+  bearish_count: number;
+  /** Articles within [-0.05, 0.05]. */
+  neutral_count: number;
+  /** First five articles with their own sentiment. */
+  top_posts: SentimentArticle[];
+  /** Provider attribution labels. */
+  sources: string[];
+  /** Always `marketaux`. */
+  provider: string;
+  /** Response time, ISO 8601 UTC. */
+  timestamp: string;
+  /** Why the feed is stale or unavailable, else null. */
+  note: string | null;
+}
+
 /** Read-only public market data and backend indicator outputs. */
 export interface MarketDataClient {
   /**
@@ -330,6 +424,28 @@ export interface MarketDataClient {
    * @return The session prices with the derived market state.
    */
   getExtendedHours?(symbol: string): Promise<ExtendedHoursQuote>;
+  /**
+   * Loads the licensed news feed for a symbol or category
+   * (`GET /v1/news`). Optional: without it the terminal shows no news
+   * widget. An engine without a Marketaux token answers 503
+   * `VENUE_UNAVAILABLE`; a spent daily budget or a failing provider
+   * degrades to the report's `note`.
+   * @param query Ticker, category and article limit; all optional.
+   * @return The feed with its articles and freshness note.
+   */
+  getNews?(query?: NewsQuery): Promise<NewsSummary>;
+  /**
+   * Builds the news-driven sentiment verdict for one symbol
+   * (`GET /v1/news/sentiment`). Optional: without it the news widget
+   * shows the feed only.
+   * @param symbol Ticker to analyze, at most 16 ticker-shaped characters.
+   * @param category Category of the feed; the engine defaults to `all`.
+   * @return Mean score, verdict label, counts and top articles.
+   */
+  getSentiment?(
+    symbol: string,
+    category?: NewsCategory
+  ): Promise<SentimentReport>;
   /**
    * Fetches the reconciled order book.
    * @param instrumentId Canonical instrument id.

@@ -18,6 +18,7 @@ import {
   toolFeatures,
 } from '../features/drawing/drawing-feature';
 import {marketInfoFeature} from '../features/market-info/market-info-feature';
+import {NEWS_FEATURE} from '../features/news';
 import {MULTI_BACKTEST_FEATURE} from '../features/multi-backtest';
 import {PORTFOLIO_FEATURE} from '../features/portfolio';
 import {SCREENER_FEATURE} from '../features/screener';
@@ -62,6 +63,7 @@ export function shellFeatures(runtime: TerminalRuntime): WebFeature[] {
     drawingFeature(runtime),
     ...toolFeatures(runtime),
     marketInfoFeature(),
+    NEWS_FEATURE,
     dataHealthFeature(),
     pythonFeature(runtime),
     pineLogsFeature(runtime),
