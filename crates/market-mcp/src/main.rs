@@ -10,11 +10,13 @@ use joseph_market_mcp::{
     client::ApiClient,
     confirm::ConfirmationPolicy,
     gate::Grants,
+    grants::{self, GrantVerifier},
     http::{self, HttpOptions, MCP_PATH},
     serve_stdio,
     server::{Settings, Shared},
 };
-use std::{env, net::SocketAddr, process::ExitCode, time::Duration};
+use joseph_market_store::ConnectionStore;
+use std::{env, net::SocketAddr, process::ExitCode, sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
 
 /// Environment variable holding the tenant token for stdio mode.
@@ -75,7 +77,8 @@ enum Confirm {
 enum Transport {
     /// Serve one session over stdin/stdout using JOSEPH_MCP_USER_TOKEN.
     Stdio,
-    /// Serve Streamable HTTP at /mcp; each request sends its own bearer token.
+    /// Serve Streamable HTTP at /mcp; each request presents its own
+    /// connection grant.
     Http {
         /// Listen address. Non-loopback addresses need --allow-remote.
         #[arg(long, default_value = "127.0.0.1:8765")]
@@ -154,6 +157,30 @@ async fn run(options: Options) -> Result<(), String> {
                     "{bind} is not a loopback address; pass --allow-remote to listen on it"
                 ));
             }
+            // The HTTP transport verifies connection grants, so it reads
+            // the same database the Market service issues and revokes
+            // them in, and resolves them to the configured user
+            // identities.
+            let database_url = env::var("JOSEPH_RUST_DATABASE_URL")
+                .unwrap_or_default()
+                .trim()
+                .to_owned();
+            if database_url.is_empty() {
+                return Err("the HTTP transport verifies connection grants; set \
+                     JOSEPH_RUST_DATABASE_URL to the Market database"
+                    .into());
+            }
+            let store: Arc<dyn ConnectionStore> = Arc::new(
+                joseph_market_store::SqlConnections::connect(&database_url)
+                    .await
+                    .map_err(|error| error.to_string())?,
+            );
+            let dev_tokens =
+                grants::parse_dev_tokens(&env::var("JOSEPH_RUST_DEV_TOKENS").unwrap_or_default())
+                    .map_err(|error| error.to_string())?;
+            let grants = GrantVerifier::from_env(store, dev_tokens)
+                .await
+                .map_err(|error| error.to_string())?;
             let shutdown = CancellationToken::new();
             let router = http::router(
                 shared,
@@ -161,6 +188,7 @@ async fn run(options: Options) -> Result<(), String> {
                     allowed_hosts,
                     allowed_origins,
                 },
+                Arc::new(grants),
                 shutdown.clone(),
             );
             let listener = tokio::net::TcpListener::bind(bind)

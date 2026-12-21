@@ -1,21 +1,32 @@
 // SPDX-License-Identifier: MIT
 //! The Streamable HTTP transport at `/mcp`.
 //!
-//! Every request must carry `Authorization: Bearer <tenant token>`; the
-//! token is forwarded to the Market API and never stored. A legacy session
-//! (`Mcp-Session-Id`) is bound to the fingerprint of the token that opened
-//! it, so a reconnecting client resumes its session, including SSE replay
-//! with `Last-Event-ID`, while a different credential is refused. Requests on
-//! protocol `2026-07-28` carry no session and are independent. `Host` and
-//! `Origin` are validated against allowlists to stop DNS rebinding.
+//! Every request must carry `Authorization: Bearer <token>`, and the token
+//! must be a connection grant: an audience-bound, revocable HS256 JWT the
+//! Market service issues ([`crate::grants`]), verified here against the
+//! grant store. Ordinary Market API tokens are refused, like the Python
+//! `/mcp`, which accepts only connection grants. A verified grant carries
+//! the write/trade scopes of the connection and resolves to the stored
+//! upstream user credential of its owner, which the server forwards to the
+//! Market API; the raw MCP bearer never leaves this process. A legacy
+//! session (`Mcp-Session-Id`) is bound to the fingerprint of the
+//! credential that opened it, so a reconnecting client resumes its
+//! session, including SSE replay with `Last-Event-ID`, while a different
+//! credential is refused. Requests on protocol `2026-07-28` carry no
+//! session and are independent. `Host` and `Origin` are validated against
+//! allowlists to stop DNS rebinding.
 
-use crate::server::{Credential, JosephServer, Shared, bearer};
+use crate::{
+    grants::GrantVerifier,
+    server::{Credential, JosephServer, Shared, bearer},
+};
 use axum::{
     Json, Router,
     extract::{Request, State},
     http::{HeaderValue, Method, StatusCode, header::WWW_AUTHENTICATE},
     middleware::{self, Next},
     response::{IntoResponse, Response},
+    routing::get,
 };
 use rmcp::transport::{
     StreamableHttpServerConfig, StreamableHttpService,
@@ -65,8 +76,16 @@ struct Bindings {
 }
 
 /// Returns the router serving MCP at [`MCP_PATH`] over `shared` state with
-/// `options`; cancelling `shutdown` closes every session.
-pub fn router(shared: Arc<Shared>, options: &HttpOptions, shutdown: CancellationToken) -> Router {
+/// `options`, verifying every connection grant with `grants`; cancelling
+/// `shutdown` closes every session. The public protected-resource metadata
+/// the refusals reference is served beside the endpoint, like the Python
+/// SDK's.
+pub fn router(
+    shared: Arc<Shared>,
+    options: &HttpOptions,
+    grants: Arc<GrantVerifier>,
+    shutdown: CancellationToken,
+) -> Router {
     let mut hosts = vec![
         "localhost".to_owned(),
         "127.0.0.1".to_owned(),
@@ -86,29 +105,88 @@ pub fn router(shared: Arc<Shared>, options: &HttpOptions, shutdown: Cancellation
         Arc::new(LocalSessionManager::default()),
         config,
     );
+    let metadata_url = grants.resource_metadata_url();
+    let wellknown_path = grants.wellknown_path();
+    let resource = grants.resource().to_owned();
     Router::new()
         .nest_service(MCP_PATH, service)
+        .route(
+            &wellknown_path,
+            get(move || {
+                let resource = resource.clone();
+                async move {
+                    Json(json!({
+                        "resource": resource,
+                        "scopes_supported": ["read", "write", "trade"],
+                        "bearer_methods_supported": ["header"],
+                        "resource_name": "Joseph MCP (manual bearer grants)",
+                    }))
+                }
+            }),
+        )
         .layer(middleware::from_fn_with_state(
-            Bindings::default(),
+            Transport {
+                bindings: Bindings::default(),
+                grants,
+                metadata_url,
+            },
             authenticate,
         ))
 }
 
-/// Requires a bearer token on `request` and enforces its session binding
-/// before passing it to `next`; records new sessions and forgets deleted ones.
-async fn authenticate(State(bindings): State<Bindings>, request: Request, next: Next) -> Response {
+/// State of the HTTP transport: the session bindings and the grant
+/// verifier of the `/mcp` requests.
+#[derive(Clone)]
+struct Transport {
+    /// Session-to-credential bindings shared by all requests.
+    bindings: Bindings,
+    /// Verifier of the connection grants.
+    grants: Arc<GrantVerifier>,
+    /// Absolute protected-resource metadata URL of the refusals.
+    metadata_url: String,
+}
+
+/// Verifies the connection grant of every `/mcp` request and stores the
+/// resolved identity in the request extensions; the well-known metadata
+/// passes through unauthenticated, exactly like the Python SDK guards
+/// only the streamable application. Requires the `read` scope and refuses
+/// anything that is not a verified, unrevoked, audience-bound grant —
+/// an ordinary Market API token included. The session binding of a legacy
+/// session still binds to the fingerprint of the credential that opened
+/// it; records new sessions and forgets deleted ones.
+async fn authenticate(
+    State(transport): State<Transport>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    let path = request.uri().path();
+    if path != MCP_PATH && !path.starts_with(&format!("{MCP_PATH}/")) {
+        return next.run(request).await;
+    }
     let Some(token) = bearer(request.headers()) else {
-        let mut response = refusal(
+        return auth_refusal(
             StatusCode::UNAUTHORIZED,
-            "permission_denied",
-            "Send the tenant's Market API token as Authorization: Bearer <token>.",
+            "invalid_token",
+            "Authentication required",
+            &transport.metadata_url,
         );
-        response.headers_mut().insert(
-            WWW_AUTHENTICATE,
-            HeaderValue::from_static("Bearer realm=\"joseph-mcp\""),
-        );
-        return response;
     };
+    let Some(verified) = transport.grants.verify(&token).await else {
+        return auth_refusal(
+            StatusCode::UNAUTHORIZED,
+            "invalid_token",
+            "Authentication required",
+            &transport.metadata_url,
+        );
+    };
+    if !verified.scopes.iter().any(|scope| scope == "read") {
+        return auth_refusal(
+            StatusCode::FORBIDDEN,
+            "insufficient_scope",
+            "Required scope: read",
+            &transport.metadata_url,
+        );
+    }
     let principal: [u8; 32] = Sha256::digest(token.as_bytes()).into();
     let session = request
         .headers()
@@ -116,7 +194,7 @@ async fn authenticate(State(bindings): State<Bindings>, request: Request, next: 
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
     if let Some(id) = &session {
-        let mut sessions = bindings.lock();
+        let mut sessions = transport.bindings.lock();
         match sessions.get_mut(id) {
             Some(binding) if binding.principal == principal => binding.last_seen = Instant::now(),
             Some(_) => {
@@ -135,6 +213,7 @@ async fn authenticate(State(bindings): State<Bindings>, request: Request, next: 
             }
         }
     }
+    request.extensions_mut().insert(verified);
     let deleting = request.method() == Method::DELETE;
     let response = next.run(request).await;
     match session {
@@ -145,7 +224,7 @@ async fn authenticate(State(bindings): State<Bindings>, request: Request, next: 
                 .and_then(|value| value.to_str().ok())
             {
                 let now = Instant::now();
-                let mut sessions = bindings.lock();
+                let mut sessions = transport.bindings.lock();
                 sessions.retain(|_, row| now.duration_since(row.last_seen) < BINDING_IDLE);
                 sessions.insert(
                     id.to_owned(),
@@ -157,7 +236,7 @@ async fn authenticate(State(bindings): State<Bindings>, request: Request, next: 
             }
         }
         Some(id) if deleting && response.status().is_success() => {
-            bindings.lock().remove(&id);
+            transport.bindings.lock().remove(&id);
         }
         Some(_) => {}
     }
@@ -180,4 +259,25 @@ fn refusal(status: StatusCode, kind: &str, message: &str) -> Response {
         Json(json!({"error": {"kind": kind, "message": message}})),
     )
         .into_response()
+}
+
+/// Returns the Python SDK's bearer refusal: the JSON error body and the
+/// `WWW-Authenticate` header with the resource metadata URL, as the
+/// engine's `/mcp` endpoint refuses them.
+fn auth_refusal(
+    status: StatusCode,
+    error: &str,
+    description: &str,
+    metadata_url: &str,
+) -> Response {
+    let mut response =
+        Json(json!({"error": error, "error_description": description})).into_response();
+    *response.status_mut() = status;
+    let www_authenticate = format!(
+        "Bearer error=\"{error}\", error_description=\"{description}\", resource_metadata=\"{metadata_url}\""
+    );
+    if let Ok(value) = HeaderValue::from_str(&www_authenticate) {
+        response.headers_mut().insert(WWW_AUTHENTICATE, value);
+    }
+    response
 }

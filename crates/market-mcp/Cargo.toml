@@ -13,9 +13,11 @@ path = "src/main.rs"
 axum.workspace = true
 base64 = "0.22"
 clap = { version = "4.5.50", features = ["derive", "env"] }
+joseph-market-store = { path = "../market-store" }
 jsonschema = { version = "0.64", default-features = false, features = ["arbitrary-precision"] }
 rand = "0.9"
 reqwest.workspace = true
+ring.workspace = true
 rmcp = { version = "3.12", default-features = false, features = ["elicitation", "server", "transport-io", "transport-streamable-http-server"] }
 serde.workspace = true
 serde_json.workspace = true

@@ -4,8 +4,10 @@
 //! The server exposes the same tools, resources and prompts as the Python
 //! server in `joseph-market-engine/src/joseph/mcp`, derived from the same
 //! OpenAPI contracts, and forwards each call to the fixed upstream origin
-//! with the calling tenant's bearer token. It never talks to market data
-//! providers or brokers directly.
+//! with the calling tenant's credential: an ordinary user token on stdio,
+//! and on Streamable HTTP the stored user token a verified connection
+//! grant ([`grants`]) resolves to, never the raw MCP bearer. It never
+//! talks to market data providers or brokers directly.
 //!
 //! Transports: stdio ([`serve_stdio`]) and Streamable HTTP
 //! ([`http::router`]), both built on the official `rmcp` SDK.
@@ -15,6 +17,7 @@ pub mod client;
 pub mod confirm;
 pub mod error;
 pub mod gate;
+pub mod grants;
 pub mod http;
 pub mod resources;
 pub mod server;

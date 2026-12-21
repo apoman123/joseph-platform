@@ -10,13 +10,17 @@ use axum::{
     http::{HeaderMap, StatusCode, header::RETRY_AFTER},
     response::{IntoResponse, Response},
 };
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use joseph_market_mcp::{
     catalog::Catalog,
     client::ApiClient,
     confirm::ConfirmationPolicy,
     gate::Grants,
+    grants::{DevToken, GrantVerifier},
     server::{Credential, JosephServer, Settings, Shared},
 };
+use joseph_market_store::{ConnectionRecord, ConnectionStore, MemoryConnections};
+use ring::hmac;
 use rmcp::ServiceExt;
 use serde_json::{Value, json};
 use std::{
@@ -24,7 +28,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     },
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
@@ -324,4 +328,116 @@ pub fn inline_meta(capabilities: Value) -> Value {
         "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "1"},
         "io.modelcontextprotocol/clientCapabilities": capabilities,
     })
+}
+
+/// Fixture signing material of the test grants, at least 32 bytes.
+pub const GRANT_KEY: &str = "test-grant-key-0123456789abcdef0123456789abcdef";
+/// Fixture resource URL of the test grants.
+pub const GRANT_RESOURCE: &str = "http://localhost:8000/mcp";
+
+/// Returns the current UTC epoch seconds.
+pub fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs() as i64)
+}
+
+/// Returns the configured identities the test grants resolve to: the
+/// first tenant's grant to [`TOKEN`], the second's to `tenant-b-token`.
+pub fn dev_tokens() -> Vec<DevToken> {
+    vec![
+        DevToken {
+            token: TOKEN.to_owned(),
+            tenant_id: "t1".to_owned(),
+            user_id: "u1".to_owned(),
+        },
+        DevToken {
+            token: "tenant-b-token".to_owned(),
+            tenant_id: "t2".to_owned(),
+            user_id: "u2".to_owned(),
+        },
+    ]
+}
+
+/// Signs one HS256 JWT with `key` for `resource`, `connection_id`,
+/// `tenant_id`/`user_id` and `scopes`, expiring at `expires_at`.
+pub fn sign_jwt(
+    key: &str,
+    resource: &str,
+    connection_id: &str,
+    tenant_id: &str,
+    user_id: &str,
+    scopes: &[&str],
+    expires_at: i64,
+) -> String {
+    let scope = scopes
+        .iter()
+        .map(|scope| format!("\"{scope}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    let payload = format!(
+        "{{\"iss\":\"{resource}\",\"aud\":\"{resource}\",\"sub\":\"{user_id}\",\"tenant_id\":\"{tenant_id}\",\"jti\":\"{connection_id}\",\"scope\":[{scope}],\"iat\":{},\"exp\":{}}}",
+        now(),
+        expires_at
+    );
+    let header = URL_SAFE_NO_PAD.encode(b"{\"alg\":\"HS256\",\"typ\":\"JWT\"}");
+    let claims = URL_SAFE_NO_PAD.encode(payload.as_bytes());
+    let signing_input = format!("{header}.{claims}");
+    let tag = hmac::sign(
+        &hmac::Key::new(hmac::HMAC_SHA256, key.as_bytes()),
+        signing_input.as_bytes(),
+    );
+    format!("{signing_input}.{}", URL_SAFE_NO_PAD.encode(tag.as_ref()))
+}
+
+/// Signs one grant JWT with the fixture [`GRANT_KEY`] for
+/// [`GRANT_RESOURCE`].
+pub fn grant_jwt(
+    connection_id: &str,
+    tenant_id: &str,
+    user_id: &str,
+    scopes: &[&str],
+    expires_at: i64,
+) -> String {
+    sign_jwt(
+        GRANT_KEY,
+        GRANT_RESOURCE,
+        connection_id,
+        tenant_id,
+        user_id,
+        scopes,
+        expires_at,
+    )
+}
+
+/// Returns a store holding one grant row per entry of `rows`:
+/// `connection_id`, `tenant_id`, `user_id`, space-separated `scopes` and
+/// `expires_at`.
+pub async fn grant_store(rows: &[(&str, &str, &str, &str, i64)]) -> Arc<MemoryConnections> {
+    let store = Arc::new(MemoryConnections::default());
+    for (connection_id, tenant_id, user_id, scopes, expires_at) in rows {
+        store
+            .insert(&ConnectionRecord {
+                connection_id: (*connection_id).to_owned(),
+                tenant_id: (*tenant_id).to_owned(),
+                user_id: (*user_id).to_owned(),
+                name: "test".to_owned(),
+                scopes: (*scopes).to_owned(),
+                expires_at: *expires_at,
+                revoked: false,
+            })
+            .await
+            .expect("insert grant");
+    }
+    store
+}
+
+/// Returns the verifier the HTTP tests serve with: the fixture resource
+/// and key over `store`.
+pub async fn verifier(store: Arc<MemoryConnections>) -> Arc<GrantVerifier> {
+    Arc::new(
+        GrantVerifier::new(store, GRANT_RESOURCE, Some(GRANT_KEY), dev_tokens())
+            .await
+            .expect("verifier"),
+    )
 }

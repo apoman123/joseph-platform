@@ -2,10 +2,10 @@
 //! The MCP server handler shared by the stdio and Streamable HTTP transports.
 //!
 //! A tool call runs these steps in order and stops at the first failure:
-//! resolve the tenant credential, validate arguments and launch grants,
-//! confirm side effects with the user, wait for a concurrency permit, then
-//! send exactly one upstream request. Cancelling the call at any step drops
-//! the in-flight request.
+//! resolve the request credential and its grants, validate arguments
+//! against the schema and the grants, confirm side effects with the user,
+//! wait for a concurrency permit, then send exactly one upstream request.
+//! Cancelling the call at any step drops the in-flight request.
 
 use crate::{
     catalog::{Catalog, Operation},
@@ -13,6 +13,7 @@ use crate::{
     confirm::{CONFIRM_KEY, Call, ConfirmationPolicy, Confirmations, Outcome},
     error::{ErrorKind, ToolError},
     gate::{self, Grants},
+    grants::VerifiedGrant,
     resources,
 };
 use axum::http::{header::AUTHORIZATION, request::Parts};
@@ -102,12 +103,16 @@ impl Shared {
     }
 }
 
-/// Where a session's tenant bearer token comes from.
+/// Where a session's upstream credential comes from.
 #[derive(Clone)]
 pub enum Credential {
-    /// One token for the whole process, read from the environment (stdio).
+    /// One token for the whole process, read from the environment (stdio),
+    /// with the launch grants.
     Fixed(Arc<str>),
-    /// The `Authorization: Bearer` header of each HTTP request.
+    /// The connection grant of each HTTP request: the
+    /// [`VerifiedGrant`] the transport's middleware verified from its
+    /// `Authorization: Bearer` header, whose resolved user token and
+    /// scopes the calls carry.
     HttpBearer,
 }
 
@@ -136,23 +141,38 @@ impl JosephServer {
         Self { shared, credential }
     }
 
-    /// Returns the tenant token for the request in `context`, or a
-    /// permission error if none was presented.
-    fn token(&self, context: &RequestContext<RoleServer>) -> Result<Arc<str>, ToolError> {
-        let token = match &self.credential {
-            Credential::Fixed(token) => Some(token.clone()),
-            Credential::HttpBearer => context
-                .extensions
-                .get::<Parts>()
-                .and_then(|parts| bearer(&parts.headers))
-                .map(Arc::from),
-        };
-        token.ok_or_else(|| {
-            ToolError::new(
-                ErrorKind::PermissionDenied,
-                "An authenticated MCP connection is required.",
-            )
-        })
+    /// Returns the upstream credential and the grants of the request in
+    /// `context`, or a permission error when the connection presented no
+    /// credential. Stdio runs on the fixed token with the launch grants;
+    /// the HTTP transport stores the [`VerifiedGrant`] its middleware
+    /// verified, so every call carries the resolved user token and the
+    /// write/trade scopes of the connection, never the raw MCP bearer.
+    fn credentials(
+        &self,
+        context: &RequestContext<RoleServer>,
+    ) -> Result<(Arc<str>, Grants), ToolError> {
+        match &self.credential {
+            Credential::Fixed(inner) => Ok((inner.clone(), self.shared.grants)),
+            Credential::HttpBearer => {
+                let verified = context
+                    .extensions
+                    .get::<Parts>()
+                    .and_then(|parts| parts.extensions.get::<VerifiedGrant>())
+                    .ok_or_else(|| {
+                        ToolError::new(
+                            ErrorKind::PermissionDenied,
+                            "An authenticated MCP connection is required.",
+                        )
+                    })?;
+                Ok((
+                    Arc::from(verified.user_token.as_str()),
+                    Grants {
+                        write: verified.scopes.iter().any(|scope| scope == "write"),
+                        trade: verified.scopes.iter().any(|scope| scope == "trade"),
+                    },
+                ))
+            }
+        }
     }
 
     /// Runs every step of `request` for `operation` after the tool lookup.
@@ -162,9 +182,9 @@ impl JosephServer {
         request: &CallToolRequestParams,
         context: &RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ToolError> {
-        let token = self.token(context)?;
+        let (token, grants) = self.credentials(context)?;
         let arguments = request.arguments.clone().unwrap_or_default();
-        let api_request = gate::prepare(operation, &arguments, self.shared.grants)?;
+        let api_request = gate::prepare(operation, &arguments, grants)?;
         let principal: [u8; 32] = Sha256::digest(token.as_bytes()).into();
         let call = Call {
             operation,
