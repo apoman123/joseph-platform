@@ -60,6 +60,9 @@ pub fn parse_row(row: &Value, now_ms: u64) -> Result<Value, MarketError> {
         source: "okx.rest",
         as_of_ms: now_ms,
         name: None,
+        calendar: "24x7",
+        listing_exchange: None,
+        tick_ladder: Vec::new(),
     }
     .into_value())
 }
@@ -104,6 +107,9 @@ pub fn parse_swap_row(row: &Value, now_ms: u64) -> Result<Option<Value>, MarketE
             source: "okx.rest",
             as_of_ms: now_ms,
             name: None,
+            calendar: "24x7",
+            listing_exchange: None,
+            tick_ladder: Vec::new(),
         }
         .into_value(),
     ))

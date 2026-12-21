@@ -204,6 +204,9 @@ fn parse_universe(
                 source: "hyperliquid.rest",
                 as_of_ms: now_ms,
                 name: None,
+                calendar: "24x7",
+                listing_exchange: None,
+                tick_ladder: Vec::new(),
             }
             .into_value(),
         );

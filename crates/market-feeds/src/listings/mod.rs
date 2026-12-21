@@ -17,12 +17,15 @@ pub mod bitget;
 pub mod bybit;
 pub mod coinbase;
 pub mod deriv;
+pub mod directory;
 pub mod hyperliquid;
 pub mod kraken;
 pub mod lighter;
 pub mod mexc;
 pub mod okx;
+pub mod tpex;
 pub mod treasury;
+pub mod twse;
 
 use crate::http;
 use futures_util::future::BoxFuture;
@@ -37,12 +40,15 @@ pub use bitget::BitgetListing;
 pub use bybit::BybitListing;
 pub use coinbase::CoinbaseListing;
 pub use deriv::DerivListing;
+pub use directory::DirectoryListing;
 pub use hyperliquid::HyperliquidListing;
 pub use kraken::KrakenListing;
 pub use lighter::LighterListing;
 pub use mexc::MexcListing;
 pub use okx::OkxListing;
+pub use tpex::TpexListing;
 pub use treasury::TreasuryListing;
+pub use twse::TwseListing;
 
 /// Largest listing response accepted (Binance's `exchangeInfo` and Kraken's
 /// `AssetPairs` run to several megabytes).
@@ -181,6 +187,16 @@ fn format_optional(value: Option<Decimal>) -> Value {
     value.map_or(Value::Null, |value| Value::String(format(value)))
 }
 
+/// One rung of a price-dependent tick ladder (Python `TickStep`): prices
+/// at or above `min_price` use `tick_size`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct TickStep {
+    /// Lowest price the rung applies to.
+    pub min_price: Decimal,
+    /// Price increment at those prices.
+    pub tick_size: Decimal,
+}
+
 /// The fields of a venue's contract `Instrument` body.
 pub(crate) struct Body {
     /// Venue listing the instrument.
@@ -225,6 +241,14 @@ pub(crate) struct Body {
     pub as_of_ms: u64,
     /// Issuer or series name in English, if the venue publishes one.
     pub name: Option<String>,
+    /// Session calendar id: `24x7` for crypto venues, `XNYS` for the US
+    /// exchanges (Python `calendar_code`).
+    pub calendar: &'static str,
+    /// Exchange that lists the security, null for crypto venues.
+    pub listing_exchange: Option<String>,
+    /// Price-dependent tick ladder, empty when `tick_size` applies at
+    /// every price (Python `tick_ladder`).
+    pub tick_ladder: Vec<TickStep>,
 }
 
 impl Body {
@@ -265,9 +289,18 @@ impl Body {
             "asset_class": self.asset_class,
             "source": self.source,
             "as_of_ms": self.as_of_ms,
-            "calendar": "24x7",
-            "listing_exchange": null,
-            "tick_ladder": [],
+            "calendar": self.calendar,
+            "listing_exchange": self.listing_exchange.map_or(Value::Null, Value::String),
+            "tick_ladder": self
+                .tick_ladder
+                .iter()
+                .map(|step| {
+                    json!({
+                        "min_price": format(step.min_price),
+                        "tick_size": format(step.tick_size),
+                    })
+                })
+                .collect::<Vec<Value>>(),
             "price_limit_pct": null,
             "board_lot": null,
             "name": self.name.map_or(Value::Null, Value::String),

@@ -1,0 +1,763 @@
+{
+  "as_of_ms": 1795277530000,
+  "instruments": [
+    {
+      "instrument_id": "tpex:etf:00679B",
+      "key": {
+        "venue": "tpex",
+        "market_type": "etf",
+        "venue_market_id": "00679B",
+        "canonical_base": "00679B",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "00679B",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "BOND",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.05"
+        }
+      ],
+      "price_limit_pct": null,
+      "board_lot": "1000",
+      "name": null,
+      "local_name": "元大美債20年"
+    },
+    {
+      "instrument_id": "tpex:etf:00687B",
+      "key": {
+        "venue": "tpex",
+        "market_type": "etf",
+        "venue_market_id": "00687B",
+        "canonical_base": "00687B",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "00687B",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "BOND",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.05"
+        }
+      ],
+      "price_limit_pct": null,
+      "board_lot": "1000",
+      "name": null,
+      "local_name": "國泰20年美債"
+    },
+    {
+      "instrument_id": "tpex:etf:00758B",
+      "key": {
+        "venue": "tpex",
+        "market_type": "etf",
+        "venue_market_id": "00758B",
+        "canonical_base": "00758B",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "00758B",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "BOND",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.05"
+        }
+      ],
+      "price_limit_pct": null,
+      "board_lot": "1000",
+      "name": null,
+      "local_name": "復華能源債"
+    },
+    {
+      "instrument_id": "tpex:etf:00888",
+      "key": {
+        "venue": "tpex",
+        "market_type": "etf",
+        "venue_market_id": "00888",
+        "canonical_base": "00888",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "00888",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.05"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": null,
+      "local_name": "永豐台灣ESG"
+    },
+    {
+      "instrument_id": "tpex:etf:00937B",
+      "key": {
+        "venue": "tpex",
+        "market_type": "etf",
+        "venue_market_id": "00937B",
+        "canonical_base": "00937B",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "00937B",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "BOND",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.05"
+        }
+      ],
+      "price_limit_pct": null,
+      "board_lot": "1000",
+      "name": null,
+      "local_name": "群益ESG投等債20+"
+    },
+    {
+      "instrument_id": "tpex:etf:00980D",
+      "key": {
+        "venue": "tpex",
+        "market_type": "etf",
+        "venue_market_id": "00980D",
+        "canonical_base": "00980D",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "00980D",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "BOND",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.05"
+        }
+      ],
+      "price_limit_pct": null,
+      "board_lot": "1000",
+      "name": null,
+      "local_name": "主動聯博投等入息"
+    },
+    {
+      "instrument_id": "tpex:stock:3105",
+      "key": {
+        "venue": "tpex",
+        "market_type": "stock",
+        "venue_market_id": "3105",
+        "canonical_base": "3105",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "3105",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "10",
+          "tick_size": "0.05"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.1"
+        },
+        {
+          "min_price": "100",
+          "tick_size": "0.5"
+        },
+        {
+          "min_price": "500",
+          "tick_size": "1"
+        },
+        {
+          "min_price": "1000",
+          "tick_size": "5"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "WIN",
+      "local_name": "穩懋"
+    },
+    {
+      "instrument_id": "tpex:stock:4714",
+      "key": {
+        "venue": "tpex",
+        "market_type": "stock",
+        "venue_market_id": "4714",
+        "canonical_base": "4714",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "4714",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "10",
+          "tick_size": "0.05"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.1"
+        },
+        {
+          "min_price": "100",
+          "tick_size": "0.5"
+        },
+        {
+          "min_price": "500",
+          "tick_size": "1"
+        },
+        {
+          "min_price": "1000",
+          "tick_size": "5"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "UB",
+      "local_name": "永捷"
+    },
+    {
+      "instrument_id": "tpex:stock:5274",
+      "key": {
+        "venue": "tpex",
+        "market_type": "stock",
+        "venue_market_id": "5274",
+        "canonical_base": "5274",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "5274",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "10",
+          "tick_size": "0.05"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.1"
+        },
+        {
+          "min_price": "100",
+          "tick_size": "0.5"
+        },
+        {
+          "min_price": "500",
+          "tick_size": "1"
+        },
+        {
+          "min_price": "1000",
+          "tick_size": "5"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "ASPEED",
+      "local_name": "信驊"
+    },
+    {
+      "instrument_id": "tpex:etf:006201",
+      "key": {
+        "venue": "tpex",
+        "market_type": "etf",
+        "venue_market_id": "006201",
+        "canonical_base": "006201",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "006201",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.05"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": null,
+      "local_name": "元大富櫃50"
+    },
+    {
+      "instrument_id": "tpex:stock:6488",
+      "key": {
+        "venue": "tpex",
+        "market_type": "stock",
+        "venue_market_id": "6488",
+        "canonical_base": "6488",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "6488",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "10",
+          "tick_size": "0.05"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.1"
+        },
+        {
+          "min_price": "100",
+          "tick_size": "0.5"
+        },
+        {
+          "min_price": "500",
+          "tick_size": "1"
+        },
+        {
+          "min_price": "1000",
+          "tick_size": "5"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "GWC",
+      "local_name": "環球晶"
+    },
+    {
+      "instrument_id": "tpex:stock:7848",
+      "key": {
+        "venue": "tpex",
+        "market_type": "stock",
+        "venue_market_id": "7848",
+        "canonical_base": "7848",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "7848",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "10",
+          "tick_size": "0.05"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.1"
+        },
+        {
+          "min_price": "100",
+          "tick_size": "0.5"
+        },
+        {
+          "min_price": "500",
+          "tick_size": "1"
+        },
+        {
+          "min_price": "1000",
+          "tick_size": "5"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "CYH",
+      "local_name": "騏億鑫"
+    },
+    {
+      "instrument_id": "tpex:stock:8069",
+      "key": {
+        "venue": "tpex",
+        "market_type": "stock",
+        "venue_market_id": "8069",
+        "canonical_base": "8069",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "8069",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "10",
+          "tick_size": "0.05"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.1"
+        },
+        {
+          "min_price": "100",
+          "tick_size": "0.5"
+        },
+        {
+          "min_price": "500",
+          "tick_size": "1"
+        },
+        {
+          "min_price": "1000",
+          "tick_size": "5"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "EIH",
+      "local_name": "元太"
+    },
+    {
+      "instrument_id": "tpex:stock:4804",
+      "key": {
+        "venue": "tpex",
+        "market_type": "stock",
+        "venue_market_id": "4804",
+        "canonical_base": "4804",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "4804",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "HALTED",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "10",
+          "tick_size": "0.05"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.1"
+        },
+        {
+          "min_price": "100",
+          "tick_size": "0.5"
+        },
+        {
+          "min_price": "500",
+          "tick_size": "1"
+        },
+        {
+          "min_price": "1000",
+          "tick_size": "5"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "Da Lue",
+      "local_name": "大略-KY"
+    },
+    {
+      "instrument_id": "tpex:stock:8084",
+      "key": {
+        "venue": "tpex",
+        "market_type": "stock",
+        "venue_market_id": "8084",
+        "canonical_base": "8084",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "8084",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "HALTED",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "tpex.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TPEx",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "10",
+          "tick_size": "0.05"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.1"
+        },
+        {
+          "min_price": "100",
+          "tick_size": "0.5"
+        },
+        {
+          "min_price": "500",
+          "tick_size": "1"
+        },
+        {
+          "min_price": "1000",
+          "tick_size": "5"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "CHIP HOPE",
+      "local_name": "巨虹"
+    }
+  ]
+}

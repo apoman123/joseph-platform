@@ -117,6 +117,9 @@ pub fn parse_row(row: &Value, now_ms: u64) -> Result<Option<Value>, MarketError>
             source: "deriv.ws",
             as_of_ms: now_ms,
             name: Some(name),
+            calendar: "24x7",
+            listing_exchange: None,
+            tick_ladder: Vec::new(),
         }
         .into_value(),
     ))

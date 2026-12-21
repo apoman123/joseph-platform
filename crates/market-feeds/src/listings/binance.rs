@@ -128,6 +128,9 @@ fn parse_symbol(
             source: "binance.rest",
             as_of_ms: now_ms,
             name: None,
+            calendar: "24x7",
+            listing_exchange: None,
+            tick_ladder: Vec::new(),
         }
         .into_value(),
     ))
@@ -189,6 +192,9 @@ fn parse_spot_symbol(symbol: &Value, now_ms: u64) -> Result<Value, MarketError> 
         source: "binance.rest",
         as_of_ms: now_ms,
         name: None,
+        calendar: "24x7",
+        listing_exchange: None,
+        tick_ladder: Vec::new(),
     }
     .into_value())
 }

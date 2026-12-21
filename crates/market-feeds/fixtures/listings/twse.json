@@ -1,0 +1,489 @@
+{
+  "as_of_ms": 1795277530000,
+  "instruments": [
+    {
+      "instrument_id": "twse:etf:0050",
+      "key": {
+        "venue": "twse",
+        "market_type": "etf",
+        "venue_market_id": "0050",
+        "canonical_base": "0050",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "0050",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "twse.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TWSE",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.05"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "Yuanta/P-shares Taiwan Top 50 ETF",
+      "local_name": "元大台灣50"
+    },
+    {
+      "instrument_id": "twse:etf:00631L",
+      "key": {
+        "venue": "twse",
+        "market_type": "etf",
+        "venue_market_id": "00631L",
+        "canonical_base": "00631L",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "00631L",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "twse.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TWSE",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.05"
+        }
+      ],
+      "price_limit_pct": "20",
+      "board_lot": "1000",
+      "name": "Yuanta Daily Taiwan 50 Bull 2X ETF",
+      "local_name": "元大台灣50正2"
+    },
+    {
+      "instrument_id": "twse:etf:00632R",
+      "key": {
+        "venue": "twse",
+        "market_type": "etf",
+        "venue_market_id": "00632R",
+        "canonical_base": "00632R",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "00632R",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "twse.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TWSE",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.05"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "Yuanta Daily Taiwan 50 Bear -1X ETF",
+      "local_name": "元大台灣50反1"
+    },
+    {
+      "instrument_id": "twse:etf:00646",
+      "key": {
+        "venue": "twse",
+        "market_type": "etf",
+        "venue_market_id": "00646",
+        "canonical_base": "00646",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "00646",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "twse.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TWSE",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.05"
+        }
+      ],
+      "price_limit_pct": null,
+      "board_lot": "1000",
+      "name": "Yuanta S&P 500 ETF",
+      "local_name": "元大S&P500"
+    },
+    {
+      "instrument_id": "twse:etf:00865B",
+      "key": {
+        "venue": "twse",
+        "market_type": "etf",
+        "venue_market_id": "00865B",
+        "canonical_base": "00865B",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "00865B",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "BOND",
+      "source": "twse.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TWSE",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.05"
+        }
+      ],
+      "price_limit_pct": null,
+      "board_lot": "1000",
+      "name": "Cathay US Short Term Treasury ETF",
+      "local_name": "國泰US短期公債"
+    },
+    {
+      "instrument_id": "twse:etf:00878",
+      "key": {
+        "venue": "twse",
+        "market_type": "etf",
+        "venue_market_id": "00878",
+        "canonical_base": "00878",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "00878",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "twse.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TWSE",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.05"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "Cathay MSCI Taiwan ESG Sustainability High Dividend Yield ETF",
+      "local_name": "國泰永續高股息"
+    },
+    {
+      "instrument_id": "twse:stock:2314",
+      "key": {
+        "venue": "twse",
+        "market_type": "stock",
+        "venue_market_id": "2314",
+        "canonical_base": "2314",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "2314",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "twse.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TWSE",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "10",
+          "tick_size": "0.05"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.1"
+        },
+        {
+          "min_price": "100",
+          "tick_size": "0.5"
+        },
+        {
+          "min_price": "500",
+          "tick_size": "1"
+        },
+        {
+          "min_price": "1000",
+          "tick_size": "5"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "MTI",
+      "local_name": "台揚"
+    },
+    {
+      "instrument_id": "twse:stock:2317",
+      "key": {
+        "venue": "twse",
+        "market_type": "stock",
+        "venue_market_id": "2317",
+        "canonical_base": "2317",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "2317",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "twse.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TWSE",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "10",
+          "tick_size": "0.05"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.1"
+        },
+        {
+          "min_price": "100",
+          "tick_size": "0.5"
+        },
+        {
+          "min_price": "500",
+          "tick_size": "1"
+        },
+        {
+          "min_price": "1000",
+          "tick_size": "5"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "HON HAI",
+      "local_name": "鴻海"
+    },
+    {
+      "instrument_id": "twse:stock:2330",
+      "key": {
+        "venue": "twse",
+        "market_type": "stock",
+        "venue_market_id": "2330",
+        "canonical_base": "2330",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "2330",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "twse.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TWSE",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "10",
+          "tick_size": "0.05"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.1"
+        },
+        {
+          "min_price": "100",
+          "tick_size": "0.5"
+        },
+        {
+          "min_price": "500",
+          "tick_size": "1"
+        },
+        {
+          "min_price": "1000",
+          "tick_size": "5"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "TSMC",
+      "local_name": "台積電"
+    },
+    {
+      "instrument_id": "twse:stock:2603",
+      "key": {
+        "venue": "twse",
+        "market_type": "stock",
+        "venue_market_id": "2603",
+        "canonical_base": "2603",
+        "quote": "TWD",
+        "settlement": "TWD",
+        "instrument_version": 1
+      },
+      "display_symbol": "2603",
+      "tick_size": "0.01",
+      "lot_size": "1",
+      "min_qty": "1",
+      "max_qty": null,
+      "min_notional": null,
+      "contract_multiplier": "1",
+      "linear": true,
+      "status": "TRADING",
+      "funding_interval_hours": null,
+      "max_leverage": null,
+      "asset_class": "EQUITY",
+      "source": "twse.rest",
+      "as_of_ms": 1795277530000,
+      "calendar": "XTAI",
+      "listing_exchange": "TWSE",
+      "tick_ladder": [
+        {
+          "min_price": "0",
+          "tick_size": "0.01"
+        },
+        {
+          "min_price": "10",
+          "tick_size": "0.05"
+        },
+        {
+          "min_price": "50",
+          "tick_size": "0.1"
+        },
+        {
+          "min_price": "100",
+          "tick_size": "0.5"
+        },
+        {
+          "min_price": "500",
+          "tick_size": "1"
+        },
+        {
+          "min_price": "1000",
+          "tick_size": "5"
+        }
+      ],
+      "price_limit_pct": "10",
+      "board_lot": "1000",
+      "name": "EMC",
+      "local_name": "長榮"
+    }
+  ]
+}
