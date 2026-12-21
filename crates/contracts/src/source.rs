@@ -41,16 +41,22 @@ pub enum Transport {
     /// Seconds bars the engine built from the venue's REST trade history,
     /// labelled `{origin}.trades.rest`.
     TradesRest,
+    /// Intraday minutes the engine recorded from the exchanges' Market
+    /// Information System (MIS) quote feed, labelled `{origin}.mis`
+    /// (`twse.mis`, `tpex.mis`) as the Python service's MIS recorder
+    /// stamps them.
+    Mis,
 }
 
 impl Transport {
     /// Every transport written as a label suffix, in label order.
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Rest,
         Self::WebSocket,
         Self::Csv,
         Self::Trades,
         Self::TradesRest,
+        Self::Mis,
     ];
 
     /// Returns the label suffix for this transport.
@@ -62,6 +68,7 @@ impl Transport {
             Self::Synthetic => "synthetic",
             Self::Trades => "trades",
             Self::TradesRest => "trades.rest",
+            Self::Mis => "mis",
         }
     }
 }
@@ -388,6 +395,8 @@ mod tests {
                     .adjusted(),
             ),
             ("twse.rest", Source::new(Venue::Twse, Transport::Rest)),
+            ("twse.mis", Source::new(Venue::Twse, Transport::Mis)),
+            ("tpex.mis", Source::new(Venue::Tpex, Transport::Mis)),
             ("mock", Source::MOCK),
             (
                 "binance.trades",

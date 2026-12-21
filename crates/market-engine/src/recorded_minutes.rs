@@ -37,11 +37,8 @@
 //! provider, which does not serve intraday series.
 //!
 //! Provenance: Python stamps recorded MIS bars `twse.mis` and `tpex.mis`,
-//! and the contract `Source` grammar has no MIS transport. Decoding maps
-//! those two labels onto the venue's REST label — MIS snapshots are
-//! polled over HTTP like any REST source — and every other stored label
-//! must parse as a contract label. A `Mis` transport in the contracts
-//! crate would retire the mapping.
+//! and the contract grammar carries them as the `Mis` transport, so every
+//! stored label parses as a contract label and serves unchanged.
 
 use futures_util::future::BoxFuture;
 use joseph_contracts::{
@@ -112,20 +109,13 @@ pub const fn serves_intraday(timeframe: Timeframe) -> bool {
 }
 
 /// Decodes a stored bar's source label into the contract label served on
-/// the wire: a contract label parses as itself; the two MIS labels Python
-/// stamps (the [`TWSE_PROVIDER`] and [`TPEX_PROVIDER`] tokens) map onto
-/// the venue's REST label; any other label is an error.
+/// the wire: every stored label parses as a contract label — the MIS
+/// labels Python stamps (the [`TWSE_PROVIDER`] and [`TPEX_PROVIDER`]
+/// tokens) included — and anything else is an error.
 fn recorded_source(label: &str) -> Result<Source, MarketError> {
-    if let Ok(source) = label.parse() {
-        return Ok(source);
-    }
-    match label {
-        "twse.mis" => Ok(Source::new(Venue::Twse, Transport::Rest)),
-        "tpex.mis" => Ok(Source::new(Venue::Tpex, Transport::Rest)),
-        _ => Err(MarketError::DataError(
-            "stored bar carries a source label outside the contract grammar",
-        )),
-    }
+    label.parse().map_err(|_| {
+        MarketError::DataError("stored bar carries a source label outside the contract grammar")
+    })
 }
 
 /// Decodes a stored bar into the final, live one-minute candle Python's
@@ -724,8 +714,8 @@ mod tests {
         assert!(served.iter().all(|bar| bar.is_final
             && bar.feed_state == FeedState::Live
             && bar.timeframe == Timeframe::Minute));
-        // The MIS label maps onto the venue's REST label; decimals stay exact.
-        assert_eq!(served[0].source.to_string(), "twse.rest");
+        // The MIS label serves as itself; decimals stay exact.
+        assert_eq!(served[0].source.to_string(), "twse.mis");
         assert_eq!(served[0].open.to_string(), "1.5");
         assert_eq!(served[1].close, Decimal::from(2));
         assert_eq!(served[0].end_ms, TPE_OPEN + MINUTE_MS);
@@ -790,7 +780,7 @@ mod tests {
         );
         assert_eq!(five[0].base_volume.to_string(), "6172.5");
         assert!(five[0].is_final);
-        assert_eq!(five[0].source.to_string(), "twse.rest");
+        assert_eq!(five[0].source.to_string(), "twse.mis");
         assert_eq!(covered, vec![Span::new(TPE_OPEN, TPE_OPEN + 5 * MINUTE_MS)]);
         // The hour holds the five minutes but coverage proves only them.
         let (hour, _) = minutes
