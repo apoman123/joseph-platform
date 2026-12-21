@@ -326,9 +326,12 @@ the first bar of a stream without a backfill is partial and dropped.
 | --- | --- | --- | --- |
 | Binance USDⓈ-M perpetuals | `aggTrades` over REST, at most 5 requests a call, spaced 250 ms apart, reaching back 48 hours; only the fully covered part, at most the newest 10,000 bars, and the bar at the live edge stays open | `<symbol>@aggTrade`, primed from the previous bar over REST and backfilled after a reconnect | `binance.trades.rest`, `binance.trades` |
 | Hyperliquid | None: bars exist only from a live session; the rest of a window is a gap | `trades` subscription; its replay of recent trades proves continuity after a short reconnect | `hyperliquid.trades` |
+| Bitget USDⓈ-M perpetuals | `fills-history` over REST: windows of at most 7 days within the 90-day reach, at most 5 requests a call (`idLessThan` paging, 1,000 rows a page); only the fully covered part, at most the newest 10,000 bars, and the bar at the live edge stays open | `trade` channel, which sends no snapshot on subscribe, so a reconnect starts a new coverage segment | `bitget.trades.rest`, `bitget.trades` |
+| Lighter perpetuals | `trades` over REST: 100 rows a page with cursor paging, at most 5 requests a call; the venue keeps only about 53 minutes, so an older range stays a gap | `trade/<market_id>` on the public read-only stream; its replay of the latest trades proves continuity after a reconnect | `lighter.trades.rest`, `lighter.trades` |
+| MEXC USDT perpetuals | None: the deals endpoint has no time range and no public archive exists; bars exist only from a live session and outages are gaps | `sub.deal` Protobuf stream with `reduce=false`, one record per trade, contract sizes converted to base units | `mexc.trades` |
 | DEMO | Synthetic trades | Synthetic trades on the clock | `mock.trades` |
 
-Binance spot symbols have no seconds bars, as in Python. A batch's `source`
+Binance and Bitget spot symbols have no seconds bars, as in Python. A batch's `source`
 is `{venue}.trades` while a live session runs (or without a trade history)
 and `{venue}.trades.rest` otherwise. A live bar becomes final when a later
 trade arrives or when a frame (the venue's heartbeat reply counts) arrives
@@ -699,14 +702,14 @@ Python's own tables stay as they are while Rust runs, and Rust's candle
 cache stays while Python runs.
 
 What the Rust stack does not serve yet, compared with the Python Market
-service: recorded-trade persistence and the seconds bars and true deltas
-served from it for Bitget, Lighter and MEXC, and instrument metadata from
-the venues (seed the catalog, above). The Terminal answers those routes'
-404s as it does for a venue that is not enabled. The heatmaps, the MCP
-server, `feed_health` and the timeframes a venue does not natively publish
-(folded from shorter native bars) are served. The mission's working state —
-slices in flight, the queue and the resumption disciplines — lives in
-[RUST_PARITY_MISSION.md](RUST_PARITY_MISSION.md).
+service: recorded-trade persistence and the true deltas served from it for
+Bitget, Lighter and MEXC — their live seconds bars are served — and
+instrument metadata from the venues (seed the catalog, above). The Terminal
+answers those routes' 404s as it does for a venue that is not enabled. The
+heatmaps, the MCP server, `feed_health` and the timeframes a venue does not
+natively publish (folded from shorter native bars) are served. The mission's
+working state — slices in flight, the queue and the resumption disciplines —
+lives in [RUST_PARITY_MISSION.md](RUST_PARITY_MISSION.md).
 
 ## Read candle history from Rust
 

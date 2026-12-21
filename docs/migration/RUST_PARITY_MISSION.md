@@ -1,6 +1,7 @@
 # Rust parity mission — working state
 
-**Working state document** (snapshot at the 2026-12-21 pause). It records where the
+**Working state document** (updated 2026-12-21 after slice 1 landed on the
+Linux machine). It records where the
 gap-closing mission stands so the work can continue on another machine: what is
 committed and verified, what is in flight, the slice queue with its design decisions,
 and the environment disciplines that keep the run stable. Update this file as slices
@@ -20,7 +21,7 @@ sandbox). The user directive: the listed gaps must not exist.
 | MCP server (`/mcp` + well-known + control WS) | **DONE** (f8fa4104 + wiring; 116-tool catalog regenerated) |
 | Heatmaps | **DONE** (f8fa4104) |
 | 28 missing OpenAPI operations | **DONE** (f8fa4104) |
-| Seconds bars + recorded trades (Bitget/Lighter/MEXC) | **IN FLIGHT — slice 1** (uncommitted in this tree, see below); slices 2–3 queued |
+| Seconds bars + recorded trades (Bitget/Lighter/MEXC) | **Live seconds bars DONE** (adapters `e7278f8d`, wiring + engine tests `5c82f5c1`, adapter test gaps `9a18d194`); recorded-trade persistence + true deltas remain slices 2–3 |
 | Instrument metadata from the venues | **QUEUED** (slice 4/5 territory, discovery pending) |
 | Adjacent families (alpaca US seconds, TWSE/TPEx recorded minutes) | **QUEUED** as slices 4/5 per the full-parity reading |
 
@@ -45,6 +46,14 @@ sandbox). The user directive: the listed gaps must not exist.
   read old commits, so the allowlist — not a constant change — is the fix).
 * `c49b22eb` feed_health subscribe-time snapshot (WP-1).
 * `22feabdf` feed_health transition-driven pushes (WP-1b) + main.rs notifier wiring.
+* `9a18d194` the adapter test gaps from the Python comparison: the whole MEXC
+  Protobuf capture decoding, `deals` (2006) batches and proto3 presence
+  rejection; the Bitget widened fills-history window clipping.
+* `709dc95a` the MCP test store URLs absolute on Linux — the store's
+  SQLAlchemy slash semantics turned `sqlite://` plus an absolute path into a
+  cwd-relative one.
+* `5c82f5c1` the `live_router` `SecondsBars` wiring for Bitget, Lighter and
+  MEXC plus the three engine tests replaying the captured venue frames.
 
 CI evidence at pause: `c49b22eb` fully green (compose, rust-migration, ci-cd);
 `3149e4f6` fully green (security, ci-cd); `c1aac662` compose ✓ security ✓, ci-cd
@@ -55,45 +64,55 @@ Local verification at pause: market-engine lib 200 ✓, `v1_stream` 9 ✓,
 `live_venues` 1 ✓, fullstack e2e against the Rust engines 30 ✓ / 3 skipped
 (docker-runner gated), market-mcp suites ✓ (116-tool parity), terminal CI sweep ✓.
 
-## In flight: slice 1 (uncommitted in this tree)
+CI findings at the machine move (2026-12-21): `ee9879e6` ci-cd failed its
+Terminal vitest step while the identical-code `c1aac662` run succeeded 14
+minutes earlier and a clean local re-run passes 1993/1993 — the suite is
+load-flaky (219 workers, 5 s timeouts), not a regression. The `ee9879e6`
+nightly live-venue failure was transient: the same network suite passes
+locally. The three newest commits are locally verified and push with this
+document; CI runs on the push.
 
-Live-seconds parity for **Bitget, Lighter, MEXC** — TradePort implementations in
-`crates/market-feeds`:
+## Slice 1 — complete: live seconds bars for Bitget, Lighter, MEXC
 
-* `src/bitget_trades.rs` (777 lines), `src/lighter_trades.rs` (669),
-  `src/mexc_trades.rs` (658) — new TradePort adapters mirroring the Python specs
-  (bitget trade channel + fills-history 7d/request with 90d Reach paging; lighter
-  public WS + ~53min REST with regional-limit handling; mexc deal stream only).
-  MEXC protobuf was solved: six `.bin` deal captures under
-  `fixtures/mexc/` (`ws_deal_push1-4.bin`, `ws_deal_reduced1-2.bin`).
-* Modified: `src/lib.rs` (+3 module declarations), `src/bitget.rs`, `src/lighter.rs`,
-  `src/mexc.rs` (small refactors exposing stream plumbing).
-* Fixtures: `fixtures/bitget/{fills_history,ws_trade}.json`,
-  `fixtures/lighter/{trades_range,ws_trade}.json`, `fixtures/mexc/ws_deal.json`.
-* **State**: `cargo check --workspace --lib --bins` CLEAN. The implementing agent
-  was stopped during its verification phase — **tests were not written yet** and the
-  main.rs wiring seam was not reported.
+The three TradePort adapters (`e7278f8d`) are wired into `live_router`
+(`5c82f5c1`): Bitget spot+perp share one `SecondsBars`-wrapped instance
+(spot symbols' `trade_support` is None, so they delegate unchanged — no
+seconds bars, as in Python), Lighter and MEXC wrap their Perp route.
+`venue_status` needed no change: it derives `trade_built_timeframes`
+from the wrapped capabilities and drops the contradicted notes by
+itself. The engine tests replay the captured frames through mock
+endpoints (fills-history rows, the Lighter trades capture, hand-encoded
+Protobuf deal frames) and pin the labels, coverage segments, subscribe
+messages and contract scaling; the adapter-level gaps found by the
+Python comparison are pinned in `9a18d194`.
 
-Remaining slice-1 work (first task when resuming):
+Local verification on the Linux machine, all green: market-feeds 239,
+market-core 89, market-engine lib 203 + all 40 integration targets
+(`scripts_wasm` needs `rustup target add wasm32-unknown-unknown`),
+fullstack e2e against the Rust engines 30 ✓ / 3 skipped (docker-gated),
+the Python network suite, terminal vitest 1993, `cargo fmt --all` and
+clippy `-D warnings` on every touched target.
 
-1. Write the tests mirroring `joseph-market-engine/tests/unit/market_data/test_seconds_feeds.py`
-   (346 lines) plus contract tests replaying the fixtures through the real adapters
-   (the `seconds.rs` TestClock/FakeVenue patterns; see
-   `crates/market-core/src/seconds.rs` tests).
-2. Report the exact `main.rs` wiring: the `live_router` arms that need
-   `SecondsBars::new(provider, clock)` wrapping for Bitget Perp / Lighter Perp /
-   Mexc Perp (the binance and hyperliquid wraps are the pattern, ~L584/L613).
-   The parent applies main.rs edits.
-3. Verify `venue_status` self-correction (LiveVenue derives trade-built timeframes
-   from provider capabilities — no venue_status changes expected).
-4. rustfmt + clippy `-D warnings` on touched targets; then the parent runs the
-   market-engine suites + fullstack e2e, commits, pushes.
+Follow-ups discovered, deliberately not fixed here:
 
-## Slice queue (serialized — one agent at a time)
+* Lighter's trade-stream origin is a hardcoded `const WS_URL`
+  (`lighter_trades.rs` L50), unlike every other trade port — including
+  Lighter's own book port — which takes it from injectable endpoints.
+  The stream path therefore cannot be hermetically engine-tested (its
+  test covers the REST history end to end) and no regional override
+  exists. Give `LighterEndpoints` a ws field when a slice next touches
+  Lighter.
+* Lighter's taker side reads `is_maker_ask` with `as_bool()` (any
+  non-boolean → SELL) where Python treats any truthy value as BUY. The
+  venue sends real booleans; the divergence is unpinned (nice-to-have).
+
+## Slice queue (serialized across slices)
 
 The shared qwen4 inference server saturates under multiple concurrent agent
-conversations (zombie workers at 3+); dispatch slices ONE at a time and verify
-each delivery before the next.
+conversations (2026-12-21: a child was interrupted mid-run at two concurrent
+children; `delegate_task(action='continue')` resumed it with its full context
+intact). Parallelize within one slice, keep the concurrency modest, verify
+each delivery before the next slice starts.
 
 * **Slice 2 — recorder + archive persistence + read types** (~2.2–2.6k lines, no new
   external deps; the `trade_seconds`/`trade_minutes`/`trade_coverage` tables already
@@ -150,24 +169,36 @@ neither side's feature (parity); the fullstack seconds test covers the MOCK venu
 
 ## Environment and disciplines (read before resuming)
 
-* Repo `C:\Users\apoman123\joseph-platform` (native Windows, git-bash; the WSL copy is
-  read-only reference). `rustup override` pins 1.94.1. Node/pnpm via
-  `export PATH="/c/Users/apoman123/AppData/Local/hermes/migration-tools/node:$PATH"`.
-* Remote is HTTPS + `gh auth setup-git` (no SSH keys on this machine).
-* Every cargo: `-j 2`; never two cargo commands at once; never `cargo clean`; build
-  and test only your own targets. rustfmt every touched file
-  (`rustfmt +1.94.1 --edition 2024 <file>`); clippy `-D warnings` on touched targets.
+* Repo `/home/apoman123/joseph-platform` (native Linux, moved from the Windows
+  machine on 2026-12-21; the old Windows paths and tooling no longer apply).
+  Rust 1.94.1 via rustup at `~/.cargo/bin`, with rustfmt, clippy and the
+  `wasm32-unknown-unknown` target (`scripts_wasm` needs it). Node 24 + pnpm
+  and uv are system-wide.
+* Remote is SSH (`git@github.com`, key configured). The `gh` CLI is NOT
+  installed: CI status comes from the unauthenticated GitHub REST API.
+* No Docker on this machine: the docker-gated fullstack e2e tests skip (3),
+  the compose stack and the old `joseph-repro-pg` PostgreSQL repro container
+  cannot run here, and `JOSEPH_TEST_POSTGRES_URL` store runs stay gated.
+* `joseph-market-engine/.venv` must carry the Rust built-ins for the
+  fullstack e2e: `uv sync --frozen --extra rust`. A plain `uv sync --frozen`
+  leaves the indicator-picker and Python-strategy specs failing.
+* Every cargo: never `cargo clean`; build and test only your own targets;
+  subagents get their own `CARGO_TARGET_DIR` so parallel builds do not fight
+  over the workspace lock. rustfmt every touched file
+  (`rustfmt --edition 2024 <file>`); clippy `-D warnings` on touched targets.
 * **SQL must use `$N` placeholders** (dialect-neutral; `?` broke the PostgreSQL
   compose handover — c5ad9ca2).
-* Long command chains: per-phase output to files under `$TMPDIR`, run in background —
-  one chain died silently once.
-* gitleaks (if re-run locally): binary in `$TMPDIR/gl`, needs NATIVE paths
-  (`C:/...`, not `/c/...`), `--config .gitleaks.toml`, full-history semantics.
-* Local PostgreSQL repro rig: container `joseph-repro-pg` (postgres:17-alpine, trust
-  auth, host port 5433, db `joseph_market`) for engine-startup and gated-test runs.
-* Agent ownership rule: agents own their slice's modules/tests, REPORT main.rs seams
-  (the parent wires), never touch docs/joseph-terminal/Python.
+* sqlite URLs follow the store's SQLAlchemy semantics: `sqlite:///rel` is
+  cwd-relative and `sqlite:////abs` absolute — format absolute temp paths
+  with three slashes in the format string (709dc95a).
+* Terminal vitest (`pnpm test`) is load-flaky (219 workers, 5 s timeouts):
+  judge failures on a quiet machine, and check CI history for an
+  identical-code green run before chasing a "regression".
+* gitleaks: not installed here; the CI security workflow covers the
+  full-history scans.
+* Agent ownership rule: agents own their slice's modules/tests, REPORT main.rs
+  seams (the parent wires), never touch docs/joseph-terminal/Python.
 * Fullstack e2e local run: `cd joseph-terminal/apps/web && pnpm test:e2e:fullstack`
-  (~2min; engines binaries must be rebuilt first: `cargo +1.94.1 build -j 2 --locked
+  (~3 min; engines binaries must be rebuilt first: `cargo build --locked
   -p joseph-market-engine -p joseph-execution-engine --bins`). Screenshots and
   `next-env.d.ts` churn from local e2e runs are noise — restore them, never commit.
