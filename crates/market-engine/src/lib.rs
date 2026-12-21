@@ -14,6 +14,7 @@ pub mod mcp;
 pub mod metrics;
 mod orderbook;
 pub mod recorded_minutes;
+pub mod recorder;
 pub mod screening;
 pub mod scripts;
 pub mod venue_status;
