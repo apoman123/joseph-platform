@@ -502,7 +502,7 @@ impl ConnectionStore for SqlConnections {
         Box::pin(async move {
             sqlx::query(
                 "INSERT INTO mcp_connections (connection_id, tenant_id, user_id, name, scopes, \
-                 expires_at, revoked) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                 expires_at, revoked) VALUES ($1, $2, $3, $4, $5, $6, $7)",
             )
             .bind(&record.connection_id)
             .bind(&record.tenant_id)
@@ -529,7 +529,7 @@ impl ConnectionStore for SqlConnections {
             let rows = sqlx::query(
                 "SELECT connection_id, tenant_id, user_id, name, scopes, expires_at, \
                  CASE WHEN revoked THEN 1 ELSE 0 END AS revoked \
-                 FROM mcp_connections WHERE tenant_id = ? AND user_id = ?",
+                 FROM mcp_connections WHERE tenant_id = $1 AND user_id = $2",
             )
             .bind(tenant_id)
             .bind(user_id)
@@ -566,8 +566,8 @@ impl ConnectionStore for SqlConnections {
     ) -> McpStoreFuture<'a, bool> {
         Box::pin(async move {
             let result = sqlx::query(
-                "UPDATE mcp_connections SET revoked = ? WHERE connection_id = ? \
-                 AND tenant_id = ? AND user_id = ?",
+                "UPDATE mcp_connections SET revoked = $1 WHERE connection_id = $2 \
+                 AND tenant_id = $3 AND user_id = $4",
             )
             .bind(true)
             .bind(connection_id)
@@ -584,7 +584,7 @@ impl ConnectionStore for SqlConnections {
     fn signing_key<'a>(&'a self) -> McpStoreFuture<'a, Option<String>> {
         Box::pin(async move {
             use sqlx::Row;
-            let row = sqlx::query("SELECT value FROM mcp_resource_keys WHERE name = ?")
+            let row = sqlx::query("SELECT value FROM mcp_resource_keys WHERE name = $1")
                 .bind(SIGNING_KEY_ROW)
                 .fetch_optional(&self.pool)
                 .await
@@ -601,7 +601,7 @@ impl ConnectionStore for SqlConnections {
     /// See [`ConnectionStore::store_signing_key`].
     fn store_signing_key<'a>(&'a self, key: &'a str) -> McpStoreFuture<'a, ()> {
         Box::pin(async move {
-            sqlx::query("INSERT INTO mcp_resource_keys (name, value) VALUES (?, ?)")
+            sqlx::query("INSERT INTO mcp_resource_keys (name, value) VALUES ($1, $2)")
                 .bind(SIGNING_KEY_ROW)
                 .bind(key)
                 .execute(&self.pool)
