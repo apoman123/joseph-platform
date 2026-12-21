@@ -76,16 +76,16 @@ impl Default for LighterEndpoints {
 /// Converts Lighter candles to Joseph candles and polls for live bars.
 pub struct Lighter {
     /// REST transport shared with live polling streams.
-    rest: Arc<Rest>,
+    pub(crate) rest: Arc<Rest>,
     /// Delay between live polls.
     poll_interval: Duration,
 }
 
 /// Native identity and precision of one perpetual order book.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct MarketMeta {
+pub(crate) struct MarketMeta {
     /// Numeric `market_id` used by the candle endpoint.
-    market_id: u64,
+    pub(crate) market_id: u64,
     /// Published price decimals.
     price_decimals: u32,
     /// Published base-size decimals.
@@ -101,13 +101,13 @@ struct Catalog {
 }
 
 /// REST transport, receipt clock and cached order-book catalog.
-struct Rest {
+pub(crate) struct Rest {
     /// Shared bounded HTTP client.
-    http: reqwest::Client,
+    pub(crate) http: reqwest::Client,
     /// Configured venue endpoints.
-    endpoints: LighterEndpoints,
+    pub(crate) endpoints: LighterEndpoints,
     /// UTC receipt clock.
-    clock: Arc<dyn Clock>,
+    pub(crate) clock: Arc<dyn Clock>,
     /// Lazily loaded catalog; the lock also serializes reloads.
     catalog: Mutex<Option<Catalog>>,
 }
@@ -115,7 +115,7 @@ struct Rest {
 /// Returns the order-book symbol of `instrument` after checking that it is a
 /// Lighter perpetual with 1–32 ASCII letters or digits. Others return
 /// InvalidRequest.
-fn symbol(instrument: &Instrument) -> Result<&str, MarketError> {
+pub(crate) fn symbol(instrument: &Instrument) -> Result<&str, MarketError> {
     let id = instrument.venue_market_id();
     if instrument.venue() == Venue::Lighter
         && instrument.market_type() == MarketType::Perp
@@ -203,7 +203,7 @@ impl Rest {
     /// it is absent or older than an hour, or reloading it for an unknown
     /// symbol at most once a minute. An unlisted symbol returns
     /// InvalidRequest; catalog failures propagate.
-    async fn meta(&self, symbol: &str) -> Result<MarketMeta, MarketError> {
+    pub(crate) async fn meta(&self, symbol: &str) -> Result<MarketMeta, MarketError> {
         let mut catalog = self.catalog.lock().await;
         let now = self.clock.now_ms();
         let stale = catalog.as_ref().is_none_or(|loaded| {
@@ -336,7 +336,7 @@ struct OrderBook {
 /// Rejects HTTP `status` and envelope `code` failures. HTTP 405 is Lighter's
 /// documented alternative throttle status and returns RateLimited, as does a
 /// 429 result code; other failures return Unavailable.
-fn check_status(status: u16, code: Option<i64>) -> Result<(), MarketError> {
+pub(crate) fn check_status(status: u16, code: Option<i64>) -> Result<(), MarketError> {
     match (status, code) {
         (405, _) | (_, Some(429)) => Err(MarketError::RateLimited),
         (200, Some(200)) => Ok(()),
@@ -345,7 +345,7 @@ fn check_status(status: u16, code: Option<i64>) -> Result<(), MarketError> {
 }
 
 /// Reads the result code of `body`, if it has one.
-fn envelope_code(body: &[u8]) -> Option<i64> {
+pub(crate) fn envelope_code(body: &[u8]) -> Option<i64> {
     serde_json::from_slice::<Code>(body)
         .ok()
         .map(|reply| reply.code)

@@ -98,26 +98,26 @@ impl Default for MexcEndpoints {
 /// Converts MEXC futures klines and Protobuf kline pushes to Joseph candles.
 pub struct Mexc {
     /// REST client shared with live streams for closed-bar confirmation.
-    rest: Arc<Rest>,
+    pub(crate) rest: Arc<Rest>,
     /// Protobuf WebSocket URL.
-    ws: String,
+    pub(crate) ws: String,
 }
 
 /// REST access and the contract-size cache.
-struct Rest {
+pub(crate) struct Rest {
     /// Shared bounded HTTP client.
     http: reqwest::Client,
     /// HTTP origin without a trailing slash.
     origin: String,
     /// UTC receipt clock.
-    clock: Arc<dyn Clock>,
+    pub(crate) clock: Arc<dyn Clock>,
     /// Base units per contract, keyed by native symbol.
     sizes: Mutex<HashMap<String, Decimal>>,
 }
 
 /// Returns the native contract symbol of `instrument` after checking that it
 /// is a MEXC perpetual such as `BTC_USDT`. Others return InvalidRequest.
-fn symbol(instrument: &Instrument) -> Result<&str, MarketError> {
+pub(crate) fn symbol(instrument: &Instrument) -> Result<&str, MarketError> {
     let id = instrument.venue_market_id();
     let well_formed = id.len() <= 32
         && id.split_once('_').is_some_and(|(base, quote)| {
@@ -231,7 +231,7 @@ impl Mexc {
 impl Rest {
     /// Returns the base units per contract of perpetual `native`, loading
     /// them once from the contract detail endpoint.
-    async fn contract_size(&self, native: &str) -> Result<Decimal, MarketError> {
+    pub(crate) async fn contract_size(&self, native: &str) -> Result<Decimal, MarketError> {
         if let Some(size) = self
             .sizes
             .lock()
@@ -473,7 +473,7 @@ pub(crate) fn parse_klines(
 }
 
 /// Converts `contracts` to base units with contract `size`, rejecting overflow.
-fn scale(contracts: Decimal, size: Decimal) -> Result<Decimal, MarketError> {
+pub(crate) fn scale(contracts: Decimal, size: Decimal) -> Result<Decimal, MarketError> {
     contracts
         .checked_mul(size)
         .map(|base| base.normalize())
@@ -685,7 +685,7 @@ fn parse_text(raw: &[u8], native: &str, token: &str) -> Result<Option<Kline>, Ma
 }
 
 /// Parses a JSON number or decimal string `value` exactly.
-fn value_decimal(value: Option<&Value>) -> Result<Decimal, MarketError> {
+pub(crate) fn value_decimal(value: Option<&Value>) -> Result<Decimal, MarketError> {
     match value {
         Some(Value::Number(number)) => number_decimal(number),
         Some(Value::String(text)) => exact_decimal(text),

@@ -40,11 +40,11 @@ const PERP_RECENT_MS: u64 = 90 * DAY_MS - 60_000;
 /// lookback Bitget documents for spot candles.
 const SPOT_RECENT_MS: u64 = 30 * DAY_MS - 60_000;
 /// Success code of the v2 envelope.
-const OK: &str = "00000";
+pub(crate) const OK: &str = "00000";
 /// Envelope codes that mean the client exceeded a request rate.
-const THROTTLE_CODES: &[&str] = &["429", "30006", "30007"];
+pub(crate) const THROTTLE_CODES: &[&str] = &["429", "30006", "30007"];
 /// Envelope code for a parameter value, such as a symbol, that does not exist.
-const UNKNOWN_PARAMETER: &str = "40034";
+pub(crate) const UNKNOWN_PARAMETER: &str = "40034";
 /// Application heartbeat that Bitget expects at least every 30 seconds.
 const PING: &str = "ping";
 /// Reply to the application heartbeat.
@@ -109,20 +109,20 @@ impl Default for BitgetEndpoints {
 /// Converts Bitget REST candles and candle channel updates to Joseph candles.
 pub struct Bitget {
     /// Shared bounded HTTP client.
-    http: reqwest::Client,
+    pub(crate) http: reqwest::Client,
     /// Configured venue endpoints.
-    endpoints: BitgetEndpoints,
+    pub(crate) endpoints: BitgetEndpoints,
     /// UTC receipt clock.
-    clock: Arc<dyn Clock>,
+    pub(crate) clock: Arc<dyn Clock>,
 }
 
 /// Bitget product line and native symbol of a routed instrument.
 #[derive(Clone, Copy)]
-struct Market<'a> {
+pub(crate) struct Market<'a> {
     /// True for spot, false for the `USDT-FUTURES` product line.
-    spot: bool,
+    pub(crate) spot: bool,
     /// Native symbol such as `BTCUSDT`.
-    symbol: &'a str,
+    pub(crate) symbol: &'a str,
 }
 
 impl Market<'_> {
@@ -167,7 +167,7 @@ impl Market<'_> {
 
 /// Resolves `instrument` to a Bitget product line and symbol. Returns
 /// InvalidRequest for other venues, market types or symbol syntax.
-fn market(instrument: &Instrument) -> Result<Market<'_>, MarketError> {
+pub(crate) fn market(instrument: &Instrument) -> Result<Market<'_>, MarketError> {
     let invalid = MarketError::InvalidRequest("invalid Bitget market ID");
     if instrument.venue() != Venue::Bitget {
         return Err(invalid);
@@ -442,7 +442,7 @@ fn within(mut rows: Vec<Candle>, start: u64, end: u64) -> Vec<Candle> {
 
 /// Returns the text of an envelope `code`, which Bitget sends as a string
 /// over REST and as a number over WebSocket.
-fn code_text(code: &Value) -> String {
+pub(crate) fn code_text(code: &Value) -> String {
     code.as_str()
         .map_or_else(|| code.to_string(), ToOwned::to_owned)
 }
