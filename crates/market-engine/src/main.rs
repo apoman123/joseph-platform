@@ -40,6 +40,7 @@ use joseph_market_engine::{
     choose, cors,
     demo::{self, DemoVenue},
     fixture::FixtureFeed,
+    recorded_minutes::RecordedMinutes,
     scripts::{self, ScriptsHost, ScriptsSettings, python::WorkerSettings},
     venue_status::{LiveVenue, Tracked, VenueHealth},
     with_binance_spot_overview, with_nifty_overview, with_rust_terminal, with_sp500_overview,
@@ -121,6 +122,30 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // VenueHealth handles of the live venues, kept for the feed-health
     // notifier registration after the app is assembled.
     let mut health_handles: Vec<Arc<VenueHealth>> = Vec::new();
+    let database_url = env::var("JOSEPH_RUST_DATABASE_URL")
+        .ok()
+        .filter(|url| !url.is_empty());
+    let store = match database_url.as_deref() {
+        Some(url) => {
+            let store = SqlStore::connect(url).await?;
+            // A newer or edited schema stops the start with a plain message.
+            let outcome = store.migrate().await.map_err(|err| err.to_string())?;
+            if outcome.from != outcome.to {
+                eprintln!(
+                    "market database migrated from schema version {} to {}{}",
+                    outcome.from,
+                    outcome.to,
+                    if outcome.stamped {
+                        " (existing tables adopted as the baseline)"
+                    } else {
+                        ""
+                    }
+                );
+            }
+            Some(Arc::new(store))
+        }
+        None => None,
+    };
     let (clock, provider, fixture): (Arc<dyn Clock>, Arc<dyn MarketDataPort>, bool) =
         match env::var("JOSEPH_RUST_SOURCE")
             .as_deref()
@@ -164,7 +189,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     None
                 };
                 let list = env::var("JOSEPH_RUST_VENUES").unwrap_or_else(|_| DEFAULT_VENUES.into());
-                let (router, routed, healths) = live_router(&list, binance, yahoo, clock.clone())?;
+                let (router, routed, healths) =
+                    live_router(&list, binance, yahoo, clock.clone(), store.as_ref())?;
                 venues = routed;
                 let book_router = live_books(&list, clock.clone())?;
                 let booked: Vec<Venue> = book_router.routes().into_iter().map(|(v, _)| v).collect();
@@ -187,30 +213,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 return Err("JOSEPH_RUST_SOURCE must be fixture, mock, binance or live".into());
             }
         };
-    let database_url = env::var("JOSEPH_RUST_DATABASE_URL")
-        .ok()
-        .filter(|url| !url.is_empty());
-    let store = match database_url.as_deref() {
-        Some(url) => {
-            let store = SqlStore::connect(url).await?;
-            // A newer or edited schema stops the start with a plain message.
-            let outcome = store.migrate().await.map_err(|err| err.to_string())?;
-            if outcome.from != outcome.to {
-                eprintln!(
-                    "market database migrated from schema version {} to {}{}",
-                    outcome.from,
-                    outcome.to,
-                    if outcome.stamped {
-                        " (existing tables adopted as the baseline)"
-                    } else {
-                        ""
-                    }
-                );
-            }
-            Some(Arc::new(store))
-        }
-        None => None,
-    };
     // Shared by the market, which checks each adjusted basis, and the
     // cache, which keys adjusted bars by the epoch of that basis.
     let bases = Arc::new(BasisTracker::new());
@@ -574,6 +576,7 @@ fn live_router(
     binance: Arc<Binance>,
     yahoo: Option<Arc<Yahoo>>,
     clock: Arc<dyn Clock>,
+    store: Option<&Arc<SqlStore>>,
 ) -> Result<LiveRoutes, Box<dyn Error>> {
     let mut router = MarketRouter::new();
     let mut shared = SharedSources {
@@ -669,7 +672,7 @@ fn live_router(
                 )),
             )],
             Venue::Twse | Venue::Tpex => {
-                let taiwan = shared.taiwan(&clock)?;
+                let taiwan = shared.taiwan(&clock, store)?;
                 vec![
                     (MarketType::Stock, taiwan.clone()),
                     (MarketType::Etf, taiwan),
@@ -942,20 +945,35 @@ struct SharedSources {
 
 impl SharedSources {
     /// Returns the Taiwan provider chosen by `JOSEPH_TW_DATA_SOURCE` (`twse`
-    /// by default or `fugle`), timestamping data with `clock`.
+    /// by default or `fugle`), timestamping data with `clock`. The official
+    /// source also serves the recorded MIS minutes of `store`, as the Python
+    /// service serves them from its bar archive.
     fn taiwan(
         &mut self,
         clock: &Arc<dyn Clock>,
+        store: Option<&Arc<SqlStore>>,
     ) -> Result<Arc<dyn MarketDataPort>, Box<dyn Error>> {
         if let Some(taiwan) = &self.taiwan {
             return Ok(taiwan.clone());
         }
         let choice = env::var("JOSEPH_TW_DATA_SOURCE").unwrap_or_default();
         let taiwan: Arc<dyn MarketDataPort> = match choice.trim().to_ascii_lowercase().as_str() {
-            "" | "twse" => Arc::new(TaiwanExchange::new(
-                TaiwanEndpoints::default(),
-                clock.clone(),
-            )?),
+            "" | "twse" => {
+                let official: Arc<dyn MarketDataPort> = Arc::new(TaiwanExchange::new(
+                    TaiwanEndpoints::default(),
+                    clock.clone(),
+                )?);
+                // Python records MIS intraday minutes into the bar archive
+                // and serves them from it; only the official path is wrapped,
+                // because Python routes intraday to Fugle instead of MIS when
+                // Fugle is the configured source.
+                match store {
+                    Some(store) => {
+                        Arc::new(RecordedMinutes::new(official, store.clone(), clock.clone()))
+                    }
+                    None => official,
+                }
+            }
             "fugle" => Arc::new(Fugle::new(
                 FugleEndpoints::default(),
                 Secret::from_env("JOSEPH_FUGLE_API_KEY"),
