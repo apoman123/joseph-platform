@@ -13,6 +13,7 @@ use joseph_market_engine::{
     api::{
         V1Options,
         auth::{AuthPolicy, StaticTokens},
+        venues::VenueStatusPort,
     },
     router_with,
 };
@@ -48,6 +49,12 @@ impl Harness {
     /// Starts a server with `auth` whose provider holds the closed bars the
     /// feeds repair on connect.
     async fn start(auth: AuthPolicy) -> Self {
+        Self::start_with(auth, Vec::new()).await
+    }
+
+    /// Starts a server reporting `venues` through `feed_health` and
+    /// `/v1/venues`, in configuration order.
+    async fn start_with(auth: AuthPolicy, venues: Vec<Arc<dyn VenueStatusPort>>) -> Self {
         let provider = Arc::new(ScriptedProvider::default());
         let five = Timeframe::FiveMinutes.floor(NOW).unwrap();
         *provider.bars.lock().unwrap() = vec![
@@ -70,6 +77,7 @@ impl Harness {
         let options = V1Options {
             venues: vec![Venue::Binance],
             auth,
+            venue_status: venues,
             ..V1Options::default()
         };
         let market = Market::new(provider.clone(), clock.clone());
@@ -107,6 +115,10 @@ impl Harness {
             self.contracts
                 .assert_valid("market", "Candle", &event["payload"]);
         }
+        if event["type"] == "feed.health" {
+            self.contracts
+                .assert_valid("market", "FeedHealth", &event["payload"]);
+        }
         event
     }
 }
@@ -134,6 +146,38 @@ fn assert_error(event: &Value, code: &str, message: &str) {
     assert_eq!(event["type"], "error", "{event}");
     assert_eq!(event["sequence"], 0);
     assert_eq!(event["payload"], json!({"code": code, "message": message}));
+}
+
+/// A venue status port reporting one fixed health, one second behind the
+/// snapshot time.
+struct FixedVenue {
+    venue: Venue,
+}
+
+impl VenueStatusPort for FixedVenue {
+    fn venue(&self) -> Venue {
+        self.venue
+    }
+
+    fn capabilities(&self) -> Value {
+        json!({})
+    }
+
+    fn health(&self, now_ms: u64) -> Value {
+        json!({
+            "venue": self.venue.as_str(),
+            "state": "HEALTHY",
+            "feed_mode": "AUTO",
+            "feed_state": "LIVE",
+            "transport": "NATIVE_WS",
+            "last_message_ms": now_ms - 1_000,
+            "lag_ms": 1_000,
+            "reconnects": 0,
+            "gaps_detected": 0,
+            "last_error": null,
+            "as_of_ms": now_ms,
+        })
+    }
 }
 
 /// Subscribes several channels on one socket, answering each unusable spec
@@ -192,11 +236,15 @@ async fn serves_several_channels_on_one_socket() {
         "UNAUTHENTICATED",
         "Connect with ?token=<session token> to receive signals.",
     );
-    assert_eq!(errors[6]["payload"]["code"], "UNSUPPORTED");
-    assert_eq!(errors.len(), 7);
+    assert_eq!(errors.len(), 6);
     assert_eq!(ack["sequence"], 0);
     assert_eq!(ack["channel"], Value::Null);
-    assert_eq!(ack["payload"]["channels"], json!([PERP, SPOT]));
+    // No venue reports through `feed_health` on this harness, so the ack is
+    // followed by the candle repairs, not by health envelopes.
+    assert_eq!(
+        ack["payload"]["channels"],
+        json!([PERP, SPOT, "feed_health"])
+    );
     let mut seen = Vec::new();
     for _ in 0..2 {
         seen.push(harness.next(&mut socket).await);
@@ -231,7 +279,7 @@ async fn serves_several_channels_on_one_socket() {
     )
     .await;
     let ack = harness.next(&mut socket).await;
-    assert_eq!(ack["payload"]["channels"], json!([PERP]));
+    assert_eq!(ack["payload"]["channels"], json!([PERP, "feed_health"]));
 }
 
 /// REST_POLL stays available on a venue that streams candles natively —
@@ -387,5 +435,122 @@ async fn checks_stream_tokens() {
         &required.next(&mut anonymous).await,
         "UNAUTHENTICATED",
         "Sign in to use this endpoint.",
+    );
+}
+
+/// Sends one contract `feed.health` control envelope per reporting venue,
+/// in configuration order, right after the `subscribed` ack — as the Python
+/// service does when `feed_health` is subscribed.
+#[tokio::test]
+async fn serves_feed_health_after_the_ack() {
+    let harness = Harness::start_with(
+        AuthPolicy::default(),
+        vec![
+            Arc::new(FixedVenue {
+                venue: Venue::Binance,
+            }),
+            Arc::new(FixedVenue { venue: Venue::Mock }),
+        ],
+    )
+    .await;
+    let mut socket = harness.connect("").await;
+    send(
+        &mut socket,
+        json!({"action": "subscribe", "channels": [{"channel": "feed_health"}]}),
+    )
+    .await;
+    let ack = harness.next(&mut socket).await;
+    assert_eq!(ack["type"], "subscribed", "{ack}");
+    assert_eq!(ack["sequence"], 0);
+    assert_eq!(ack["channel"], Value::Null);
+    assert_eq!(ack["payload"]["channels"], json!(["feed_health"]));
+    for venue in ["binance", "mock"] {
+        let event = harness.next(&mut socket).await;
+        assert_eq!(event["type"], "feed.health", "{event}");
+        assert_eq!(event["sequence"], 0);
+        assert_eq!(event["channel"], Value::Null);
+        assert_eq!(event["payload"]["venue"], venue);
+        assert_eq!(event["payload"]["state"], "HEALTHY");
+        assert_eq!(event["payload"]["lag_ms"], 1_000);
+        assert_eq!(event["payload"]["as_of_ms"], NOW);
+    }
+}
+
+/// Mirrors the Python demo test: candles and `feed_health` share one socket,
+/// the health snapshot follows the ack, and unsubscribing the candle channel
+/// leaves `feed_health` subscribed without resending health.
+#[tokio::test]
+async fn feed_health_survives_an_unsubscribe() {
+    let harness = Harness::start_with(
+        AuthPolicy::default(),
+        vec![Arc::new(FixedVenue { venue: Venue::Mock })],
+    )
+    .await;
+    let _live = harness.provider.stream("binance:perp:BTCUSDT@1m");
+    let mut socket = harness.connect("").await;
+    send(
+        &mut socket,
+        json!({"action": "subscribe", "channels": [
+            candles("binance:perp:BTCUSDT", "1m", None),
+            {"channel": "feed_health"},
+        ]}),
+    )
+    .await;
+    let ack = harness.next(&mut socket).await;
+    assert_eq!(ack["type"], "subscribed", "{ack}");
+    assert_eq!(ack["payload"]["channels"], json!([PERP, "feed_health"]));
+    let health = harness.next(&mut socket).await;
+    assert_eq!(health["type"], "feed.health", "{health}");
+    assert_eq!(health["payload"]["venue"], "mock");
+    let repaired = harness.next(&mut socket).await;
+    assert_eq!(repaired["type"], "candle.updated", "{repaired}");
+    assert_eq!(repaired["channel"], PERP);
+    send(
+        &mut socket,
+        json!({"action": "unsubscribe", "channels": [
+            candles("binance:perp:BTCUSDT", "1m", None),
+        ]}),
+    )
+    .await;
+    let after = harness.next(&mut socket).await;
+    assert_eq!(after["type"], "subscribed", "{after}");
+    assert_eq!(after["payload"]["channels"], json!(["feed_health"]));
+}
+
+/// Mirrors the Python restart test: a `feed_health` client resuming past the
+/// hub's newest sequence gets the health snapshot first, then
+/// `snapshot_required` listing `feed_health`.
+#[tokio::test]
+async fn feed_health_resume_past_the_hub_requires_snapshot() {
+    let harness = Harness::start_with(
+        AuthPolicy::default(),
+        vec![Arc::new(FixedVenue {
+            venue: Venue::Binance,
+        })],
+    )
+    .await;
+    let mut socket = harness.connect("").await;
+    send(
+        &mut socket,
+        json!({
+            "action": "subscribe",
+            "channels": [{"channel": "feed_health"}],
+            "last_sequence": 1_000_000_000,
+        }),
+    )
+    .await;
+    let ack = harness.next(&mut socket).await;
+    assert_eq!(ack["type"], "subscribed", "{ack}");
+    let health = harness.next(&mut socket).await;
+    assert_eq!(health["type"], "feed.health", "{health}");
+    let restart = harness.next(&mut socket).await;
+    assert_eq!(restart["type"], "snapshot_required", "{restart}");
+    assert_eq!(restart["sequence"], 0);
+    assert_eq!(
+        restart["payload"],
+        json!({
+            "reason": "resume point is newer than the server's latest sequence (the server restarted)",
+            "channels": ["feed_health"],
+        })
     );
 }

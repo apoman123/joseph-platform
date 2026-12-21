@@ -9,13 +9,16 @@
 //! `snapshot_required` when the ring no longer covers the gap or the
 //! sequence is newer than the hub's (the server restarted). Control
 //! envelopes (`subscribed`, `heartbeat`, `error`, `snapshot_required`) carry
-//! sequence 0. A client whose bounded queue overflows gets one
-//! `snapshot_required` instead of a silent gap. One pump per candle channel
-//! shares the market subscription and stops with its last subscriber.
+//! sequence 0. A `feed_health` subscriber additionally receives one
+//! `feed.health` control envelope per reporting venue, in configuration
+//! order, right after the `subscribed` ack. A client whose bounded queue
+//! overflows gets one `snapshot_required` instead of a silent gap. One pump
+//! per candle channel shares the market subscription and stops with its
+//! last subscriber.
 //! Tenant-scoped channels (`signals`) need an authenticated principal and
 //! deliver only to the publishing tenant.
 
-use super::{V1, auth::Principal, error::py_repr};
+use super::{V1, auth::Principal, error::py_repr, venues::VenueStatusPort};
 use crate::api::{error::market_status, ids::uuid7};
 use axum::{
     extract::{
@@ -604,17 +607,13 @@ fn resolve(
                 "Connect with ?token=<session token> to receive signals.",
             ));
         }
-        "signals" => {
+        // Python's channel_key serves `feed_health` and authenticated
+        // `signals` as bare keys with no feed to pump.
+        "signals" | "feed_health" => {
             return Ok(ChannelRequest {
                 key: channel,
                 feed: None,
             });
-        }
-        "feed_health" => {
-            return Err(error_payload(
-                "UNSUPPORTED",
-                "feed_health is not served by the Rust market service",
-            ));
         }
         other => {
             return Err(error_payload(
@@ -723,6 +722,21 @@ fn resolve_book(text: &dyn Fn(&str) -> String, v1: &V1) -> Result<ChannelRequest
         key: book_channel(&instrument.to_string()),
         feed: Some(Feed::Book(instrument)),
     })
+}
+
+/// Builds the `feed.health` control envelopes of the venues reporting
+/// through `ports`, one per venue in configuration order, each carrying the
+/// contract `FeedHealth` at `now_ms`, as Python sends them after the
+/// `subscribed` ack when `feed_health` was subscribed.
+fn health_envelopes(
+    hub: &StreamHub,
+    ports: &[Arc<dyn VenueStatusPort>],
+    now_ms: u64,
+) -> Vec<Event> {
+    ports
+        .iter()
+        .map(|port| hub.control("feed.health", port.health(now_ms)))
+        .collect()
 }
 
 /// Builds the channel key of an unsubscribe `spec`, or `None` when malformed.
@@ -882,7 +896,8 @@ impl Session {
     }
 
     /// Handles a subscribe `message`: an `error` per unusable spec, then
-    /// `subscribed` with every channel, then the replay or
+    /// `subscribed` with every channel, then the current venue health when
+    /// `feed_health` was subscribed, then the replay or
     /// `snapshot_required` when `last_sequence` is an integer.
     async fn subscribe(
         &mut self,
@@ -908,6 +923,7 @@ impl Session {
                 }
             }
         }
+        let health = accepted.iter().any(|request| request.key == "feed_health");
         for payload in v1.hub.add_channels(self.subscription.id, accepted) {
             if !send(socket, &v1.hub.control("error", payload)).await {
                 return false;
@@ -915,6 +931,14 @@ impl Session {
         }
         if !self.acknowledge(socket, &v1.hub).await {
             return false;
+        }
+        if health {
+            let now = v1.clock.now_ms();
+            for event in health_envelopes(&v1.hub, &v1.venue_status, now) {
+                if !send(socket, &event).await {
+                    return false;
+                }
+            }
         }
         let Some(last) = message.get("last_sequence").and_then(Value::as_i64) else {
             return true;
@@ -1052,7 +1076,7 @@ async fn session(mut socket: WebSocket, v1: Arc<V1>, principal: Option<Principal
 mod tests {
     use super::*;
     use futures_util::future::BoxFuture;
-    use joseph_contracts::{Candle, FeedState, Source};
+    use joseph_contracts::{Candle, FeedState, Source, Venue};
     use joseph_market_core::{Capabilities, HistoryWindow, MarketDataPort};
 
     /// Fixed clock for envelope times.
@@ -1225,5 +1249,79 @@ mod tests {
         );
         assert_eq!(unsubscribe_key(&json!({"channel": "orders"})), None);
         assert_eq!(unsubscribe_key(&json!("candles")), None);
+        assert_eq!(
+            unsubscribe_key(&json!({"channel": "feed_health"})),
+            Some("feed_health".to_owned())
+        );
+    }
+
+    /// A venue status port reporting one fixed contract health.
+    struct FixedVenue {
+        venue: Venue,
+    }
+
+    impl VenueStatusPort for FixedVenue {
+        fn venue(&self) -> Venue {
+            self.venue
+        }
+
+        fn capabilities(&self) -> Value {
+            json!({})
+        }
+
+        fn health(&self, now_ms: u64) -> Value {
+            json!({
+                "venue": self.venue.as_str(),
+                "state": "HEALTHY",
+                "feed_mode": "AUTO",
+                "feed_state": "LIVE",
+                "transport": "NATIVE_WS",
+                "last_message_ms": now_ms,
+                "lag_ms": 0,
+                "reconnects": 0,
+                "gaps_detected": 0,
+                "last_error": null,
+                "as_of_ms": now_ms,
+            })
+        }
+    }
+
+    /// Accepts `feed_health` as a bare channel key without a feed, as
+    /// Python's channel_key does, ignoring its other fields.
+    #[test]
+    fn accepts_feed_health_without_a_feed() {
+        let clock: Arc<dyn Clock> = Arc::new(FixedClock);
+        let v1 = V1::new(
+            Market::new(Arc::new(IdleProvider), clock.clone()),
+            clock,
+            crate::api::V1Options::default(),
+        );
+        let spec = json!({"channel": "feed_health", "instrument_id": "ignored"});
+        let request = resolve(spec.as_object().unwrap(), None, &v1).unwrap();
+        assert_eq!(request.key, "feed_health");
+        assert!(request.feed.is_none());
+    }
+
+    /// Builds one unsequenced `feed.health` control envelope per reporting
+    /// venue, in configuration order, at one snapshot time.
+    #[test]
+    fn builds_feed_health_envelopes_in_configuration_order() {
+        let hub = hub(HubLimits::default());
+        let ports: Vec<Arc<dyn VenueStatusPort>> = vec![
+            Arc::new(FixedVenue {
+                venue: Venue::Binance,
+            }),
+            Arc::new(FixedVenue { venue: Venue::Mock }),
+        ];
+        let envelopes = health_envelopes(&hub, &ports, 42);
+        assert_eq!(envelopes.len(), 2);
+        for (index, venue) in ["binance", "mock"].into_iter().enumerate() {
+            let event = &envelopes[index];
+            assert_eq!(event.kind(), "feed.health");
+            assert_eq!(event.sequence(), 0);
+            assert_eq!(event.payload["venue"], venue);
+            assert_eq!(event.payload["state"], "HEALTHY");
+            assert_eq!(event.payload["as_of_ms"], 42);
+        }
     }
 }
