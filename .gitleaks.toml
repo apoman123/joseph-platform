@@ -31,6 +31,11 @@ regexes = [
   '''^QUFQTHxNfDIwMjYtMTEtMjBUMTQ6MzI6MDAuMDAwMDAwMDAwWg==$''',
   # Multi-symbol daily-bars pagination token (base64 of "AAPL|2026-11-19").
   '''^QUFQTHwyMDI2LTExLTE5$''',
+  # The MCP authority unit test's explicit signing-material fixture: the
+  # constructor's 32-byte minimum, a repeating decimal pattern, never a
+  # credential. The full-history scan still reads it from the commit that
+  # introduced the test.
+  '''^0123456789abcdef0123456789abcdef$''',
 ]
 
 # The rule allowlists below cover the TradeX upstream snapshot that was
