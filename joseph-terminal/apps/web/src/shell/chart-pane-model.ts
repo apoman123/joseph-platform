@@ -8,9 +8,11 @@
  * @fileoverview Shared constants, types and helpers of the chart pane: the
  * saved pane-shares panel key, the history sizes, the feed modes and link
  * groups offered in the header, the pane load status and context-menu
- * request, and the CSS custom property reader the pane's effects share.
+ * request, the chart canvas caption the pane gives its canvas, and the CSS
+ * custom property reader the pane's effects share.
  */
 
+import type {ChartBar} from '@joseph/chart-core';
 import {
   type ChartState,
   type FeedMode,
@@ -72,4 +74,23 @@ export interface PaneMenu {
  */
 export function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name);
+}
+
+/**
+ * Builds the accessible name of the chart canvas: the label the pane region
+ * carries, followed by the finality of the latest displayed bar. The canvas
+ * itself is pixels, so the caption is what screen readers announce for it.
+ * @param symbol Display symbol of the instrument.
+ * @param timeframe Chart timeframe.
+ * @param last Latest displayed bar, or null before bars arrive.
+ * @return Caption naming the chart and the state of its last bar.
+ */
+export function chartCanvasCaption(
+  symbol: string,
+  timeframe: ChartState['timeframe'],
+  last: ChartBar | null
+): string {
+  const label = `Chart ${symbol} ${timeframe}`;
+  if (last === null) return label;
+  return `${label}, last bar ${last.final ? 'closed' : 'forming'}`;
 }

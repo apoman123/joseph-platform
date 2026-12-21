@@ -10,9 +10,11 @@
  * provenance visible at all times.
  *
  * The pane is a labelled region (`Chart <symbol> <timeframe>`); pressing
- * anywhere in it makes it the active chart. Header controls are native
- * buttons and a labelled select. Load errors are announced with
- * `role="alert"`, a stale feed with `role="status"`.
+ * anywhere in it makes it the active chart. The canvas is a labelled image
+ * whose caption repeats the region label and reports the finality of the
+ * latest bar. Header controls are native buttons and a labelled select. Load
+ * errors are announced with `role="alert"`, a stale feed with
+ * `role="status"`.
  */
 
 'use client';
@@ -64,7 +66,12 @@ import {useCandleHistory} from './chart-pane-hooks-feed';
 import {useDrawingController} from './chart-pane-hooks-drawing';
 import {useChartInteractions} from './chart-pane-hooks-interactions';
 import {useFeatureLayers} from './chart-pane-hooks-layers';
-import {PANE_SHARES_PANEL_KEY, cssVar, type PaneMenu} from './chart-pane-model';
+import {
+  PANE_SHARES_PANEL_KEY,
+  chartCanvasCaption,
+  cssVar,
+  type PaneMenu,
+} from './chart-pane-model';
 import {ChartPaneOverlays} from './chart-pane-overlays';
 import {ChartDataWindow, studyDataRows} from './data-window';
 import {pythonState} from './python-state';
@@ -540,6 +547,14 @@ export function ChartPane({
 
   const shown = hover ?? lastBar;
   const {venueMarketId} = parseInstrumentId(instrumentId);
+  // The canvas is pixels, so its caption carries the chart state to screen
+  // readers: the same symbol and timeframe the pane region is labelled
+  // with, plus the finality of the latest displayed bar.
+  const canvasCaption = chartCanvasCaption(
+    instrument?.display_symbol ?? venueMarketId,
+    timeframe,
+    lastBar
+  );
   const shownBars = shownRef.current;
   const shownIndex = shown
     ? shownBars.findIndex(bar => bar.timeMs === shown.timeMs)
@@ -587,6 +602,8 @@ export function ChartPane({
         className="pane__canvas"
         ref={hostRef}
         data-testid="chart-canvas"
+        role="img"
+        aria-label={canvasCaption}
         data-replay={replay?.phase ?? 'off'}
         data-time-zone={settings.symbol.time_zone}
       />

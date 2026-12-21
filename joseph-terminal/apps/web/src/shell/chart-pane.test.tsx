@@ -448,3 +448,104 @@ describe('ChartPane drawings', () => {
     expect(drawings?.map(d => d.anchors[0]?.price)).toEqual(['175.5']);
   });
 });
+
+describe('chart canvas captions', () => {
+  it('labels the canvas with the pane chart and its last bar', async () => {
+    const runtime = createRuntime(composeFeatures, DEMO);
+    await runtime.registry.activateAll();
+    const chart = activeChart(runtime.workspace.get());
+    vi.spyOn(runtime.clients.marketStream, 'subscribe').mockReturnValue(
+      () => undefined
+    );
+    const view = render(
+      <RuntimeProvider runtime={runtime}>
+        <ChartPane
+          chart={chart}
+          active
+          runtime={runtime}
+          onMenu={() => undefined}
+        />
+      </RuntimeProvider>
+    );
+    await waitFor(
+      () => void expect(view.queryByText('Loading candles…')).toBeNull()
+    );
+    const port = runtime.charts.get(chart.chart_id);
+    if (!(port instanceof FakeChartPort)) throw new Error('no fake chart');
+    // The caption repeats the pane header's symbol and timeframe and adds
+    // the finality of the latest bar.
+    const canvas = view.getByTestId('chart-canvas');
+    const symbol = view.getByTestId('pane-symbol').textContent ?? '';
+    const finality = port.bars.at(-1)?.final ? 'closed' : 'forming';
+    expect(canvas).toHaveAttribute('role', 'img');
+    expect(canvas.getAttribute('aria-label')).toBe(
+      `Chart ${symbol} ${chart.timeframe}, last bar ${finality}`
+    );
+    view.unmount();
+  });
+
+  it('follows the forming bar while it streams', async () => {
+    const runtime = createRuntime(composeFeatures, DEMO);
+    await runtime.registry.activateAll();
+    const chart = activeChart(runtime.workspace.get());
+    const batch = await runtime.clients.market.getCandles({
+      instrumentId: chart.instrument_id,
+      timeframe: chart.timeframe,
+    });
+    let receive: StreamHandler = () => undefined;
+    vi.spyOn(runtime.clients.marketStream, 'subscribe').mockImplementation(
+      (channels, handler) => {
+        if (
+          channels.some(
+            channel =>
+              channel.channel === 'candles' &&
+              channel.instrument_id === chart.instrument_id &&
+              channel.timeframe === chart.timeframe
+          )
+        ) {
+          receive = handler;
+        }
+        return () => undefined;
+      }
+    );
+    const view = render(
+      <RuntimeProvider runtime={runtime}>
+        <ChartPane
+          chart={chart}
+          active
+          runtime={runtime}
+          onMenu={() => undefined}
+        />
+      </RuntimeProvider>
+    );
+    await waitFor(
+      () => void expect(view.queryByText('Loading candles…')).toBeNull()
+    );
+    const port = runtime.charts.get(chart.chart_id);
+    if (!(port instanceof FakeChartPort)) throw new Error('no fake chart');
+    const candle = batch.candles.at(-1);
+    if (!candle) throw new Error('no candle fixture');
+    const canvas = view.getByTestId('chart-canvas');
+    // The update replaces the last bar with a still-forming one.
+    act(() => {
+      receive({
+        type: 'candle.updated',
+        event_id: 'forming',
+        schema_version: 1,
+        sequence: 1,
+        event_ts_ms: Date.now(),
+        payload: {
+          ...candle,
+          close: '12345',
+          high: '12345',
+          low: '1',
+          open: '100',
+          is_final: false,
+          feed_state: 'LIVE',
+        },
+      });
+    });
+    expect(canvas.getAttribute('aria-label')).toMatch(/, last bar forming$/);
+    view.unmount();
+  });
+});

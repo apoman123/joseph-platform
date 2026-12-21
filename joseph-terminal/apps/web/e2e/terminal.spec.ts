@@ -233,6 +233,34 @@ test('has no serious or critical accessibility violations', async ({page}) => {
   ).toEqual([]);
 });
 
+test('labels the chart canvases for screen readers', async ({page}) => {
+  await openTerminal(page);
+  const symbol = (
+    await page.locator('.pane__symbol').first().textContent()
+  )?.trim();
+  if (!symbol) throw new Error('no pane symbol');
+  const canvas = page.getByTestId('chart-canvas').first();
+  // The canvas is an image whose caption repeats the pane region label and
+  // reports the finality of the latest bar.
+  await expect(canvas).toHaveAttribute('role', 'img');
+  await expect(canvas).toHaveAttribute(
+    'aria-label',
+    new RegExp(`^Chart ${symbol} \\S+, last bar (closed|forming)$`)
+  );
+  // Screen readers can reach the caption by its accessible name.
+  await expect(
+    page.getByRole('img', {name: new RegExp(`^Chart ${symbol} `)})
+  ).toHaveCount(1);
+  const accessibility = await new AxeBuilder({page})
+    .include('[data-testid="chart-pane-chart-1"]')
+    .analyze();
+  expect(
+    accessibility.violations.filter(
+      item => item.impact === 'serious' || item.impact === 'critical'
+    )
+  ).toEqual([]);
+});
+
 test('sends strict security headers', async ({request}) => {
   const response = await request.get('/');
   const csp = response.headers()['content-security-policy'] ?? '';
