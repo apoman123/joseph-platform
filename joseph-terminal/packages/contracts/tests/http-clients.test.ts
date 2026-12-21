@@ -437,6 +437,7 @@ describe('HttpStrategyClient', () => {
         if (url.searchParams.get('offset') === '0') {
           return json({
             runtime_enabled: true,
+            rust_enabled: true,
             next_offset: 1,
             scripts: [
               {
@@ -444,6 +445,7 @@ describe('HttpStrategyClient', () => {
                 kind: 'strategy',
                 name: 'Own RSI',
                 version: 3,
+                language: 'rust',
                 defaults: {length: 14},
                 source: 'src',
               },
@@ -458,7 +460,12 @@ describe('HttpStrategyClient', () => {
             ],
           });
         }
-        return json({runtime_enabled: true, next_offset: null, scripts: []});
+        return json({
+          runtime_enabled: true,
+          rust_enabled: true,
+          next_offset: null,
+          scripts: [],
+        });
       }
       if (url.pathname.startsWith('/v1/scripts/')) {
         return json({source: 'src'});
@@ -477,13 +484,18 @@ describe('HttpStrategyClient', () => {
     expect(calls).toHaveLength(3);
     expect(queryOf(calls[0] as Call).get('kind')).toBe('strategy');
     expect(list.runtime_enabled).toBe(true);
+    // The engine reports the build sandbox beside the Docker runtime.
+    expect(list.rust_enabled).toBe(true);
     expect(list.scripts).toHaveLength(2);
     const [catalog, owned] = list.scripts;
     expect(catalog?.script_id).toBe('plugin:rsi');
     expect(catalog?.version).toBe(0);
+    // A script without a declared language is Python, the schema default.
+    expect(catalog?.language).toBe('python');
     expect(owned?.script_id).toBe('own-rsi');
     expect(owned?.origin).toBe('tenant');
     expect(owned?.version).toBe(3);
+    expect(owned?.language).toBe('rust');
     expect(owned?.inputs).toMatchObject({
       length: {default: 14, title: 'length'},
     });

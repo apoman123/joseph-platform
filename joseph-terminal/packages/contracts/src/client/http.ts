@@ -753,6 +753,8 @@ function ownedStrategy(row: ScriptVersion): StrategyScript {
     title: row.name,
     description: '',
     version: row.version,
+    // The schema defaults a version without a declared language.
+    language: row.language ?? 'python',
     inputs: Object.fromEntries(
       Object.entries(row.defaults ?? {}).map(([name, value]) => [
         name,
@@ -790,7 +792,9 @@ export class HttpStrategyClient implements StrategyClient {
 
   /**
    * Lists Strategy scripts: the catalog (`GET /v1/scripts/catalog?kind=
-   * strategy`) and the owned scripts (`GET /v1/scripts`, every page).
+   * strategy`) and the owned scripts (`GET /v1/scripts`, every page). The
+   * listing carries the engine's runtime availability: `runtime_enabled`
+   * (the Docker runner) and `rust_enabled` (the build sandbox).
    * @return Catalog strategies first, then owned ones.
    */
   async listStrategyScripts(): Promise<StrategyScriptList> {
@@ -805,12 +809,14 @@ export class HttpStrategyClient implements StrategyClient {
       title: row.title,
       description: row.description,
       version: 0,
+      language: row.language ?? 'python',
       inputs: row.inputs,
       source_available: row.source_available,
       enabled: row.enabled,
     }));
     let offset: number | null | undefined = 0;
     let runtime = false;
+    let rust = false;
     for (let page = 0; page < 10 && typeof offset === 'number'; page++) {
       const owned: OwnedScriptPage = await this.http.request(
         'GET',
@@ -818,12 +824,14 @@ export class HttpStrategyClient implements StrategyClient {
         {offset}
       );
       runtime = owned.runtime_enabled;
+      // The engine reports the sandbox beside the runtime on every page.
+      rust = owned.rust_enabled === true;
       for (const row of owned.scripts) {
         if (row.kind === 'strategy') scripts.push(ownedStrategy(row));
       }
       offset = owned.next_offset;
     }
-    return {scripts, runtime_enabled: runtime};
+    return {scripts, runtime_enabled: runtime, rust_enabled: rust};
   }
 
   /**

@@ -33,10 +33,11 @@ import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {useOptionalRuntime} from '../../shell/runtime-context';
 import {EmptyState, Notice} from '../trading/ui/primitives';
 import {usePanelMarks} from './strategy-report-panel';
-import type {
-  ActivationMode,
-  StrategyController,
-  StrategyProperties,
+import {
+  runRefusal,
+  type ActivationMode,
+  type StrategyController,
+  type StrategyProperties,
 } from './strategy-store';
 import {SweepSection} from './sweep';
 import {WalkForwardSection} from './walk-forward';
@@ -86,6 +87,14 @@ export function StrategyPanel({
     void controller.load();
   }, [controller]);
   const script = state.scripts.find(row => row.script_id === state.selectedId);
+  // Owned strategies run on their language's runtime; catalog ones run
+  // in the engine process. The refusal explains a disabled run.
+  const refusal = runRefusal(
+    script,
+    state.runtimeEnabled,
+    state.rustEnabled,
+    ctx.clients.demo
+  );
   usePanelMarks(
     useOptionalRuntime(),
     script ? state.strategySettings[script.script_id] : undefined
@@ -186,6 +195,11 @@ export function StrategyPanel({
         {state.message && (
           <Notice tone={state.message.tone}>{state.message.text}</Notice>
         )}
+        {refusal !== null && (
+          <div data-testid="run-refusal">
+            <Notice tone="warning">{refusal}</Notice>
+          </div>
+        )}
         {!script && state.busy !== 'load' && (
           <EmptyState title="No strategies">
             The market engine lists its built-in and installed strategies here,
@@ -206,6 +220,7 @@ export function StrategyPanel({
             properties={state.properties}
             result={state.backtest}
             busy={state.busy === 'backtest'}
+            refusal={refusal}
             instrumentId={selection.instrumentId}
             tf={tf}
           />
@@ -222,6 +237,7 @@ export function StrategyPanel({
             controller={controller}
             instrumentId={selection.instrumentId}
             tf={tf}
+            refusal={refusal}
           />
         )}
         {script && tab === 'signals' && <SignalsTab controller={controller} />}
@@ -420,7 +436,7 @@ function EquityCurve({result}: {result: ScriptResult}): ReactNode {
 
 /**
  * Renders the backtest controls and report.
- * @param props Controller, last result, busy flag and target.
+ * @param props Controller, last result, busy flag, run refusal and target.
  * @return Element.
  */
 function BacktestTab({
@@ -429,6 +445,7 @@ function BacktestTab({
   properties,
   result,
   busy,
+  refusal,
   instrumentId,
   tf,
 }: {
@@ -437,6 +454,7 @@ function BacktestTab({
   properties: StrategyProperties;
   result: ScriptResult | null;
   busy: boolean;
+  refusal: string | null;
   instrumentId: string;
   tf: Timeframe;
 }): ReactNode {
@@ -542,7 +560,7 @@ function BacktestTab({
         <button
           type="button"
           className="j-btn j-btn--primary j-btn--sm"
-          disabled={busy}
+          disabled={busy || refusal !== null}
           onClick={() => void controller.runBacktest(instrumentId, tf)}
         >
           {busy ? 'Running…' : 'Run backtest'}
@@ -636,6 +654,7 @@ function BacktestTab({
           script={script}
           instrumentId={instrumentId}
           tf={tf}
+          refusal={refusal}
         />
       )}
       {script && (
@@ -645,6 +664,7 @@ function BacktestTab({
           script={script}
           instrumentId={instrumentId}
           tf={tf}
+          refusal={refusal}
         />
       )}
     </>
@@ -653,17 +673,19 @@ function BacktestTab({
 
 /**
  * Renders activation controls and the activation list.
- * @param props Controller and target.
+ * @param props Controller, target and run refusal.
  * @return Element.
  */
 function ActivateTab({
   controller,
   instrumentId,
   tf,
+  refusal,
 }: {
   controller: StrategyController;
   instrumentId: string;
   tf: Timeframe;
+  refusal: string | null;
 }): ReactNode {
   const state = useStore(controller.state);
   const [mode, setMode] = useState<ActivationMode>('ALERT_ONLY');
@@ -719,7 +741,7 @@ function ActivateTab({
         <button
           type="button"
           className="j-btn j-btn--primary j-btn--sm"
-          disabled={state.busy !== null}
+          disabled={state.busy !== null || refusal !== null}
           onClick={() =>
             void controller.activate({instrumentId, tf, mode, channels})
           }

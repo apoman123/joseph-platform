@@ -77,8 +77,10 @@ export function boundProperties(
 export interface StrategyState {
   /** Built-in, plugin and owned strategies. */
   scripts: StrategyScript[];
-  /** Whether owned source can execute on the server. */
+  /** Whether owned Python source can execute (isolated Docker runner). */
   runtimeEnabled: boolean;
+  /** Whether owned Rust source can execute (the build sandbox). */
+  rustEnabled: boolean;
   /** Selected strategy id, or null before loading. */
   selectedId: string | null;
   /** Input values, starting from the selected strategy's defaults. */
@@ -250,6 +252,39 @@ export function defaultInputs(
 }
 
 /**
+ * Returns why `script` cannot run here, or null when it can. Catalog
+ * scripts run in the engine process; owned scripts need their language's
+ * runtime: Rust the build sandbox, Python the Docker runner, and Pine the
+ * Market service itself. DEMO has no runtime at all.
+ * @param script Selected strategy, or undefined before loading.
+ * @param runtimeEnabled Whether the isolated Docker runner is enabled.
+ * @param rustEnabled Whether the Rust script sandbox is enabled.
+ * @param demo Whether the Terminal serves synthetic DEMO data.
+ * @return The refusal sentence, or null when the strategy can run.
+ */
+export function runRefusal(
+  script: StrategyScript | undefined,
+  runtimeEnabled: boolean,
+  rustEnabled: boolean,
+  demo: boolean
+): string | null {
+  if (!script || script.origin !== 'tenant') return null;
+  if (demo) {
+    return 'Owned strategies need the market engine; DEMO never fabricates executed script results.';
+  }
+  if (script.language === 'rust') {
+    return rustEnabled
+      ? null
+      : 'Running Rust needs the Rust script sandbox: set JOSEPH_SCRIPT_RUST_DIR to a writable directory with a wasm32 toolchain (README).';
+  }
+  // Pine runs in the Market service itself; it needs no runtime.
+  if (script.language === 'pine') return null;
+  return runtimeEnabled
+    ? null
+    : 'Execution requires JOSEPH_SCRIPT_RUNTIME=docker and the prebuilt runner image (README).';
+}
+
+/**
  * Creates the panel controller.
  * @param ctx Feature context with the strategy client.
  * @return Controller.
@@ -260,6 +295,7 @@ export function createStrategyController(
   const state = createStore<StrategyState>({
     scripts: [],
     runtimeEnabled: false,
+    rustEnabled: false,
     selectedId: null,
     inputs: {},
     bars: 500,
@@ -312,6 +348,7 @@ export function createStrategyController(
         patch({
           scripts: list.scripts,
           runtimeEnabled: list.runtime_enabled,
+          rustEnabled: list.rust_enabled === true,
           selectedId: first?.script_id ?? null,
           inputs: keep ? state.get().inputs : defaultInputs(first),
         });

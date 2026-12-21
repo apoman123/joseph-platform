@@ -174,8 +174,8 @@ fn new_run_id() -> String {
 }
 
 /// Returns the language a resolved script runs in (`python`, `pine` or
-/// `rust`).
-fn language_of(entry: &Resolved<'_>) -> &'static str {
+/// `rust`); runs and screener columns label their scripts with it.
+pub fn language_of(entry: &Resolved<'_>) -> &'static str {
     match &entry.source {
         Source::Catalog(catalog) if catalog.language == "rust" => "rust",
         Source::Catalog(_) => "python",

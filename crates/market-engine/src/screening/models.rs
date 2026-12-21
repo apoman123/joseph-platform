@@ -247,7 +247,7 @@ pub struct ScreenColumnPin {
     pub title: String,
     /// The script's role.
     pub kind: String,
-    /// `python` or `pine`.
+    /// `python`, `pine` or `rust`.
     pub language: String,
     /// Timeframe of its bars.
     pub tf: String,

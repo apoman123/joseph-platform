@@ -37,6 +37,8 @@ export interface WalkForwardSectionProps {
   instrumentId: string;
   /** Validation target timeframe. */
   tf: Timeframe;
+  /** Why the strategy cannot run here, or null when it can. */
+  refusal: string | null;
 }
 
 /** TradingMCP's default fold count, which the engine defaults to. */
@@ -205,7 +207,7 @@ function WalkForwardReport({result}: {result: WalkForwardResponse}): ReactNode {
 
 /**
  * Renders the walk-forward controls and the validation report.
- * @param props Context, controller, script and target.
+ * @param props Context, controller, script, target and run refusal.
  * @return Element.
  */
 export function WalkForwardSection({
@@ -214,6 +216,7 @@ export function WalkForwardSection({
   script,
   instrumentId,
   tf,
+  refusal,
 }: WalkForwardSectionProps): ReactNode {
   const [splits, setSplits] = useState(String(DEFAULT_SPLITS));
   const [ratio, setRatio] = useState(String(DEFAULT_TRAIN_RATIO));
@@ -317,7 +320,7 @@ export function WalkForwardSection({
         <button
           type="button"
           className="j-btn j-btn--primary j-btn--sm"
-          disabled={running}
+          disabled={running || refusal !== null}
           onClick={() => void run()}
         >
           {running ? 'Validating…' : 'Run walk-forward'}

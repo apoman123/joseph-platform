@@ -12,13 +12,15 @@
 import {screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import type {StrategyScript} from '@joseph/contracts';
 import {
+  createFakeContext,
   renderFeature,
   type RenderedFeature,
 } from '../trading/testing/fake-context';
 import {STRATEGY_FEATURE} from './index';
 import {AUTO_LIVE_LOCK_REASON} from './strategy-panel';
-import {boundProperties, defaultInputs} from './strategy-store';
+import {boundProperties, defaultInputs, runRefusal} from './strategy-store';
 
 let rendered: RenderedFeature | null = null;
 
@@ -35,6 +37,39 @@ async function renderPanel(): Promise<RenderedFeature> {
   rendered = await renderFeature(STRATEGY_FEATURE, 'side-panel');
   await screen.findByRole('option', {name: 'EMA Trend Long'});
   return rendered;
+}
+
+/**
+ * Renders the panel over a listing with one owned Rust strategy, the
+ * way the engine reports a tenant Rust version.
+ * @param rustEnabled Whether the engine reports the sandbox enabled.
+ * @return Promise that never rejects.
+ */
+async function renderOwnedRust(rustEnabled: boolean): Promise<void> {
+  const momentum: StrategyScript = {
+    script_id: 'my-momentum',
+    origin: 'tenant',
+    title: 'Momentum',
+    description: '',
+    version: 1,
+    language: 'rust',
+    inputs: {},
+    source_available: true,
+    enabled: true,
+  };
+  const ctx = createFakeContext({clients: {demo: false}});
+  vi.spyOn(ctx.clients.strategy, 'listStrategyScripts').mockResolvedValue({
+    scripts: [momentum],
+    runtime_enabled: false,
+    rust_enabled: rustEnabled,
+  });
+  rendered = await renderFeature(
+    STRATEGY_FEATURE,
+    'side-panel',
+    undefined,
+    ctx
+  );
+  await screen.findByRole('option', {name: /Momentum/});
 }
 
 describe('strategy panel', () => {
@@ -169,5 +204,103 @@ describe('strategy panel', () => {
 
   it('reads input defaults from declarations', () => {
     expect(defaultInputs(undefined)).toEqual({});
+  });
+
+  it('refuses owned strategies in DEMO and gates them by language', async () => {
+    await renderPanel();
+    const user = userEvent.setup();
+    await user.selectOptions(
+      screen.getByRole('combobox', {name: 'Strategy script'}),
+      'builtin:pivot-bounce-long'
+    );
+    await user.click(screen.getByRole('tab', {name: 'Source'}));
+    await user.click(screen.getByRole('button', {name: 'Copy to my scripts'}));
+    const picker = await screen.findByRole('combobox', {
+      name: 'Strategy script',
+    });
+    await waitFor(() => {
+      expect(within(picker).getByRole('option', {name: /copy/})).toBeTruthy();
+    });
+    await user.selectOptions(picker, 'my-strategy');
+    // DEMO has no runtime: the owned copy cannot run here.
+    expect(screen.getByTestId('run-refusal')).toHaveTextContent(
+      /market engine/
+    );
+    await user.click(screen.getByRole('tab', {name: 'Backtest'}));
+    expect(screen.getByRole('button', {name: 'Run backtest'})).toBeDisabled();
+  });
+
+  it('refuses an owned Rust strategy without the build sandbox', async () => {
+    const user = userEvent.setup();
+    await renderOwnedRust(false);
+    await user.click(screen.getByRole('tab', {name: 'Backtest'}));
+    expect(screen.getByTestId('run-refusal')).toHaveTextContent(
+      /JOSEPH_SCRIPT_RUST_DIR/
+    );
+    expect(screen.getByRole('button', {name: 'Run backtest'})).toBeDisabled();
+  });
+
+  it('runs an owned Rust strategy with the build sandbox enabled', async () => {
+    const user = userEvent.setup();
+    await renderOwnedRust(true);
+    await user.click(screen.getByRole('tab', {name: 'Backtest'}));
+    expect(screen.queryByTestId('run-refusal')).toBeNull();
+    expect(screen.getByRole('button', {name: 'Run backtest'})).toBeEnabled();
+  });
+});
+
+describe('runRefusal', () => {
+  /**
+   * Builds an owned strategy of `language`, left undefined when the
+   * provider does not report it.
+   * @param language Declared language, or undefined.
+   * @return Owned strategy summary.
+   */
+  function owned(language?: StrategyScript['language']): StrategyScript {
+    return {
+      script_id: 'my-strategy',
+      origin: 'tenant',
+      title: 'Mine',
+      description: '',
+      version: 1,
+      language,
+      inputs: {},
+      source_available: true,
+      enabled: true,
+    };
+  }
+
+  it('lets catalog strategies run everywhere', () => {
+    const builtin = {...owned(), origin: 'builtin' as const};
+    expect(runRefusal(builtin, false, false, true)).toBeNull();
+    expect(runRefusal(undefined, false, false, false)).toBeNull();
+  });
+
+  it('gates owned Rust on the build sandbox, not the Docker runtime', () => {
+    expect(runRefusal(owned('rust'), false, false, false)).toMatch(
+      /JOSEPH_SCRIPT_RUST_DIR/
+    );
+    expect(runRefusal(owned('rust'), true, true, false)).toBeNull();
+  });
+
+  it('gates owned Python on the Docker runtime', () => {
+    expect(runRefusal(owned('python'), false, true, false)).toMatch(
+      /JOSEPH_SCRIPT_RUNTIME=docker/
+    );
+    expect(runRefusal(owned('python'), true, false, false)).toBeNull();
+    // A version without a declared language is Python, the schema default.
+    expect(runRefusal(owned(), true, false, false)).toBeNull();
+  });
+
+  it('runs owned Pine in the Market service without a runtime', () => {
+    expect(runRefusal(owned('pine'), false, false, false)).toBeNull();
+  });
+
+  it('refuses every owned strategy in DEMO', () => {
+    for (const language of ['rust', 'pine', 'python', undefined] as const) {
+      expect(runRefusal(owned(language), true, true, true)).toMatch(
+        /market engine/
+      );
+    }
   });
 });

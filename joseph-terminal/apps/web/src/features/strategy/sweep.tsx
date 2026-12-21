@@ -48,6 +48,8 @@ export interface SweepSectionProps {
   instrumentId: string;
   /** Sweep target timeframe. */
   tf: Timeframe;
+  /** Why the strategy cannot run here, or null when it can. */
+  refusal: string | null;
 }
 
 /** One grid cell's metrics, by the engine's metric key. */
@@ -164,7 +166,7 @@ function formatMetric(value: number | null, metric: SweepMetric): string {
 
 /**
  * Renders the parameter sweep controls and heatmap.
- * @param props Context, controller, script and target.
+ * @param props Context, controller, script, target and run refusal.
  * @return Element.
  */
 export function SweepSection({
@@ -173,6 +175,7 @@ export function SweepSection({
   script,
   instrumentId,
   tf,
+  refusal,
 }: SweepSectionProps): ReactNode {
   const names = useMemo(
     () =>
@@ -362,7 +365,7 @@ export function SweepSection({
         <button
           type="button"
           className="j-btn j-btn--primary j-btn--sm"
-          disabled={running}
+          disabled={running || refusal !== null}
           onClick={() => void runSweep()}
         >
           {running ? 'Sweeping…' : 'Run sweep'}

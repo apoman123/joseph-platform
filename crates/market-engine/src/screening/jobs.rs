@@ -18,9 +18,9 @@ use super::{
 use crate::{
     api::{V1, auth::Principal, error::V1Error, instruments::Listing, orderbook_contract},
     scripts::{
-        Resolved, ScriptsHost, bar_record,
+        ScriptsHost, bar_record,
         catalog::check_inputs,
-        history,
+        history, language_of,
         models::{ScriptResult, ScriptRun, check_inputs_size, parse_body, parse_tf},
         pine, require_write,
     },
@@ -106,15 +106,6 @@ fn job_row(tenant_id: &str, job: &ScreenJob) -> BodyRow {
     }
 }
 
-/// Returns whether the script of `entry` is a Pine version.
-fn language(entry: &Resolved<'_>) -> &'static str {
-    if pine::is_pine(entry) {
-        "pine"
-    } else {
-        "python"
-    }
-}
-
 /// Returns the 422 of a library picked for a column.
 fn library(script_id: &str) -> V1Error {
     V1Error::validation(format!(
@@ -176,7 +167,7 @@ pub async fn outputs(
         "version": entry.version,
         "title": entry.name,
         "kind": entry.kind,
-        "language": language(&entry),
+        "language": language_of(&entry),
         "inputs": inputs,
         "defaults": entry.defaults,
         "plots": plots,
@@ -226,7 +217,7 @@ async fn pin(
             column.title.clone()
         },
         kind: entry.kind.clone(),
-        language: language(&entry).into(),
+        language: language_of(&entry).into(),
         tf: column.tf.clone(),
         plot: column.plot.clone(),
         alertcondition: column.alertcondition.clone(),
@@ -1006,10 +997,11 @@ pub async fn fail_interrupted(store: &SqlStore) {
     }
 }
 
-/// Tests the restart handling and the presets.
+/// Tests the restart handling, the presets and the column language labels.
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scripts::{Resolved, catalog::CatalogEntry, tenant};
 
     /// Reads every preset list.
     #[test]
@@ -1019,6 +1011,56 @@ mod tests {
             .map(|preset| preset.preset_id.as_str())
             .collect();
         assert_eq!(&ids[..2], ["demo-perpetuals", "demo-all"]);
+    }
+
+    /// Resolves a catalog entry declaring `language`.
+    fn catalog_entry(language: &str) -> CatalogEntry {
+        serde_json::from_value(json!({
+            "script_id": "builtin:momentum", "kind": "indicator",
+            "origin": "builtin", "title": "Momentum", "overlay": false,
+            "inputs": {}, "requests": {}, "source_hash": "hash",
+            "enabled": true, "listed": "{}", "detail": "{}",
+            "language": language,
+        }))
+        .expect("the catalog entry is complete")
+    }
+
+    /// Labels every column's script with the language it runs in: Rust
+    /// tenant source and Rust catalog entries are `rust`, Pine versions
+    /// `pine` and everything else `python`.
+    #[test]
+    fn labels_the_language_a_column_runs_in() {
+        /// Resolves a tenant version stored as `body`.
+        fn tenant_version(body: Value) -> Resolved<'static> {
+            Resolved::tenant(tenant::TenantScript {
+                text: body.to_string(),
+                body,
+            })
+        }
+        assert_eq!(
+            language_of(&tenant_version(json!({"language": "rust"}))),
+            "rust"
+        );
+        assert_eq!(
+            language_of(&tenant_version(json!({"language": "pine"}))),
+            "pine"
+        );
+        assert_eq!(
+            language_of(&tenant_version(json!({"language": "python"}))),
+            "python"
+        );
+        assert_eq!(
+            language_of(&tenant_version(json!({"source": "print(1)"}))),
+            "python"
+        );
+        assert_eq!(
+            language_of(&Resolved::catalog(&catalog_entry("rust"))),
+            "rust"
+        );
+        assert_eq!(
+            language_of(&Resolved::catalog(&catalog_entry("python"))),
+            "python"
+        );
     }
 
     /// Fails the screens a stopped process left running.

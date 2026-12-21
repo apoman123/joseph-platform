@@ -74,7 +74,7 @@
     },
     "ScreenColumnPin": {
       "additionalProperties": false,
-      "description": "A value column resolved and pinned when its screen started.\n\nAttributes:\n    column_id: Column id.\n    script_id: Script id.\n    version: Own script version, or 0 for a catalog script.\n    source_hash: Exact source identity evaluated.\n    title: Column title.\n    kind: The script's role.\n    language: ``python`` or ``pine``.\n    tf: Timeframe of its bars.\n    plot: The plot read, or None.\n    alertcondition: The alert condition read, or None.\n    inputs: Effective inputs (defaults plus overrides).\n    plots: The plot names the script gave on its first successful\n        evaluation; empty until then.",
+      "description": "A value column resolved and pinned when its screen started.\n\nAttributes:\n    column_id: Column id.\n    script_id: Script id.\n    version: Own script version, or 0 for a catalog script.\n    source_hash: Exact source identity evaluated.\n    title: Column title.\n    kind: The script's role.\n    language: ``python``, ``pine`` or ``rust``.\n    tf: Timeframe of its bars.\n    plot: The plot read, or None.\n    alertcondition: The alert condition read, or None.\n    inputs: Effective inputs (defaults plus overrides).\n    plots: The plot names the script gave on its first successful\n        evaluation; empty until then.",
       "properties": {
         "alertcondition": {
           "anyOf": [
@@ -106,7 +106,8 @@
         "language": {
           "enum": [
             "python",
-            "pine"
+            "pine",
+            "rust"
           ],
           "title": "Language",
           "type": "string"
@@ -487,7 +488,7 @@
     },
     "ScreenSourceOutputs": {
       "additionalProperties": false,
-      "description": "What a script offers a value column (``GET /v1/screener/outputs``).\n\nAttributes:\n    script_id: Script id.\n    version: Own script version, or 0 for a catalog script.\n    title: Script name.\n    kind: The script's role.\n    language: ``python`` or ``pine``.\n    inputs: Declared inputs (``InputSpec`` objects) by id.\n    defaults: Default input values by id.\n    plots: Plot series names, known before a run for Pine scripts;\n        empty for Python scripts, whose plots a first screen reports.\n    screener_plots: The Pine plots shown in the Pine Screener\n        (``display.pine_screener``).\n    alertconditions: Pine ``alertcondition()`` titles.",
+      "description": "What a script offers a value column (``GET /v1/screener/outputs``).\n\nAttributes:\n    script_id: Script id.\n    version: Own script version, or 0 for a catalog script.\n    title: Script name.\n    kind: The script's role.\n    language: ``python``, ``pine`` or ``rust``.\n    inputs: Declared inputs (``InputSpec`` objects) by id.\n    defaults: Default input values by id.\n    plots: Plot series names, known before a run for Pine scripts;\n        empty for Python scripts, whose plots a first screen reports.\n    screener_plots: The Pine plots shown in the Pine Screener\n        (``display.pine_screener``).\n    alertconditions: Pine ``alertcondition()`` titles.",
       "properties": {
         "alertconditions": {
           "items": {
@@ -520,7 +521,8 @@
         "language": {
           "enum": [
             "python",
-            "pine"
+            "pine",
+            "rust"
           ],
           "title": "Language",
           "type": "string"

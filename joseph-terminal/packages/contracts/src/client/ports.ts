@@ -607,7 +607,10 @@ export interface ScreenerClient {
 /** Where a Strategy script comes from. */
 export type StrategyOrigin = 'builtin' | 'plugin' | 'tenant';
 
-/** A Python Strategy script that can be backtested and activated. */
+/** The language a Strategy script is written in. */
+export type StrategyScriptLanguage = 'python' | 'pine' | 'rust';
+
+/** A Strategy script that can be backtested and activated. */
 export interface StrategyScript {
   /** `builtin:<id>`, `plugin:<entry>:<id>` or an owned script slug. */
   script_id: string;
@@ -619,6 +622,11 @@ export interface StrategyScript {
   description: string;
   /** Owned script version, 0 for catalog scripts. */
   version: number;
+  /**
+   * The language the script is written in; the Terminal gates owned runs
+   * by it. Left out by a provider that does not report languages.
+   */
+  language?: StrategyScriptLanguage;
   /**
    * Declared inputs in display order; owned scripts expose their saved
    * defaults with no bounds.
@@ -636,6 +644,12 @@ export interface StrategyScriptList {
   scripts: StrategyScript[];
   /** Whether owned (tenant) source can execute (isolated runner). */
   runtime_enabled: boolean;
+  /**
+   * Whether the operator enabled the Rust script sandbox; Rust source runs
+   * through the Wasm paths, so it needs no Docker runtime. Left out by an
+   * engine without tenant Rust scripts.
+   */
+  rust_enabled?: boolean;
 }
 
 /** The capital and cost knobs of a walk-forward validation. */

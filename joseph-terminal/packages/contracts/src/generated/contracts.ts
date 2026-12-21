@@ -2020,7 +2020,7 @@ export type Version19 = number | null;
 export type Alertcondition1 = string | null;
 export type ColumnId1 = string;
 export type Kind9 = string;
-export type Language6 = 'python' | 'pine';
+export type Language6 = 'python' | 'pine' | 'rust';
 export type Plot3 = string | null;
 export type Plots3 = string[];
 export type ScriptId19 = string;
@@ -2076,7 +2076,7 @@ export type Title11 = string;
 export type Presets = ScreenPreset[];
 export type Alertconditions2 = string[];
 export type Kind11 = string;
-export type Language7 = 'python' | 'pine';
+export type Language7 = 'python' | 'pine' | 'rust';
 export type Plots4 = string[];
 export type ScreenerPlots = string[];
 export type ScriptId20 = string;
@@ -6813,7 +6813,7 @@ export interface Inputs16 {
  *     source_hash: Exact source identity evaluated.
  *     title: Column title.
  *     kind: The script's role.
- *     language: ``python`` or ``pine``.
+ *     language: ``python``, ``pine`` or ``rust``.
  *     tf: Timeframe of its bars.
  *     plot: The plot read, or None.
  *     alertcondition: The alert condition read, or None.
@@ -7024,7 +7024,7 @@ export interface ScreenPresetList {
  *     version: Own script version, or 0 for a catalog script.
  *     title: Script name.
  *     kind: The script's role.
- *     language: ``python`` or ``pine``.
+ *     language: ``python``, ``pine`` or ``rust``.
  *     inputs: Declared inputs (``InputSpec`` objects) by id.
  *     defaults: Default input values by id.
  *     plots: Plot series names, known before a run for Pine scripts;
