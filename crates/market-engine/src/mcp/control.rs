@@ -65,7 +65,8 @@ pub fn control_router(config: ControlConfig) -> Router {
                 if !allowed {
                     return StatusCode::FORBIDDEN.into_response();
                 }
-                ws.on_upgrade(move |socket| control(socket, config)).into_response()
+                ws.on_upgrade(move |socket| control(socket, config))
+                    .into_response()
             }
         }),
     )
@@ -101,7 +102,11 @@ async fn control(socket: WebSocket, config: ControlConfig) {
     let session = registration.session.clone();
     let mut frames = registration.frames;
     let connected = json!({"type": "connected", "session_id": session.session_id()});
-    if socket.send(Message::text(connected.to_string())).await.is_err() {
+    if socket
+        .send(Message::text(connected.to_string()))
+        .await
+        .is_err()
+    {
         config.hub.disconnect(&session);
         return;
     }
@@ -131,7 +136,11 @@ fn authenticate_first_frame(raw: &str, config: &ControlConfig) -> Result<Princip
 /// Forwards hub action frames to the browser and consumes its state and
 /// result messages until one side fails, times out or disconnects. Every
 /// protocol violation closes with the Python 1008 code.
-async fn pump(socket: &mut WebSocket, frames: &mut UnboundedReceiver<Value>, session: &Arc<Session>) {
+async fn pump(
+    socket: &mut WebSocket,
+    frames: &mut UnboundedReceiver<Value>,
+    session: &Arc<Session>,
+) {
     loop {
         tokio::select! {
             received = tokio::time::timeout(FRAME_TIMEOUT, socket.recv()) => {
