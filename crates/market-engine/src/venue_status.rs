@@ -34,7 +34,8 @@ use std::{
 
 /// A reconnect, gap or error this recent keeps a feed DEGRADED, in ms.
 const RECENT_TROUBLE_MS: u64 = 60_000;
-/// Python's capability descriptions of the keyless crypto venues.
+/// Python's capability descriptions of the listed live venues: the
+/// keyless crypto venues plus the exchange and rate venues.
 const RECORDED: &str = include_str!("../fixtures/v1/venue-capabilities.json");
 
 /// Mutable accumulator of one feed's observations (Python
@@ -557,6 +558,16 @@ pub fn representative(venue: Venue, market_type: MarketType) -> Option<Instrumen
         (Venue::Bitget, MarketType::Perp) => "BTCUSDT",
         (Venue::Deriv, MarketType::Spot) => "frxEURGBP",
         (Venue::Mexc, MarketType::Perp) => "BTC_USDT",
+        (Venue::Twse, MarketType::Stock) => "2330",
+        (Venue::Twse, MarketType::Etf) => "0050",
+        (Venue::Tpex, MarketType::Stock) => "6488",
+        (Venue::Tpex, MarketType::Etf) => "00679B",
+        (Venue::Treasury, MarketType::Rate) => "UST10Y",
+        (Venue::Nasdaq, MarketType::Stock) => "AAPL",
+        (Venue::Nasdaq, MarketType::Etf) => "QQQ",
+        (Venue::Nyse, MarketType::Stock) => "IBM",
+        (Venue::Nyse, MarketType::Etf) => "SPY",
+        (Venue::Cboe, MarketType::Stock | MarketType::Etf) => "GOVT",
         _ => return None,
     };
     format!("{venue}:{market_type}:{id}").parse().ok()
@@ -586,7 +597,7 @@ impl LiveVenue {
     /// its own `provider`; the timeframes the engine folds are derived from
     /// the provider's native ones, as [`joseph_market_core::Aggregated`] does.
     /// Returns None for a venue without a recorded Python description, such
-    /// as the exchange and rate venues.
+    /// as the NSE venue.
     pub fn new(
         health: Arc<VenueHealth>,
         market_types: Vec<MarketType>,
@@ -659,6 +670,28 @@ fn aggregated_note(derived: &[(Timeframe, Timeframe)]) -> String {
     )
 }
 
+/// Whether the engine folds `venue`'s timeframes: Python's
+/// `DerivedBarsAdapter` wraps the crypto venues only — the exchange and
+/// rate venues aggregate on their own session calendars — so the crypto
+/// listings carry the engine's aggregated timeframes and note, while the
+/// exchange and rate listings keep their adapters' aggregated
+/// declaration (`derived_bars.wrap`).
+fn engine_folds(venue: Venue) -> bool {
+    matches!(
+        venue,
+        Venue::Binance
+            | Venue::Bybit
+            | Venue::Okx
+            | Venue::Coinbase
+            | Venue::Kraken
+            | Venue::Deriv
+            | Venue::Hyperliquid
+            | Venue::Lighter
+            | Venue::Bitget
+            | Venue::Mexc
+    )
+}
+
 /// Python's note on the recorded true delta, added to the capabilities of
 /// a recorded venue whose klines carry no taker volume.
 const TRADE_DELTA_NOTE: &str = "1m-and-above bars whose whole span is covered by recorded trades carry a true delta summed from the trades' aggressor side (trade_delta); other bars keep no taker volume, so indicators use their labelled estimate.";
@@ -708,8 +741,12 @@ impl VenueStatusPort for LiveVenue {
     /// Returns the contract `VenueCapabilities`: Python's description with
     /// the market types and timeframes this service routes and serves. Notes
     /// that would contradict them (polling on a streamed venue, seconds bars
-    /// it does not build) are left out, the aggregation note is rebuilt, and
-    /// the trade recorder adds its `trade_delta` flag and recording notes.
+    /// it does not build) are left out. The aggregated timeframes and their
+    /// note are rebuilt for the crypto venues the engine folds
+    /// (`engine_folds`); the exchange and rate venues keep their
+    /// adapters' aggregated declaration, as Python reports it, because
+    /// their adapters aggregate on their own session calendars. The trade
+    /// recorder adds its `trade_delta` flag and recording notes.
     fn capabilities(&self) -> Value {
         let (served, live) = self.served();
         let seconds: Vec<Timeframe> = served
@@ -718,6 +755,7 @@ impl VenueStatusPort for LiveVenue {
             .filter(|tf| tf.is_seconds())
             .collect();
         let derived = derived_timeframes(&served);
+        let folded = engine_folds(self.health.venue()) && !derived.is_empty();
         let timeframes: Vec<Timeframe> = Timeframe::ALL
             .into_iter()
             .filter(|tf| served.contains(tf) || derived.iter().any(|(target, _)| target == tf))
@@ -737,7 +775,7 @@ impl VenueStatusPort for LiveVenue {
                 !rebuilt && !contradicted
             })
             .collect();
-        if !derived.is_empty() {
+        if folded {
             notes.push(Value::String(aggregated_note(&derived)));
         }
         if let Some(recording) = &self.recording {
@@ -750,15 +788,23 @@ impl VenueStatusPort for LiveVenue {
         record["market_types"] = json!(self.market_types);
         record["timeframes"] = json!(timeframes);
         record["trade_built_timeframes"] = json!(seconds);
-        record["aggregated_timeframes"] = json!(
-            derived
-                .iter()
-                .map(|(target, _)| *target)
-                .collect::<Vec<_>>()
-        );
+        if folded {
+            record["aggregated_timeframes"] = json!(
+                derived
+                    .iter()
+                    .map(|(target, _)| *target)
+                    .collect::<Vec<_>>()
+            );
+        }
         record["market_data"]["native_ws_candles"] = json!(streamed);
-        record["market_data"]["native_ws_book"] = json!(self.book);
-        record["market_data"]["book_snapshot"] = json!(self.book);
+        // The live book replaces the adapter's book description when the
+        // order-book router serves the venue, as Python's `venue_status`
+        // does; without it the adapter's description stands (an exchange
+        // venue reports its REST book snapshots).
+        if self.book {
+            record["market_data"]["native_ws_book"] = json!(true);
+            record["market_data"]["book_snapshot"] = json!(true);
+        }
         record["market_data"]["trade_delta"] = json!(
             self.recording
                 .as_ref()

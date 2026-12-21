@@ -31,8 +31,9 @@ bar, another tenant's etag, an unknown or malformed etag and the NDJSON
 stream. Their ``base_etag`` placeholders name an earlier step and study;
 each service fills in the etag it sent.
 
-It records the static capabilities of the keyless crypto venues as well
-(``venue-capabilities.json``), which the Rust ``/v1/venues`` lists.
+It also records the static capabilities of every live venue the Rust
+``/v1/venues`` lists — the keyless crypto venues and the exchange and
+rate venues (``venue-capabilities.json``).
 
 Run from the repository root::
 
@@ -66,6 +67,7 @@ from joseph.domain import instruments
 from joseph.domain import market
 from joseph.domain import quality
 from joseph.domain import timeframes
+from joseph.market_data.adapters import factory
 from joseph.market_data.app import service
 from joseph.platform import config
 from joseph.scripts import runner
@@ -390,23 +392,45 @@ CRYPTO_VENUES = (
 )
 """Keyless venues whose static capabilities the Rust ``/v1/venues`` reuses."""
 
+EXCHANGE_RATE_VENUES = "twse,tpex,nasdaq,nyse,cboe,treasury"
+"""Exchange and rate venues whose static capabilities the Rust ``/v1/venues`` reuses.
+
+They are recorded without trade recording, like the crypto venues, so
+their listings carry the adapters' static descriptions only. The US
+venues pass the credential gate with fixture keys (no request carries
+them; every route answers 503), as a keyed deployment lists them, and
+``Settings.active_venues`` never activates the TWSE/TPEx official
+sources, so their descriptions are recorded straight from the adapters
+the factory builds for them.
+"""
+
+_ALPACA_FIXTURE_KEYS = {
+    "JOSEPH_ALPACA_KEY_ID": "golden-key-id",
+    "JOSEPH_ALPACA_SECRET_KEY": "***",
+}
+"""Fixture keys activating the US venues in the recording: the settings
+list them only with keys configured, and a keyed deployment is the state
+the Rust service mirrors. No request carries them (every route answers
+503)."""
+
 
 def build_venue_capabilities() -> list[object]:
-    """Records the contract capabilities of every keyless crypto venue.
+    """Records the contract capabilities of every listed live venue.
 
-    The venues are built offline (every request answers 503) without trade
-    recording, so only the adapters' static capabilities and the engine's
-    aggregated timeframes appear; feed health is runtime state and is left
-    out.
+    The venues are built offline (every request answers 503) without
+    trade recording, so only the adapters' static capabilities and the
+    engine's aggregated timeframes appear; feed health is runtime state
+    and is left out.
 
     Returns:
         The ``capabilities`` object of each venue in configuration order.
     """
     settings = config.Settings.from_env(
         {
-            "JOSEPH_ENABLED_VENUES": CRYPTO_VENUES,
+            "JOSEPH_ENABLED_VENUES": f"{CRYPTO_VENUES},{EXCHANGE_RATE_VENUES}",
             "JOSEPH_DATABASE_URL": "sqlite://",
             "JOSEPH_TRADE_RECORDING": "false",
+            **_ALPACA_FIXTURE_KEYS,
         }
     )
     with respx.mock(assert_all_called=False) as routes:
@@ -418,7 +442,26 @@ def build_venue_capabilities() -> list[object]:
         with testclient.TestClient(app) as client:
             response = client.get("/v1/venues")
             response.raise_for_status()
-            return [row["capabilities"] for row in response.json()["venues"]]
+            records = [row["capabilities"] for row in response.json()["venues"]]
+    # The official-source TWSE/TPEx listings are never active (the
+    # settings enable them only under Fugle), and the Rust service lists
+    # them for its default official source: record their adapters'
+    # static descriptions straight from the factory.
+    adapters = factory.build_adapters(
+        (instruments.Venue.TWSE, instruments.Venue.TPEX),
+        clock.ManualClock(NOW_MS),
+    )
+    taiwan = [
+        adapters[venue].capabilities().to_contract()
+        for venue in (instruments.Venue.TWSE, instruments.Venue.TPEX)
+    ]
+    first_us = next(
+        index
+        for index, record in enumerate(records)
+        if record["venue"] == instruments.Venue.NASDAQ.value
+    )
+    records[first_us:first_us] = taiwan
+    return records
 
 
 def build_demo() -> dict[str, object]:

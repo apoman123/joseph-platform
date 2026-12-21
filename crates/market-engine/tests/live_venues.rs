@@ -15,14 +15,18 @@ use joseph_market_core::{
 };
 use joseph_market_engine::{
     api::{V1Options, venues::VenueStatusPort},
+    recorded_minutes::RecordedMinutes,
     router_with,
     venue_status::{LiveVenue, Tracked, VenueHealth},
 };
 use joseph_market_feeds::{
     Binance, BinanceEndpoints, Bybit, BybitEndpoints, Coinbase, CoinbaseEndpoints, Hyperliquid,
     HyperliquidEndpoints, Kraken, KrakenEndpoints, Okx, OkxEndpoints,
+    alpaca::{Alpaca, AlpacaConfig, AlpacaEndpoints},
+    treasury::{Treasury, TreasuryEndpoints},
 };
-use serde_json::Value;
+use joseph_market_store::SqlStore;
+use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use support::{Contracts, NOW_MS, TestClock, serve};
 
@@ -50,11 +54,49 @@ fn minutes(field: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Routes the six default venues with their default (unused) endpoints,
-/// except Coinbase, which points at `coinbase`; returns the router and each
-/// venue's health and market types.
-fn default_venues(clock: Arc<TestClock>, coinbase: String) -> (MarketRouter, Vec<Routed>) {
+/// Whether the order-book router serves `venue`, as the service wires it;
+/// the crypto venues get a live book, the exchange and rate venues keep
+/// their adapters' book descriptions.
+fn booked(venue: Venue) -> bool {
+    matches!(
+        venue,
+        Venue::Binance
+            | Venue::Bybit
+            | Venue::Okx
+            | Venue::Coinbase
+            | Venue::Kraken
+            | Venue::Hyperliquid
+    )
+}
+
+/// Routes the twelve listed live venues with their default (unused)
+/// endpoints, except Coinbase, which points at `coinbase`. The two
+/// exchange venues share the official-source provider the service wraps
+/// with the recorded minutes of an in-memory store, and the three US
+/// venues share one unconfigured Alpaca provider, as the service's shared
+/// sources do; returns the router and each venue's health and market types.
+async fn default_venues(clock: Arc<TestClock>, coinbase: String) -> (MarketRouter, Vec<Routed>) {
     let clock: Arc<dyn joseph_market_core::Clock> = clock;
+    let store = SqlStore::connect("sqlite://").await.unwrap();
+    store.migrate().await.unwrap();
+    let taiwan = Arc::new(RecordedMinutes::new(
+        Arc::new(
+            joseph_market_feeds::twse::TaiwanExchange::new(Default::default(), clock.clone())
+                .unwrap(),
+        ),
+        Arc::new(store),
+        clock.clone(),
+    ));
+    let treasury =
+        Arc::new(Treasury::new(TreasuryEndpoints::default(), None, clock.clone()).unwrap());
+    let alpaca = Arc::new(
+        Alpaca::new(
+            AlpacaEndpoints::default(),
+            AlpacaConfig::default(),
+            clock.clone(),
+        )
+        .unwrap(),
+    );
     let routes: Vec<(Venue, Vec<MarketType>, Arc<dyn MarketDataPort>)> = vec![
         (
             Venue::Binance,
@@ -93,6 +135,32 @@ fn default_venues(clock: Arc<TestClock>, coinbase: String) -> (MarketRouter, Vec
             vec![MarketType::Perp],
             Arc::new(Hyperliquid::new(HyperliquidEndpoints::default(), clock.clone()).unwrap()),
         ),
+        (
+            Venue::Twse,
+            vec![MarketType::Stock, MarketType::Etf],
+            taiwan.clone(),
+        ),
+        (
+            Venue::Tpex,
+            vec![MarketType::Stock, MarketType::Etf],
+            taiwan,
+        ),
+        (
+            Venue::Nasdaq,
+            vec![MarketType::Stock, MarketType::Etf],
+            alpaca.clone(),
+        ),
+        (
+            Venue::Nyse,
+            vec![MarketType::Stock, MarketType::Etf],
+            alpaca.clone(),
+        ),
+        (
+            Venue::Cboe,
+            vec![MarketType::Stock, MarketType::Etf],
+            alpaca,
+        ),
+        (Venue::Treasury, vec![MarketType::Rate], treasury),
     ];
     let mut router = MarketRouter::new();
     let mut healths = Vec::new();
@@ -107,7 +175,7 @@ fn default_venues(clock: Arc<TestClock>, coinbase: String) -> (MarketRouter, Vec
     (router, healths)
 }
 
-/// Lists the six default venues with Python's descriptions, the routed
+/// Lists the twelve default venues with Python's descriptions, the routed
 /// market types, the same folded timeframes and notes as Python, and
 /// health that reports a failed REST call.
 #[tokio::test]
@@ -117,15 +185,16 @@ async fn lists_the_enabled_live_venues() {
     let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let coinbase = format!("http://{}", closed.local_addr().unwrap());
     drop(closed);
-    let (router, healths) = default_venues(clock.clone(), coinbase);
+    let (router, healths) = default_venues(clock.clone(), coinbase).await;
     let router: Arc<dyn MarketDataPort> = Arc::new(router);
     let statuses: Vec<Arc<dyn VenueStatusPort>> = healths
         .into_iter()
         .map(|(health, market_types)| {
+            let book = booked(health.venue());
             Arc::new(
                 LiveVenue::new(health, market_types, router.clone())
                     .unwrap()
-                    .with_book(true),
+                    .with_book(book),
             ) as Arc<dyn VenueStatusPort>
         })
         .collect();
@@ -167,7 +236,13 @@ async fn lists_the_enabled_live_venues() {
             "okx",
             "coinbase",
             "kraken",
-            "hyperliquid"
+            "hyperliquid",
+            "twse",
+            "tpex",
+            "nasdaq",
+            "nyse",
+            "cboe",
+            "treasury"
         ]
     );
     for venue in venues {
@@ -222,4 +297,31 @@ async fn lists_the_enabled_live_venues() {
     );
     assert_eq!(venues[0]["health"]["state"], "DEGRADED");
     assert_eq!(venues[0]["health"]["last_error"], Value::Null);
+    // The exchange and rate venues keep their adapters' own descriptions
+    // the engine folds nothing for: the recorded intraday minutes and the
+    // adapter-aggregated bars, without an engine aggregation note.
+    let twse = &venues[6]["capabilities"];
+    assert_eq!(twse["market_types"], json!(["stock", "etf"]));
+    assert_eq!(twse["market_data"]["classified_delta"], true);
+    assert_eq!(twse["market_data"]["trade_delta"], false);
+    assert_eq!(twse["trade_built_timeframes"], json!([]));
+    assert!(
+        twse["timeframes"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("1m"))
+    );
+    let us = &venues[8]["capabilities"];
+    assert_eq!(us["market_data"]["native_ws_candles"], true);
+    assert_eq!(us["market_data"]["native_ws_trades"], true);
+    assert_eq!(us["market_data"]["trades_history"], true);
+    assert_eq!(us["market_data"]["trade_delta"], false);
+    assert_eq!(
+        us["trade_built_timeframes"],
+        json!(["1s", "5s", "15s", "30s"])
+    );
+    let treasury = &venues[11]["capabilities"];
+    assert_eq!(treasury["market_types"], json!(["rate"]));
+    assert_eq!(treasury["calendar"], "USBOND");
+    assert_eq!(treasury["timeframes"], json!(["1d", "1w", "1M"]));
 }
