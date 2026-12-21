@@ -21,7 +21,12 @@
 //!
 //! Guests may call the built-in indicators of `joseph-indicators`
 //! (re-exported as [`indicators`]) so Rust scripts, Python scripts and the
-//! chart share one implementation.
+//! chart share one implementation. A cross-symbol built-in such as
+//! `correlation` reads a second symbol: declare it with
+//! [`Declaration::request`] and [`Request::symbol`] on the chart's
+//! resolution, pair each chart bar with that symbol's bar through
+//! [`Context::secondary_bar`], and feed both series to
+//! [`indicators::Study::update_with`].
 //!
 //! The SDK has no host-only dependencies and performs no I/O: guests have
 //! no clock, file system, network or environment.

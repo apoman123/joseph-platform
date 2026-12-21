@@ -1157,6 +1157,41 @@ impl Context {
         })
     }
 
+    /// Returns the bar of declared series `alias` that starts at the
+    /// current chart bar, or `None` when that series has no bar starting
+    /// then.
+    ///
+    /// This is the secondary-series read of the built-in indicators'
+    /// alignment contract: a cross-symbol study such as `correlation` pairs
+    /// each chart bar with the second symbol's bar of the same start
+    /// through `joseph_indicators::Study::update_with`, and nothing is
+    /// carried forward, so a gap in the second symbol stays a missing
+    /// value. A bar of the series that starts between two chart bars never
+    /// pairs. Declare the request on the chart's resolution with
+    /// [`crate::Request::symbol`] so the starts line up; the host fetches
+    /// that symbol's closed bars into the series.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScriptError::InvalidInput`] when `alias` is not one the
+    /// script declared.
+    pub fn secondary_bar(&self, alias: &str) -> Result<Option<Bar>, ScriptError> {
+        let series = self
+            .extra_series
+            .get(alias)
+            .ok_or_else(|| ScriptError::InvalidInput {
+                name: alias.to_owned(),
+                reason:
+                    "is not a declared request; declare the requested series alias in the script"
+                        .to_owned(),
+            })?;
+        let start = self.bar().time_ms;
+        Ok(series
+            .binary_search_by_key(&start, |bar| bar.time_ms)
+            .ok()
+            .map(|index| series[index].clone()))
+    }
+
     /// Returns the `[start, next start]` bounds, in UTC milliseconds, of
     /// the calendar period `tf` containing the current bar, on the
     /// instrument's session calendar. Mirrors Python's `ctx.period(tf)`.
@@ -2950,6 +2985,133 @@ mod tests {
                 .map(|bar| bar.close),
             Some(103.0)
         );
+    }
+
+    /// Returns a context over six hourly chart bars with a declared `peer`
+    /// series of the same resolution. The peer skips the chart's fourth bar
+    /// and prints one bar starting half an hour after the third, which no
+    /// chart bar starts at. With `forming_last`, the last chart bar and its
+    /// same-start peer bar stay forming.
+    fn secondary_context(visible: usize, forming_last: bool) -> Context {
+        const HOUR_MS: i64 = 3_600_000;
+        let mut bars: Vec<Bar> = (0..6)
+            .map(|index| {
+                let mut bar = Bar::new(
+                    index * HOUR_MS,
+                    100.0,
+                    101.0,
+                    99.0,
+                    100.0 + index as f64,
+                    10.0,
+                );
+                bar.end_ms = Some((index + 1) * HOUR_MS);
+                bar
+            })
+            .collect();
+        // Peer closes are 200 plus the chart index they start at; the
+        // misaligned bar closes 299.
+        let mut peer: Vec<Bar> = [0, 1, 2, 4, 5]
+            .into_iter()
+            .map(|index| {
+                let mut bar = Bar::new(
+                    index * HOUR_MS,
+                    200.0,
+                    201.0,
+                    199.0,
+                    200.0 + index as f64,
+                    20.0,
+                );
+                bar.end_ms = Some((index + 1) * HOUR_MS);
+                bar
+            })
+            .collect();
+        let mut misaligned = Bar::new(2 * HOUR_MS + HOUR_MS / 2, 200.0, 201.0, 199.0, 299.0, 20.0);
+        misaligned.end_ms = Some(3 * HOUR_MS);
+        peer.insert(3, misaligned);
+        if forming_last {
+            bars[5].is_final = false;
+            peer[5].is_final = false;
+        }
+        let mut extra_series = BTreeMap::new();
+        extra_series.insert("peer".into(), peer);
+        let input = GuestInput {
+            abi: crate::ABI_VERSION,
+            role: Role::Indicator,
+            params: Map::new(),
+            bars,
+            intrabars: Vec::new(),
+            extra_series,
+            periods: BTreeMap::new(),
+            instrument_id: "test:spot:AAA".into(),
+            timeframe: "1h".into(),
+            snapshot: Map::new(),
+            simulation: crate::wire::Simulation::default(),
+            strategy_settings: None,
+        };
+        let inputs = Inputs::resolve(&Declaration::new("t"), &Map::new()).expect("no inputs");
+        let mut ctx = Context::new(Role::Indicator, inputs, input);
+        for _ in 0..visible {
+            ctx.advance();
+        }
+        ctx
+    }
+
+    /// Checks that secondary_bar pairs by bar start, never carries a gap
+    /// forward, and never pairs a bar no chart bar starts at.
+    #[test]
+    fn secondary_bar_pairs_by_bar_start() {
+        let ctx = secondary_context(1, false);
+        assert_eq!(
+            ctx.secondary_bar("peer")
+                .expect("declared")
+                .map(|bar| bar.close),
+            Some(200.0)
+        );
+        let ctx = secondary_context(3, false);
+        assert_eq!(
+            ctx.secondary_bar("peer")
+                .expect("declared")
+                .map(|bar| bar.close),
+            Some(202.0)
+        );
+        // The peer skips the chart's fourth bar: the gap stays missing and
+        // the half-hour bar never pairs. A second read agrees.
+        let ctx = secondary_context(4, false);
+        assert_eq!(ctx.secondary_bar("peer").expect("declared"), None);
+        assert_eq!(ctx.secondary_bar("peer").expect("declared"), None);
+        let ctx = secondary_context(5, false);
+        assert_eq!(
+            ctx.secondary_bar("peer")
+                .expect("declared")
+                .map(|bar| bar.close),
+            Some(204.0)
+        );
+        let ctx = secondary_context(6, false);
+        assert_eq!(
+            ctx.secondary_bar("peer")
+                .expect("declared")
+                .map(|bar| bar.close),
+            Some(205.0)
+        );
+        // An undeclared alias stops the run.
+        assert!(matches!(
+            ctx.secondary_bar("missing"),
+            Err(ScriptError::InvalidInput { .. })
+        ));
+    }
+
+    /// Checks that a forming chart bar pairs with the forming bar of the
+    /// second symbol of the same start, and that repeated reads agree.
+    #[test]
+    fn secondary_bar_pairs_forming_bars() {
+        let ctx = secondary_context(6, true);
+        assert!(!ctx.is_confirmed());
+        let paired = ctx.secondary_bar("peer").expect("declared");
+        assert_eq!(
+            paired.as_ref().map(|bar| (bar.close, bar.is_final)),
+            Some((205.0, false))
+        );
+        assert_eq!(ctx.secondary_bar("peer").expect("declared"), paired);
     }
 
     /// Checks that period reads the declared calendar period's bounds and
