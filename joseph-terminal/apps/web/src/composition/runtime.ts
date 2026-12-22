@@ -20,6 +20,15 @@ import {
   type OrderMode,
   type WorkspaceDocument,
 } from '@joseph/contracts';
+import {
+  LOCALE_STORAGE_KEY,
+  parseLocalePreference,
+  resolveSystemLocale,
+  setActiveLocale,
+  type LocaleId,
+  type LocalePreference,
+} from '@joseph/i18n';
+import {applyDocumentLocale, initAppI18n, systemLanguageTags} from './i18n';
 import type {ChartFeedState} from '../shell/feed-status';
 import {
   LARGE_NUMBERS_STORAGE_KEY,
@@ -376,6 +385,11 @@ export interface TerminalRuntime {
   toasts: WritableStore<readonly Toast[]>;
   /** Color theme (saved per browser). */
   theme: WritableStore<'dark' | 'light'>;
+  /**
+   * Language preference (saved per browser): `system` follows the
+   * browser's language tags, otherwise a fixed locale.
+   */
+  locale: WritableStore<LocalePreference>;
   /** Command palette state. */
   palette: WritableStore<PaletteState>;
   /** Crosshair sync channel. */
@@ -688,6 +702,26 @@ export function createRuntime(
   const theme = createStore<'dark' | 'light'>(savedTheme(storage));
   theme.subscribe(value => void storage.setItem('joseph.theme', value));
 
+  // Locale: resolve the preference before the i18n bootstrap reads the
+  // active locale, then keep the store, the document and i18next in step.
+  const locale = createStore<LocalePreference>(
+    parseLocalePreference(storage.getItem(LOCALE_STORAGE_KEY))
+  );
+  const applyLocale = (preference: LocalePreference): void => {
+    const resolved: LocaleId =
+      preference === 'system'
+        ? resolveSystemLocale(systemLanguageTags())
+        : preference;
+    setActiveLocale(resolved);
+    applyDocumentLocale(resolved);
+  };
+  applyLocale(locale.get());
+  initAppI18n();
+  locale.subscribe(preference => {
+    void storage.setItem(LOCALE_STORAGE_KEY, preference);
+    applyLocale(preference);
+  });
+
   const runtime: TerminalRuntime = {
     role,
     config,
@@ -738,6 +772,7 @@ export function createRuntime(
     },
     toasts,
     theme,
+    locale,
     palette: createStore<PaletteState>({open: false, query: '', index: 0}),
     crosshair: createBroadcast<SyncedPoint>(),
     activeWatchlist,
@@ -826,6 +861,10 @@ export function createRuntime(
       if (event.storageArea === window.localStorage) {
         runtime.drawing.shared.sync(event.key);
       }
+    });
+    // The OS language changed while the preference follows the system.
+    window.addEventListener('languagechange', () => {
+      if (locale.get() === 'system') applyLocale('system');
     });
   }
   return runtime;

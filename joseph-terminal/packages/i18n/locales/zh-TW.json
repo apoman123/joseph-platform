@@ -1,0 +1,22 @@
+{
+  "shell": {
+    "Language": "語言",
+    "System first": "系統優先",
+    "Opening the terminal…": "正在開啟終端機…",
+    "Open-source multi-venue perpetuals charting terminal.": "開源多交易所永續合約圖表終端機。"
+  },
+  "features-trading": {
+    "Buy": "買入",
+    "Sell": "賣出"
+  },
+  "features-other": {
+    "Add to watchlist": "加入自選清單",
+    "Watchlist": "自選清單"
+  },
+  "packages": {
+    "The market is closed": "目前非交易時段"
+  },
+  "desktop": {
+    "The desktop app did not complete the request": "桌面應用程式未完成要求的操作"
+  }
+}

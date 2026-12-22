@@ -21,6 +21,7 @@ import type {
   ScriptVisual,
 } from '@joseph/contracts';
 import type {StudyState} from '@joseph/terminal-shell';
+import {getActiveIntlTag} from '@joseph/i18n';
 import {formatCompact} from './format';
 
 /** Plot types the painter draws (`StudyPlotStyle.plot_type`). */
@@ -218,11 +219,14 @@ export function hasPlotType(style: PlotStyleSpec): boolean {
  * @param value Value, or null.
  * @param precision Decimals chosen in the style, or null for the default
  *     (integers plain, two decimals from 1000, otherwise four).
+ * @param locale BCP-47 tag for grouping and decimals; defaults to the
+ *     active interface locale.
  * @return Grouped digits, or `—` without a value.
  */
 export function formatStudyValue(
   value: number | null | undefined,
-  precision: number | null
+  precision: number | null,
+  locale = getActiveIntlTag()
 ): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return '—';
@@ -230,7 +234,7 @@ export function formatStudyValue(
   const digits =
     precision ??
     (Number.isInteger(value) ? 0 : Math.abs(value) >= 1000 ? 2 : 4);
-  return value.toLocaleString('en-US', {
+  return value.toLocaleString(locale, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });

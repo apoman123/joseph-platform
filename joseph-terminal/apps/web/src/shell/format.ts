@@ -27,6 +27,7 @@ import {
   type Timeframe,
 } from '@joseph/contracts';
 import {zoneAbbreviation} from '@joseph/chart-core';
+import {getActiveIntlTag} from '@joseph/i18n';
 
 /**
  * Formats a decimal string with thousands separators and fixed digits,
@@ -71,15 +72,18 @@ export function formatPrice(
  * Formats a number with thousands separators and fixed digits.
  * @param value Number, or null/undefined when missing.
  * @param digits Fraction digits.
+ * @param locale BCP-47 tag for grouping and decimals; defaults to the
+ *     active interface locale (venue grouping styles pass their own tag).
  * @return Text, or an em dash for missing or non-finite values.
  */
 export function formatNumber(
   value: number | null | undefined,
-  digits = 2
+  digits = 2,
+  locale = getActiveIntlTag()
 ): string {
   if (value == null || !Number.isFinite(value)) return '—';
   return value
-    .toLocaleString('en-US', {
+    .toLocaleString(locale, {
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
     })
@@ -396,19 +400,24 @@ export function lotSizeForVolume(
  * @param instrument Instrument, or null while loading.
  * @param style Digit grouping: `western` (12,345,678) or `indian`
  *     (1,23,45,678, lakhs and crores).
+ * @param locale BCP-47 tag the western path groups with; defaults to the
+ *     active interface locale. The `indian` style keeps `en-IN`: lakh
+ *     and crore grouping is a venue convention, not a user language.
  * @return Text such as `1,234 張`, `52,300 sh` or `12.50`.
  */
 export function formatVolume(
   volume: number | null | undefined,
   instrument: DisplayInstrument | null,
-  style: 'western' | 'indian' = 'western'
+  style: 'western' | 'indian' = 'western',
+  locale = getActiveIntlTag()
 ): string {
   if (volume == null || !Number.isFinite(volume)) return '—';
   const lot = lotSizeForVolume(instrument);
-  if (lot) return `${formatNumber(volume / lot, 0)} 張`;
+  if (lot) return `${formatNumber(volume / lot, 0, locale)} 張`;
   const type = instrument?.key?.market_type;
   if (style === 'indian') {
-    // Lakh and crore grouping: 1,23,45,678.
+    // Lakh and crore grouping: 1,23,45,678. Venue convention (NSE boards):
+    // the locale stays `en-IN` whatever the interface language is.
     const text = volume
       .toLocaleString('en-IN', {
         minimumFractionDigits: type === 'stock' || type === 'etf' ? 0 : 2,
@@ -418,9 +427,9 @@ export function formatVolume(
     return type === 'stock' || type === 'etf' ? `${text} sh` : text;
   }
   if (type === 'stock' || type === 'etf') {
-    return `${formatNumber(volume, 0)} sh`;
+    return `${formatNumber(volume, 0, locale)} sh`;
   }
-  return formatNumber(volume, 2);
+  return formatNumber(volume, 2, locale);
 }
 
 /**

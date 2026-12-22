@@ -21,6 +21,8 @@ export default defineConfig({
   workers: 1,
   use: {
     ...devices[profile],
+    // Pin the browser locale: the suites assert exact English text.
+    locale: 'en-US',
     baseURL: process.env.JOSEPH_RUST_URL ?? 'http://127.0.0.1:8040',
   },
 });

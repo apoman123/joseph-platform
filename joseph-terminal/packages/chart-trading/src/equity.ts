@@ -48,6 +48,7 @@ import {
   type TradingVenue,
   type Venue,
 } from '@joseph/contracts';
+import {getActiveIntlTag} from '@joseph/i18n';
 import {groupThousands} from './format';
 
 /**
@@ -933,10 +934,16 @@ export function zoneCity(timeZone: string): string {
  * Formats an instant in an exchange's time zone.
  * @param ms UTC epoch milliseconds.
  * @param timeZone IANA zone.
+ * @param locale BCP-47 tag the weekday and month names come from;
+ *     defaults to the active interface locale. The venue's zone stays.
  * @return Text such as `Mon 30 Nov 09:30 New York`.
  */
-export function formatExchangeTime(ms: number, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-GB', {
+export function formatExchangeTime(
+  ms: number,
+  timeZone: string,
+  locale = getActiveIntlTag()
+): string {
+  const parts = new Intl.DateTimeFormat(locale, {
     timeZone,
     weekday: 'short',
     day: 'numeric',

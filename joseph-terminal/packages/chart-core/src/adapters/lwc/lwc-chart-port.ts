@@ -52,6 +52,7 @@ import {
   type TickMarkType,
   type Time,
 } from 'lightweight-charts';
+import {getActiveIntlTag, onActiveLocaleChange} from '@joseph/i18n';
 import {barRises, defaultAppearance, labelTimeZone} from '../../appearance';
 import type {
   CanvasLayer,
@@ -241,13 +242,17 @@ export class LwcChartPort implements ChartPort {
         secondsVisible: false,
       },
       crosshair: {...base.crosshair, mode: CrosshairMode.Normal},
-      localization: {locale: 'en-US'},
+      localization: {locale: getActiveIntlTag()},
     });
     this.chart = chart;
     const onCrosshair = (param: MouseEventParams<Time>) =>
       void this.handleCrosshair(param);
     chart.subscribeCrosshairMove(onCrosshair);
     this.cleanups.push(() => void chart.unsubscribeCrosshairMove(onCrosshair));
+    // Price and axis labels follow the interface language.
+    this.cleanups.push(
+      onActiveLocaleChange(() => void this.applySeriesOptions())
+    );
     const onRange = (range: LogicalRange | null) => {
       this.emit(
         'visibleRangeChange',
@@ -1211,9 +1216,10 @@ export class LwcChartPort implements ChartPort {
     if (this.container) this.container.dataset.labelZone = zone ?? 'UTC';
     this.chart.applyOptions({
       localization: {
-        locale: 'en-US',
+        locale: getActiveIntlTag(),
         priceFormatter: (price: number) =>
-          `${price.toLocaleString('en-US', {
+          // Read at call time: a language switch re-labels without a re-apply.
+          `${price.toLocaleString(getActiveIntlTag(), {
             minimumFractionDigits: precision,
             maximumFractionDigits: precision,
           })}${unit}`,

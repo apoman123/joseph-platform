@@ -13,6 +13,7 @@
  */
 
 import type {MetricFormat} from './contract';
+import {getActiveIntlTag} from '@joseph/i18n';
 
 /** The typographic minus the terminal uses for negative numbers. */
 const MINUS = '−';
@@ -28,14 +29,20 @@ export type MetricTone = 'j-pos' | 'j-neg' | 'j-muted' | '';
  * typographic minus.
  * @param value The number.
  * @param digits Fraction digits, or null for up to one when needed.
+ * @param locale BCP-47 tag for grouping and decimals; defaults to the
+ *     active interface locale.
  * @return Formatted text such as `1,234.56` or `−3.1`.
  */
-export function formatNumber(value: number, digits: number | null): string {
+export function formatNumber(
+  value: number,
+  digits: number | null,
+  locale = getActiveIntlTag()
+): string {
   const options: Intl.NumberFormatOptions =
     digits === null
       ? {maximumFractionDigits: 1}
       : {maximumFractionDigits: digits, minimumFractionDigits: digits};
-  const text = new Intl.NumberFormat('en-US', options).format(Math.abs(value));
+  const text = new Intl.NumberFormat(locale, options).format(Math.abs(value));
   const zero =
     digits === null
       ? value === 0

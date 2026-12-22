@@ -79,6 +79,7 @@ const nextConfig = {
     '@joseph/drawing-tools',
     '@joseph/terminal-shell',
     '@joseph/chart-trading',
+    '@joseph/i18n',
     '@joseph/mock-provider',
   ],
   distDir: process.env.NEXT_DIST_DIR || '.next',

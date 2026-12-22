@@ -19,6 +19,7 @@
 'use client';
 import type {ChartState} from '@joseph/contracts';
 import {encodeShareLink} from '@joseph/terminal-shell';
+import {getActiveIntlTag} from '@joseph/i18n';
 import {
   useCallback,
   useEffect,
@@ -138,6 +139,8 @@ export function Heatmap({
   onDismiss?: () => void;
 }): ReactElement {
   const workspace = useStore(runtime.workspace);
+  // Re-render the footer clock when the language preference changes.
+  useStore(runtime.locale);
   // A boolean, so a new `onDismiss` identity does not rebuild the layout.
   const overview = onDismiss !== undefined;
   const panelKey = overview ? 'heatmap.overview' : `heatmap.${chart.chart_id}`;
@@ -869,7 +872,7 @@ export function Heatmap({
             <>
               {' · as of '}
               <time dateTime={asOf.toISOString()}>
-                {asOf.toLocaleTimeString()}
+                {asOf.toLocaleTimeString(getActiveIntlTag())}
               </time>
             </>
           ) : null}

@@ -24,6 +24,7 @@ import {
   type ScriptResult,
   type StrategyReportOutput,
 } from '@joseph/contracts';
+import {getActiveIntlTag} from '@joseph/i18n';
 import type {XlsxCell, XlsxSheet} from './xlsx';
 
 /**
@@ -79,10 +80,16 @@ const MINUS = '−';
  * Formats a finite number with thousands separators.
  * @param value Number.
  * @param digits Fraction digits.
+ * @param locale BCP-47 tag for grouping and decimals; defaults to the
+ *     active interface locale.
  * @return Text with a typographic minus.
  */
-export function formatNumber(value: number, digits: number): string {
-  const text = new Intl.NumberFormat('en-US', {
+export function formatNumber(
+  value: number,
+  digits: number,
+  locale = getActiveIntlTag()
+): string {
+  const text = new Intl.NumberFormat(locale, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(Math.abs(value));
@@ -143,11 +150,13 @@ export function formatPlain(
  * Formats a contract quantity with up to eight decimals, trailing zeros
  * dropped.
  * @param value Contracts.
+ * @param locale BCP-47 tag for grouping and decimals; defaults to the
+ *     active interface locale.
  * @return Text.
  */
-export function formatQty(value: number): string {
+export function formatQty(value: number, locale = getActiveIntlTag()): string {
   if (!Number.isFinite(value)) return '—';
-  const text = new Intl.NumberFormat('en-US', {
+  const text = new Intl.NumberFormat(locale, {
     maximumFractionDigits: 8,
   }).format(Math.abs(value));
   return value < 0 ? `${MINUS}${text}` : text;

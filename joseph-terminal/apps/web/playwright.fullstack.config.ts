@@ -101,6 +101,8 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${WEB}`,
     viewport: {width: 1440, height: 900},
+    // Pin the browser locale: the suites assert exact English text.
+    locale: 'en-US',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@joseph/contracts": "workspace:*",
-    "@joseph/chart-core": "workspace:*"
+    "@joseph/chart-core": "workspace:*",
+    "@joseph/i18n": "workspace:*"
   }
 }

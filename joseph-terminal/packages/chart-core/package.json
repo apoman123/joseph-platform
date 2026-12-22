@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@joseph/contracts": "workspace:*",
+    "@joseph/i18n": "workspace:*",
     "lightweight-charts": "5.4.0"
   }
 }

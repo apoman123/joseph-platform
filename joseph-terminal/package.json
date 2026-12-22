@@ -18,6 +18,7 @@
     "format": "prettier --write \"**/*.{ts,tsx,mjs,cjs,css}\" \"**/{package,tsconfig*}.json\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,mjs,cjs,css}\" \"**/{package,tsconfig*}.json\"",
     "test": "vitest run",
+    "test:i18n": "vitest run --project packages packages/i18n",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "pnpm --filter @joseph/web test:e2e",
     "contracts:gen": "node packages/contracts/scripts/generate-types.mjs",

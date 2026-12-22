@@ -406,7 +406,14 @@ export interface ZonedParts {
   second: number;
 }
 
-/** Cached formatters per time zone. */
+/**
+ * Cached formatters per time zone. The locale is fixed on purpose: these
+ * parts feed session-boundary arithmetic and wall-clock strings that are
+ * re-encoded into instants, and `Number(part.value)` needs ASCII digits —
+ * a user locale with native digits would corrupt the computation. Venue
+ * conventions arrive through the `timeZone` argument (the XNYS/XTAI/USBOND
+ * calendars are venue-aware).
+ */
 const FORMATTERS = new Map<string, Intl.DateTimeFormat>();
 
 /**

@@ -1,0 +1,22 @@
+{
+  "shell": {
+    "Language": "Language",
+    "System first": "System first",
+    "Opening the terminal…": "Opening the terminal…",
+    "Open-source multi-venue perpetuals charting terminal.": "Open-source multi-venue perpetuals charting terminal."
+  },
+  "features-trading": {
+    "Buy": "Buy",
+    "Sell": "Sell"
+  },
+  "features-other": {
+    "Add to watchlist": "Add to watchlist",
+    "Watchlist": "Watchlist"
+  },
+  "packages": {
+    "The market is closed": "The market is closed"
+  },
+  "desktop": {
+    "The desktop app did not complete the request": "The desktop app did not complete the request"
+  }
+}

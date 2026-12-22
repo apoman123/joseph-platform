@@ -1,0 +1,17 @@
+{
+  "name": "@joseph/i18n",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Locale registry, translation resources and the framework-agnostic i18next core; the react-i18next bindings live in apps/web.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "i18next": "27.2.15"
+  }
+}

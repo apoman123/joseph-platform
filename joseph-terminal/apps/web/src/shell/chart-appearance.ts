@@ -224,7 +224,12 @@ export function parseLargeNumberStyles(raw: string | null): LargeNumberStyles {
 
 /**
  * Formats a number with the digit grouping of a style: `12,345,678` or
- * `1,23,45,678`.
+ * `1,23,45,678`. The locale here is venue convention, not user language:
+ * `indian` always groups lakhs and crores as `en-IN` (the NSE default of
+ * `largeNumberStyle`), and `western` keeps the terminal's standard
+ * `en-US` grouping whatever the interface language is. The user locale
+ * drives language and the default grouping of the general formatters
+ * (`formatNumber`), not this venue-driven style switch.
  * @param value Number.
  * @param digits Fraction digits.
  * @param style Large-number style.

@@ -23,6 +23,7 @@ import type {
   Timeframe,
   Venue,
 } from '@joseph/contracts';
+import {getActiveIntlTag} from '@joseph/i18n';
 
 /** Fixed metric column ids, in display order. */
 export const FIXED_COLUMNS = [
@@ -209,21 +210,38 @@ export function sortRows(
   });
 }
 
-/** Compact number format for volumes. */
-const COMPACT = new Intl.NumberFormat('en-US', {
-  notation: 'compact',
-  maximumFractionDigits: 2,
-});
+/** Compact number formatters per locale tag, for volumes. */
+const COMPACT_FORMATTERS = new Map<string, Intl.NumberFormat>();
+
+/**
+ * Returns the compact number formatter of a locale tag, cached per tag.
+ * @param tag BCP-47 tag such as `en-US`.
+ * @return Compact formatter.
+ */
+function compactFormatter(tag: string): Intl.NumberFormat {
+  let format = COMPACT_FORMATTERS.get(tag);
+  if (!format) {
+    format = new Intl.NumberFormat(tag, {
+      notation: 'compact',
+      maximumFractionDigits: 2,
+    });
+    COMPACT_FORMATTERS.set(tag, format);
+  }
+  return format;
+}
 
 /**
  * Formats a cell.
  * @param column Column id.
  * @param value Value or null.
+ * @param locale BCP-47 tag for compact volumes; defaults to the active
+ *     interface locale.
  * @return Display text; an em dash when missing.
  */
 export function formatCell(
   column: string,
-  value: number | null | undefined
+  value: number | null | undefined,
+  locale = getActiveIntlTag()
 ): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return '—';
@@ -231,7 +249,7 @@ export function formatCell(
   if (PERCENT.has(column)) {
     return `${value > 0 ? '+' : ''}${value.toFixed(2)}%`;
   }
-  if (column === 'volume') return COMPACT.format(value);
+  if (column === 'volume') return compactFormatter(locale).format(value);
   if (column === 'change') {
     return `${value > 0 ? '+' : ''}${formatNumber(value)}`;
   }

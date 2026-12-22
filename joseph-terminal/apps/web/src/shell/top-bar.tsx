@@ -58,6 +58,7 @@ import {
 import {ids} from './ids';
 import {InstrumentSelector} from './instrument-selector';
 import {IndicatorsButton} from './indicator-library';
+import {LocalePicker} from './locale-picker';
 import {Popover} from './popover';
 import type {ChartFeedState} from './feed-status';
 import {ProvenanceBadge} from './provenance';
@@ -409,6 +410,7 @@ export function TopBar(): ReactElement {
           <Moon size={16} aria-hidden="true" />
         )}
       </button>
+      <LocalePicker />
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon"

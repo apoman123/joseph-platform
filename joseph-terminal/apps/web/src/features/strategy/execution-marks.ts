@@ -17,6 +17,7 @@
 
 import type {CanvasLayer, CoordinateTransform} from '@joseph/chart-core';
 import type {BacktestFill, StrategyMarksStyle} from '@joseph/contracts';
+import {getActiveIntlTag} from '@joseph/i18n';
 
 /** One arrow on the chart. */
 export interface ExecutionMark {
@@ -93,10 +94,15 @@ export function buildMarks(
 /**
  * Formats a signed quantity as TradingView labels it.
  * @param qty Signed contracts.
+ * @param locale BCP-47 tag for the decimal separator; grouping stays
+ *     off. Defaults to the active interface locale.
  * @return Text such as `+1` or `−0.25`.
  */
-export function formatMarkQty(qty: number): string {
-  const text = new Intl.NumberFormat('en-US', {
+export function formatMarkQty(
+  qty: number,
+  locale = getActiveIntlTag()
+): string {
+  const text = new Intl.NumberFormat(locale, {
     maximumFractionDigits: 6,
     useGrouping: false,
   }).format(Math.abs(qty));

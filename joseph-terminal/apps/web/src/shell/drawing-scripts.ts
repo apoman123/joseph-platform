@@ -15,10 +15,17 @@ import {
   ENGINE_ANCHOR_BAR_CAP,
   type DrawingSeriesQuery,
 } from '@joseph/drawing-core';
+import {getActiveIntlTag} from '@joseph/i18n';
 import type {TerminalRuntime} from '../composition/runtime';
 
-/** Shown when a drawing's anchor is beyond the bars a run reads. */
-export const ANCHOR_OUTSIDE_MESSAGE = `the anchor is before the bars the engine reads (at most ${ENGINE_ANCHOR_BAR_CAP.toLocaleString('en-US')} bars back); move it closer or use a higher timeframe`;
+/**
+ * The message shown when a drawing's anchor is beyond the bars a run
+ * reads; the cap's digits group in the active interface locale.
+ * @return The message text.
+ */
+export function anchorOutsideMessage(): string {
+  return `the anchor is before the bars the engine reads (at most ${ENGINE_ANCHOR_BAR_CAP.toLocaleString(getActiveIntlTag())} bars back); move it closer or use a higher timeframe`;
+}
 
 /**
  * Runs a drawing's script.
@@ -51,7 +58,7 @@ export async function runDrawingScript(
   if (outside) {
     throw new ApiError(422, {
       code: 'VALIDATION_FAILED',
-      message: ANCHOR_OUTSIDE_MESSAGE,
+      message: anchorOutsideMessage(),
       trace_id: '',
       retryable: false,
       field_errors: [],
