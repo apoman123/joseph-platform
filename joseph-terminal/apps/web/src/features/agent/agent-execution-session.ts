@@ -10,11 +10,15 @@
  * follows the ACP events (turn streams, approval cards, their
  * resolutions, info updates, session snapshots and the server
  * lifecycle), runs the lifecycle and mode commands through the wired
- * client, and carries the honest error sentences. A card still
- * waiting when the session closes, the turn stops or the server goes
- * away is cleared locally with an honest note — clearing is not
- * answering. An approval decision travels to the host only through
- * the wired client: without one, no card is ever rendered.
+ * client, and carries the honest error sentences. It also counts the
+ * approval cards that still wait while the panel is closed — the rail
+ * badge's execution-side count, which the feature's rail badge
+ * combines with the conversation's unread turns. A card still waiting
+ * when the session closes, the
+ * turn stops or the server goes away is cleared locally with an
+ * honest note — clearing is not answering. An approval decision
+ * travels to the host only through the wired client: without one, no
+ * card is ever rendered.
  */
 
 import {createStore, type ReadableStore} from '@joseph/feature-registry';
@@ -41,8 +45,10 @@ import {
   startErrorSentence,
   stateErrorSentence,
   stopErrorSentence,
+  unreadApprovalCount,
   EMPTY_EXECUTION_THREAD,
   type CardsClearedReason,
+  type ExecutionThreadAction,
   type ExecutionThreadState,
 } from './agent-execution';
 
@@ -75,6 +81,14 @@ export interface AgentExecutionSessionState {
   mode: AgentAcpModeView | null;
   /** The server lifecycle event that ended the server, or null. */
   serverGone: AgentAcpServerEvent | null;
+  /**
+   * The rail badge's count for the execution side: approval cards
+   * that still wait while the panel is closed; zero while the panel
+   * is on screen.
+   */
+  unreadApprovals: number;
+  /** Whether the execution panel is on screen. */
+  viewActive: boolean;
 }
 
 /** What the session needs from its caller. */
@@ -135,6 +149,15 @@ export interface AgentExecutionSession {
    */
   refresh(): Promise<void>;
   /**
+   * Reports whether the execution panel is on screen; opening the
+   * panel reads the approval count away and closing re-derives it
+   * from the cards that still wait — the cards themselves stay in the
+   * thread, because clearing the badge is not answering and no
+   * decision travels to the host.
+   * @param active True while the panel is mounted and visible.
+   */
+  markViewActive(active: boolean): void;
+  /**
    * Tears the session down: unsubscribes and drops every pending
    * write.
    */
@@ -162,24 +185,42 @@ export function createAgentExecutionSession(
     policyError: null,
     mode: null,
     serverGone: null,
+    viewActive: false,
+    unreadApprovals: 0,
   });
   let disposed = false;
   let unsubscribe: (() => void) | null = null;
+
+  // Folding a thread action also folds the rail badge's count: every
+  // card that still waits counts while the panel is closed, cards that
+  // resolve or are cleared stop counting, and while the panel is on
+  // screen nothing counts — the cards are right there. Nothing here
+  // writes to the host: the badge only counts.
+  const foldThread = (
+    current: AgentExecutionSessionState,
+    action: ExecutionThreadAction
+  ): AgentExecutionSessionState => {
+    const thread = executionThreadReducer(current.thread, action);
+    const unreadApprovals = current.viewActive
+      ? 0
+      : unreadApprovalCount(thread);
+    if (
+      thread === current.thread &&
+      unreadApprovals === current.unreadApprovals
+    ) {
+      return current;
+    }
+    return {...current, thread, unreadApprovals};
+  };
 
   // Clearing is not answering: when the session closes, the turn
   // stops or the server goes away, every card still waiting stops
   // pending with an honest note. The host denies the open asks on
   // the wire, but the contract has no "closed" resolution variant.
   const clearWaitingCards = (reason: CardsClearedReason): void => {
-    store.update(current => {
-      const thread = executionThreadReducer(current.thread, {
-        type: 'cards-cleared',
-        reason,
-      });
-      // Nothing waiting: keep the state identity so no listener
-      // re-renders for a clear that changed nothing.
-      return thread === current.thread ? current : {...current, thread};
-    });
+    store.update(current =>
+      foldThread(current, {type: 'cards-cleared', reason})
+    );
   };
 
   const refreshState = async (): Promise<void> => {
@@ -248,34 +289,28 @@ export function createAgentExecutionSession(
   const onMessage = (message: AgentAcpMessage): void => {
     if (disposed) return;
     if (message.kind === 'event') {
-      store.update(current => ({
-        ...current,
-        thread: executionThreadReducer(current.thread, {
-          type: 'event',
-          event: message.event,
-        }),
-      }));
+      store.update(current =>
+        foldThread(current, {type: 'event', event: message.event})
+      );
       return;
     }
     if (message.kind === 'permission-request') {
-      store.update(current => ({
-        ...current,
-        thread: executionThreadReducer(current.thread, {
+      store.update(current =>
+        foldThread(current, {
           type: 'permission-request',
           request: message.request,
-        }),
-      }));
+        })
+      );
       return;
     }
     if (message.kind === 'permission-resolved') {
-      store.update(current => ({
-        ...current,
-        thread: executionThreadReducer(current.thread, {
+      store.update(current =>
+        foldThread(current, {
           type: 'permission-resolved',
           requestId: message.requestId,
           resolution: message.resolution,
-        }),
-      }));
+        })
+      );
       return;
     }
     if (message.kind === 'info') {
@@ -292,13 +327,9 @@ export function createAgentExecutionSession(
         }));
         return;
       }
-      store.update(current => ({
-        ...current,
-        thread: executionThreadReducer(current.thread, {
-          type: 'info',
-          update: message.update,
-        }),
-      }));
+      store.update(current =>
+        foldThread(current, {type: 'info', update: message.update})
+      );
       return;
     }
     if (message.kind === 'session') {
@@ -381,15 +412,14 @@ export function createAgentExecutionSession(
       const text = prompt.trim();
       if (disposed || client === undefined || text === '') return;
       const responseId = store.get().thread.nextId + 1;
-      store.update(current => ({
-        ...current,
-        thread: executionThreadReducer(current.thread, {
+      store.update(current =>
+        foldThread(current, {
           type: 'prompt',
           text,
           userId: current.thread.nextId,
           responseId: current.thread.nextId + 1,
-        }),
-      }));
+        })
+      );
       try {
         if (store.get().session === null && client.startAcp !== undefined) {
           const session = await client.startAcp(AGENT_EXECUTION_CHAT_ID);
@@ -403,24 +433,18 @@ export function createAgentExecutionSession(
         }
         const receipt = await client.sendAcp(AGENT_EXECUTION_CHAT_ID, text);
         if (disposed) return;
-        store.update(current => ({
-          ...current,
-          thread: executionThreadReducer(current.thread, {
-            type: 'receipt',
-            responseId,
-            receipt,
-          }),
-        }));
+        store.update(current =>
+          foldThread(current, {type: 'receipt', responseId, receipt})
+        );
       } catch (error: unknown) {
         if (disposed) return;
-        store.update(current => ({
-          ...current,
-          thread: executionThreadReducer(current.thread, {
+        store.update(current =>
+          foldThread(current, {
             type: 'send-failed',
             responseId,
             error: messageOf(error),
-          }),
-        }));
+          })
+        );
       } finally {
         if (!disposed) await refreshState();
       }
@@ -473,37 +497,31 @@ export function createAgentExecutionSession(
     async respond(requestId: number, optionId: string): Promise<void> {
       const client = input.agentAcp;
       if (disposed || client?.respondAcp === undefined) return;
-      store.update(current => ({
-        ...current,
-        thread: executionThreadReducer(current.thread, {
-          type: 'respond-start',
-          requestId,
-        }),
-      }));
+      store.update(current =>
+        foldThread(current, {type: 'respond-start', requestId})
+      );
       try {
         await client.respondAcp(AGENT_EXECUTION_CHAT_ID, requestId, optionId);
         if (disposed) return;
         // The host took the card and wrote the decision; the user
         // resolution lands on the card now and the host's echo (when
         // it arrives) describes the same outcome.
-        store.update(current => ({
-          ...current,
-          thread: executionThreadReducer(current.thread, {
+        store.update(current =>
+          foldThread(current, {
             type: 'permission-resolved',
             requestId,
             resolution: {by: 'user', option_id: optionId},
-          }),
-        }));
+          })
+        );
       } catch (error: unknown) {
         if (disposed) return;
-        store.update(current => ({
-          ...current,
-          thread: executionThreadReducer(current.thread, {
+        store.update(current =>
+          foldThread(current, {
             type: 'respond-failed',
             requestId,
             error: messageOf(error),
-          }),
-        }));
+          })
+        );
       }
     },
     async setMode(modeId: string): Promise<void> {
@@ -528,6 +546,18 @@ export function createAgentExecutionSession(
       }
     },
     refresh,
+    markViewActive(active: boolean): void {
+      if (disposed) return;
+      // Opening the panel reads the count away; closing re-derives it
+      // from the cards that still wait. The cards stay in the thread
+      // either way — clearing the badge is not answering, and no
+      // decision travels to the host.
+      store.update(current => ({
+        ...current,
+        viewActive: active,
+        unreadApprovals: active ? 0 : unreadApprovalCount(current.thread),
+      }));
+    },
     dispose(): void {
       if (disposed) return;
       disposed = true;

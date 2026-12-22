@@ -285,6 +285,16 @@ export function AgentExecutionView({
     };
   }, [ctx.clients, ctx.clients.demo, runtime]);
 
+  // The thread lives in the feature-level session, so the panel marks
+  // itself visible while mounted: approval cards that arrive while it
+  // is closed dot the rail, and opening the panel reads the count away
+  // — the cards stay in the thread, because clearing the badge is not
+  // answering.
+  useEffect(() => {
+    session.markViewActive(true);
+    return () => void session.markViewActive(false);
+  }, [session]);
+
   // The thread lives in the feature-level session; opening the panel
   // reads the current state and policy.
   useEffect(() => {

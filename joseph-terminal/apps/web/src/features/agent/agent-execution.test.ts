@@ -11,8 +11,9 @@
  * bridge-disabled), the thread reducer (prompts, streamed events,
  * receipts, approval cards and their resolutions, info annotations),
  * the honest sentences (resolutions, receipts, state line, mode
- * labels, policy notes) and the feature-level session (send, respond,
- * mode switch, lifecycle, event routing and dispose).
+ * labels, policy notes), the rail badge label and the waiting-card
+ * count, and the feature-level session (send, respond, mode switch,
+ * lifecycle, event routing, visibility and dispose).
  */
 
 import type {
@@ -31,6 +32,7 @@ import {
 } from '../../composition/desktop-bridge';
 import {
   AGENT_EXECUTION_CHAT_ID,
+  approvalBadgeLabel,
   availableModeIds,
   clearedCardNote,
   EMPTY_EXECUTION_THREAD,
@@ -45,6 +47,7 @@ import {
   resolveAgentExecutionAvailability,
   resolutionSentence,
   stopReasonLabel,
+  unreadApprovalCount,
   type AgentExecutionInput,
   type ExecutionThreadState,
 } from './agent-execution';
@@ -774,6 +777,40 @@ describe('execution sentences', () => {
   });
 });
 
+describe('rail badge count and label', () => {
+  it('counts only the cards that still wait', () => {
+    let thread = executionThreadReducer(EMPTY_EXECUTION_THREAD, {
+      type: 'permission-request',
+      request: {...REQUEST},
+    });
+    thread = executionThreadReducer(thread, {
+      type: 'permission-request',
+      request: {...REQUEST, request_id: 8, tool_call_id: 'perm-check-2'},
+    });
+    expect(unreadApprovalCount(thread)).toBe(2);
+    // A card that stops waiting stops counting.
+    thread = executionThreadReducer(thread, {
+      type: 'permission-resolved',
+      requestId: 7,
+      resolution: {by: 'timeout'},
+    });
+    expect(unreadApprovalCount(thread)).toBe(1);
+    // Clearing is not answering, and a cleared card never counts.
+    const cleared = executionThreadReducer(thread, {
+      type: 'cards-cleared',
+      reason: 'stopped',
+    });
+    expect(unreadApprovalCount(cleared)).toBe(0);
+    expect(unreadApprovalCount(EMPTY_EXECUTION_THREAD)).toBe(0);
+  });
+
+  it('names the waiting cards for the accessible badge', () => {
+    expect(approvalBadgeLabel(1)).toBe('1 pending approval');
+    expect(approvalBadgeLabel(2)).toBe('2 pending approvals');
+    expect(approvalBadgeLabel(5)).toBe('5 pending approvals');
+  });
+});
+
 describe('agent execution session', () => {
   it('subscribes at creation and drops deliveries after dispose', () => {
     const fixture = acpFixture();
@@ -889,6 +926,65 @@ describe('agent execution session', () => {
     expect(card?.kind === 'approval' ? card.resolution : null).toEqual({
       by: 'server_gone',
     });
+    session.dispose();
+  });
+
+  it('counts the waiting cards for the rail badge while closed', () => {
+    const fixture = acpFixture();
+    const session = createAgentExecutionSession({agentAcp: fixture.client});
+    expect(session.store.get().unreadApprovals).toBe(0);
+    fixture.subscribers[0]?.({
+      kind: 'permission-request',
+      request: {...REQUEST},
+    });
+    expect(session.store.get().unreadApprovals).toBe(1);
+    fixture.subscribers[0]?.({
+      kind: 'permission-request',
+      request: {...REQUEST, request_id: 8, tool_call_id: 'perm-check-2'},
+    });
+    expect(session.store.get().unreadApprovals).toBe(2);
+    // A card that stops waiting stops counting, even while closed.
+    fixture.subscribers[0]?.({
+      kind: 'permission-resolved',
+      requestId: 7,
+      resolution: {by: 'timeout'},
+    });
+    expect(session.store.get().unreadApprovals).toBe(1);
+    session.dispose();
+  });
+
+  it('reads the count away when the panel opens and re-derives it when it closes', () => {
+    const fixture = acpFixture();
+    const session = createAgentExecutionSession({agentAcp: fixture.client});
+    fixture.subscribers[0]?.({
+      kind: 'permission-request',
+      request: {...REQUEST},
+    });
+    fixture.subscribers[0]?.({
+      kind: 'permission-request',
+      request: {...REQUEST, request_id: 8, tool_call_id: 'perm-check-2'},
+    });
+    expect(session.store.get().unreadApprovals).toBe(2);
+    // Opening the panel reads the count away — the cards stay in the
+    // thread, because clearing the badge is not answering.
+    session.markViewActive(true);
+    expect(session.store.get().unreadApprovals).toBe(0);
+    expect(
+      session.store
+        .get()
+        .thread.entries.filter(entry => entry.kind === 'approval')
+    ).toHaveLength(2);
+    // A card that arrives while the panel is open never counts.
+    fixture.subscribers[0]?.({
+      kind: 'permission-request',
+      request: {...REQUEST, request_id: 9, tool_call_id: 'perm-check-3'},
+    });
+    expect(session.store.get().unreadApprovals).toBe(0);
+    // Closing re-derives the count from the cards that still wait.
+    session.markViewActive(false);
+    expect(session.store.get().unreadApprovals).toBe(3);
+    // The badge never answers: no decision traveled to the host.
+    expect(fixture.client.respondAcp).not.toHaveBeenCalled();
     session.dispose();
   });
 

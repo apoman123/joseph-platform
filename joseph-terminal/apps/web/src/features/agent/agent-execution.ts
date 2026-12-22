@@ -11,10 +11,11 @@
  * refusal, then the desktop-required and bridge-disabled states), the
  * thread reducer that folds the turn stream, the approval cards and
  * their resolutions into entries, the honest clearing of cards that
- * outlived their session or turn, and the honest sentences — the
+ * outlived their session or turn, the honest sentences — the
  * session state line, the resolution sentences, the turn receipt, the
- * usage and plan annotations, the mode labels and the read-only
- * approvals-policy notes.
+ * usage and plan annotations, the mode labels, the read-only
+ * approvals-policy notes, the rail badge label and the waiting-card
+ * count — and the feature-level session.
  */
 
 import type {
@@ -737,6 +738,40 @@ export function pendingCardNotes(): readonly string[] {
       'agent'
     ),
   ];
+}
+
+/**
+ * Returns the rail badge label for the approval cards that wait while
+ * the panel is closed.
+ * @param count How many cards wait.
+ * @return A complete accessible label.
+ */
+export function approvalBadgeLabel(count: number): string {
+  return count === 1
+    ? translate('1 pending approval', 'agent')
+    : translate('{{count}} pending approvals', 'agent', {count});
+}
+
+/**
+ * Counts the approval cards the rail badge carries for one thread: the
+ * cards that still wait — no resolution and no clearing note. A card
+ * that stopped pending never counts, so the badge can never claim an
+ * approval that is no longer waiting.
+ * @param thread The execution thread.
+ * @return The waiting-card count.
+ */
+export function unreadApprovalCount(thread: ExecutionThreadState): number {
+  let count = 0;
+  for (const entry of thread.entries) {
+    if (
+      entry.kind === 'approval' &&
+      entry.resolution === null &&
+      entry.clearedNote === null
+    ) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 /**

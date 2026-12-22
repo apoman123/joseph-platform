@@ -9,15 +9,12 @@
  * state that keeps the thread alive while the panel is not open (the
  * dock renders only the selected tab), follows the shell's chat
  * events, sends and stops prompts through the wired client, refreshes
- * the session state, and carries the rail attention badge for turns
- * that finished or failed unread.
+ * the session state, and counts the turns that finished or failed
+ * unread — the feature's rail badge combines that count with the
+ * execution's waiting approval cards.
  */
 
-import {
-  createStore,
-  type ReadableStore,
-  type SlotBadge,
-} from '@joseph/feature-registry';
+import {createStore, type ReadableStore} from '@joseph/feature-registry';
 import type {
   AgentChatClient,
   AgentChatMessage,
@@ -29,7 +26,6 @@ import {
   AGENT_CHAT_ID,
   chatThreadReducer,
   EMPTY_THREAD,
-  unreadBadgeLabel,
   type ChatThreadState,
 } from './agent-chat';
 
@@ -51,8 +47,6 @@ export interface AgentChatSessionState {
 export interface AgentChatSessionInput {
   /** The wired chat client, when composition provided one. */
   agentChat?: AgentChatClient;
-  /** Sets the rail attention badge, when the host supports it. */
-  setBadge?: (badge: SlotBadge | null) => void;
   /** Reports stop results the thread cannot carry. */
   notify?: (
     message: string,
@@ -86,8 +80,8 @@ export interface AgentChatSession {
    */
   markViewActive(active: boolean): void;
   /**
-   * Tears the session down: unsubscribes, stops badge updates and
-   * drops every pending write.
+   * Tears the session down: unsubscribes and drops every pending
+   * write.
    */
   dispose(): void;
 }
@@ -97,7 +91,7 @@ export interface AgentChatSession {
  * client. Without a client the session stays honest and inert: the
  * panel shows the availability states instead of a fabricated
  * conversation.
- * @param input The client, the badge sink and the notifier.
+ * @param input The client and the notifier.
  * @return The session.
  */
 export function createAgentChatSession(
@@ -112,7 +106,6 @@ export function createAgentChatSession(
   });
   let disposed = false;
   let unsubscribe: (() => void) | null = null;
-  let lastBadgeKey: string | null = null;
 
   const refreshSession = async (): Promise<void> => {
     const client = input.agentChat;
@@ -135,24 +128,12 @@ export function createAgentChatSession(
   };
 
   // A turn that finished or failed while the panel was closed is
-  // unread; the rail badge carries it.
+  // unread; the feature's rail badge carries it.
   const noteTurnEnded = (): void => {
     store.update(current =>
       current.viewActive ? current : {...current, unread: current.unread + 1}
     );
   };
-
-  // Badge sync: only a changed badge is pushed, so streaming deltas do
-  // not re-render the rail on every event.
-  const disposeBadgeSync = store.subscribe(state => {
-    const unread = state.unread;
-    const key = unread > 0 ? unreadBadgeLabel(unread) : null;
-    if (key === lastBadgeKey) return;
-    lastBadgeKey = key;
-    input.setBadge?.(
-      unread > 0 ? {label: unreadBadgeLabel(unread), tone: 'attention'} : null
-    );
-  });
 
   const onMessage = (message: AgentChatMessage): void => {
     if (disposed) return;
@@ -299,7 +280,6 @@ export function createAgentChatSession(
       if (disposed) return;
       disposed = true;
       unsubscribe?.();
-      disposeBadgeSync();
     },
   };
 }

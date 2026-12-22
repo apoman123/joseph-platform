@@ -13,7 +13,7 @@
  * desktop-required refusals, the wired send flow (start, send, streamed
  * deltas, ran and queued receipts, drained turns, failed drains, tool
  * pairs, stop), the session state line and the feature-level session
- * with its rail attention badge.
+ * with its unread count.
  */
 
 import type {
@@ -28,7 +28,6 @@ import type {
   AgentStatusClient,
   AgentTurnOutcome,
 } from '@joseph/contracts';
-import type {SlotBadge} from '@joseph/feature-registry';
 import {DemoMarketDataClient} from '@joseph/mock-provider';
 import {screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -562,44 +561,28 @@ describe('agent conversation panel', () => {
 });
 
 describe('agent conversation session', () => {
-  it('dots the rail when a turn finishes unread and clears it when the panel opens', () => {
+  it('counts the turns that end unread while the panel is closed', () => {
     const fixture = chatFixture();
-    const badges: Array<SlotBadge | null> = [];
-    const session = createAgentChatSession({
-      agentChat: fixture.client,
-      setBadge: badge => badges.push(badge),
-    });
+    const session = createAgentChatSession({agentChat: fixture.client});
     expect(fixture.subscribers.length).toBe(1);
-    // A turn finishes while the panel is closed: the badge lights up.
+    // A turn finishes while the panel is closed: it counts as unread.
     fixture.subscribers[0]?.({kind: 'turn-finished', outcome: {...OUTCOME}});
-    expect(badges.at(-1)).toEqual({
-      label: '1 unread agent turn',
-      tone: 'attention',
-    });
-    // A failed turn dots the rail too.
+    expect(session.store.get().unread).toBe(1);
+    // A failed turn counts too.
     fixture.subscribers[0]?.({kind: 'turn-failed', error: 'cli went away'});
-    expect(badges.at(-1)).toEqual({
-      label: '2 unread agent turns',
-      tone: 'attention',
-    });
+    expect(session.store.get().unread).toBe(2);
     // Opening the panel reads the unread turns away.
     session.markViewActive(true);
-    expect(badges.at(-1)).toBeNull();
+    expect(session.store.get().unread).toBe(0);
     session.dispose();
   });
 
-  it('keeps streaming events out of the rail badge churn', () => {
+  it('keeps streaming events out of the unread count', () => {
     const fixture = chatFixture();
-    let badgeCalls = 0;
-    const session = createAgentChatSession({
-      agentChat: fixture.client,
-      setBadge: () => {
-        badgeCalls += 1;
-      },
-    });
+    const session = createAgentChatSession({agentChat: fixture.client});
     fixture.subscribers[0]?.({kind: 'event', event: {TextDelta: 'hi'}});
     fixture.subscribers[0]?.({kind: 'event', event: {TextDelta: ' there'}});
-    expect(badgeCalls).toBe(0);
+    expect(session.store.get().unread).toBe(0);
     session.dispose();
   });
 
