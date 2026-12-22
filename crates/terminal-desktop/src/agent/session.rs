@@ -3,10 +3,12 @@
 //!
 //! The discovery design (G-WP1) replaces the one-shot bridge for chats:
 //! a chat keeps its identity while each turn runs a fresh subprocess of
-//! the same CLI, because neither Hermes nor Claude Code offers a
-//! long-lived stdin/stdout protocol the desktop could host safely — both
-//! answer one query per process and carry the conversation themselves.
-//! The runtime hosts that pattern:
+//! the same CLI, because no installed backend offers a stable
+//! long-lived stdin/stdout protocol the desktop could host safely —
+//! Hermes, Claude Code and Codex (`codex exec`) each answer one query
+//! per process and carry the conversation themselves (Codex's
+//! `app-server` JSON-RPC daemon is experimental; a seam). The runtime
+//! hosts that pattern:
 //!
 //! - **One chat, one name.** The chat's panel thread id becomes the
 //!   session name [`SESSION_NAME_PREFIX`]`<panel-thread-id>`; the id is
@@ -20,6 +22,9 @@
 //!   sessions: the runtime maps the chat to the CLI's own session id
 //!   (from the `init` or `result` event, Hermes's stderr fallback
 //!   included) and passes `--resume <id>` from the second turn on.
+//!   Codex's `exec` stream announces its thread id in `thread.started`;
+//!   the runtime maps the chat to it and passes `exec resume <id>` from
+//!   the second turn on.
 //! - **The environment policy is the bridge's, exactly.** [`start`]
 //!   snapshots the parent environment; every turn re-filters it through
 //!   [`AgentKind::passes_env`] (the `JOSEPH_*`/`HERMES_*` deny rules and
@@ -43,9 +48,7 @@
 //!
 //! The deadline is per turn ([`AgentSettings::timeout_secs`]); a turn
 //! past it is killed and reported as [`AgentError::TimedOut`], like the
-//! one-shot run. The Codex backend is deferred: its `app-server`
-//! JSON-RPC protocol is not a line-oriented stream, so [`start`] rejects
-//! it until the codex slice lands.
+//! one-shot run.
 //!
 //! [`start`]: SessionRuntime::start
 
@@ -112,12 +115,12 @@ fn is_valid_session_id(id: &str) -> bool {
 
 /// Returns the arguments of one turn of the chat named `name`, with the
 /// continuity the backend offers: Hermes continues (or creates) its
-/// named thread, Claude Code resumes the session id of earlier turns.
+/// named thread, Claude Code resumes the session id of earlier turns,
+/// and Codex resumes its thread id of earlier turns.
 ///
 /// # Errors
 ///
-/// Returns [`AgentError::BadProfile`] for a malformed Hermes profile and
-/// [`AgentError::SessionUnsupported`] for the deferred Codex backend.
+/// Returns [`AgentError::BadProfile`] for a malformed Hermes profile.
 fn turn_args(
     settings: &AgentSettings,
     name: &str,
@@ -158,9 +161,30 @@ fn turn_args(
             }
             Ok(args)
         }
-        AgentKind::Codex => Err(AgentError::SessionUnsupported(
-            AgentKind::Codex.binary_name().to_string(),
-        )),
+        AgentKind::Codex => {
+            // Per-turn one-shot hosting: `codex exec` reads the prompt
+            // from stdin (`-`) and writes its JSONL event stream to
+            // stdout. `--skip-git-repo-check` lets the turn run in the
+            // chat's folder, which is not a git repository. Continuity
+            // is the CLI's own thread id: the first turn starts a
+            // thread, later turns `exec resume` it; `--all` drops the
+            // cwd filter, so a chat whose folder was refreshed between
+            // turns still finds its thread. An id that is not
+            // argument-safe is dropped rather than passed through.
+            let mut args = vec!["exec".to_string()];
+            let id = resume.filter(|id| is_valid_session_id(id));
+            if id.is_some() {
+                args.push("resume".to_string());
+            }
+            args.push("--json".to_string());
+            args.push("--skip-git-repo-check".to_string());
+            if let Some(id) = id {
+                args.push("--all".to_string());
+                args.push(id.to_string());
+            }
+            args.push("-".to_string());
+            Ok(args)
+        }
     }
 }
 
@@ -208,8 +232,10 @@ pub struct TurnOutcome {
     /// Holds whether stdout or stderr was cut at [`MAX_OUTPUT_BYTES`].
     pub truncated: bool,
     /// Holds how many non-empty stdout lines the adapter skipped (not
-    /// JSON, or a `type` this slice does not know): protocol drift stays
-    /// visible instead of failing the turn.
+    /// JSON, or lines whose events this slice does not normalize —
+    /// unknown types, and on Codex the `turn.started`, plan and
+    /// reasoning lines): protocol drift stays visible instead of
+    /// failing the turn.
     pub ignored_events: usize,
     /// Holds whether [`SessionRuntime::stop`] ended the turn.
     pub stopped: bool,
@@ -381,9 +407,9 @@ impl SessionRuntime {
     /// remembers its name ([`session_name`]), its working folder (which
     /// must be absolute and is created) and its parent environment
     /// snapshot, and fails now on everything the first turn would hit —
-    /// the bridge switch, the binary, the Hermes profile, the deferred
-    /// Codex backend. Starting a chat that exists refreshes its folder
-    /// and environment and keeps its continuity, queue and turn count.
+    /// the bridge switch, the binary, the Hermes profile. Starting a
+    /// chat that exists refreshes its folder and environment and keeps
+    /// its continuity, queue and turn count.
     ///
     /// Returns the chat's state snapshot.
     ///
@@ -391,8 +417,8 @@ impl SessionRuntime {
     ///
     /// Returns [`AgentError::BadChatId`], [`AgentError::RelativeWorkdir`],
     /// [`AgentError::Disabled`], [`AgentError::NotFound`],
-    /// [`AgentError::RelativePath`], [`AgentError::BadProfile`],
-    /// [`AgentError::SessionUnsupported`] or [`AgentError::Io`].
+    /// [`AgentError::RelativePath`], [`AgentError::BadProfile`] or
+    /// [`AgentError::Io`].
     pub fn start(
         &self,
         panel_thread_id: &str,
@@ -403,13 +429,6 @@ impl SessionRuntime {
             .ok_or_else(|| AgentError::BadChatId(panel_thread_id.to_string()))?;
         if !workdir.is_absolute() {
             return Err(AgentError::RelativeWorkdir(workdir.to_path_buf()));
-        }
-        // The backend gate comes before the binary lookup: a deferred
-        // backend is unsupported whatever is installed.
-        if self.bridge.settings().kind == AgentKind::Codex {
-            return Err(AgentError::SessionUnsupported(
-                AgentKind::Codex.binary_name().to_string(),
-            ));
         }
         self.bridge.locate(parent_env)?;
         let _profile = self.bridge.settings().profile_flag()?;
@@ -841,7 +860,8 @@ mod tests {
     /// Checks the turn arguments per backend: Hermes's named-thread
     /// continuation on every turn behind the profile flag, Claude
     /// Code's print-mode stream with `--resume` only once a session id
-    /// exists, and the deferred Codex backend.
+    /// exists, and Codex's per-turn `exec` with `resume` only once a
+    /// thread id exists.
     #[test]
     fn turn_args_carry_continuity_per_backend() {
         let hermes = AgentSettings {
@@ -929,16 +949,39 @@ mod tests {
             turn_args(&claude, "joseph-t", Some("--danger")).expect("filtered"),
             ["-p", "--output-format", "stream-json", "--verbose"]
         );
-        // Codex is deferred: its app-server protocol is not a stream.
+        // Codex: the first turn is a plain one-shot `exec` with the
+        // prompt on stdin; later turns resume the thread id; an id that
+        // is not argument-safe is dropped rather than passed through.
         let codex = AgentSettings {
             enabled: true,
             kind: AgentKind::Codex,
             ..AgentSettings::default()
         };
-        assert!(matches!(
-            turn_args(&codex, "joseph-t", None),
-            Err(AgentError::SessionUnsupported(_))
-        ));
+        assert_eq!(
+            turn_args(&codex, "joseph-t", None).expect("first turn"),
+            ["exec", "--json", "--skip-git-repo-check", "-"]
+        );
+        assert_eq!(
+            turn_args(
+                &codex,
+                "joseph-t",
+                Some("01a29c17-0783-7cb3-b4d2-dd64dc975f15")
+            )
+            .expect("resumed"),
+            [
+                "exec",
+                "resume",
+                "--json",
+                "--skip-git-repo-check",
+                "--all",
+                "01a29c17-0783-7cb3-b4d2-dd64dc975f15",
+                "-"
+            ]
+        );
+        assert_eq!(
+            turn_args(&codex, "joseph-t", Some("--danger")).expect("filtered"),
+            ["exec", "--json", "--skip-git-repo-check", "-"]
+        );
     }
 
     /// Checks the session-id rule: an id is recorded and passed back only

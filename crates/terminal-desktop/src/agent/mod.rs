@@ -21,9 +21,10 @@
 //! Everything the bridge exported before the module split is re-exported
 //! here, so `agent::AgentBridge` and friends keep their paths.
 //!
-//! The Codex backend is one-shot only for now: its `app-server` JSON-RPC
-//! protocol is not a line-oriented stream, so the session runtime
-//! rejects it until the codex slice lands.
+//! All three backends are hosted: Hermes and Claude Code over their
+//! stream-json protocols, Codex over `codex exec --json` (its
+//! experimental `app-server` JSON-RPC daemon is a seam for richer
+//! streaming and approvals later).
 
 mod bridge;
 mod events;
@@ -35,7 +36,8 @@ pub use bridge::{
     PASSED_ENV, env_name_is, find_on_path, is_valid_hermes_profile,
 };
 pub use events::{
-    AgentEvent, ClaudeAdapter, EventAdapter, HermesAdapter, TokenUsage, TurnResult, adapter_for,
+    AgentEvent, ClaudeAdapter, CodexAdapter, EventAdapter, HermesAdapter, TokenUsage, TurnResult,
+    adapter_for,
 };
 pub use session::{
     ChatPhase, ChatState, SESSION_NAME_PREFIX, SendReceipt, SessionRuntime, TurnOutcome,

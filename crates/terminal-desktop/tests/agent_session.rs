@@ -391,7 +391,7 @@ fn unknown_events_are_counted_not_fatal() {
     assert!(outcome.pre_session_failure.is_none());
 }
 
-/// Checks the gates at `start`: the bridge switch, the deferred Codex
+/// Checks the gates at `start`: the bridge switch, the hosted Codex
 /// backend, unsafe chat ids, relative folders, and sends to chats that
 /// were never started.
 #[test]
@@ -406,6 +406,9 @@ fn start_gates_the_runtime() {
         disabled.start("thread-1", work.path(), &env),
         Err(AgentError::Disabled)
     ));
+    // Codex is hosted: with its binary on PATH, `start` accepts it
+    // (its turns are exercised in `agent_codex.rs`); without one it
+    // fails the binary lookup like every backend.
     let codex = SessionRuntime::new(AgentSettings {
         enabled: true,
         kind: AgentKind::Codex,
@@ -413,8 +416,16 @@ fn start_gates_the_runtime() {
     });
     assert!(matches!(
         codex.start("thread-1", work.path(), &env),
-        Err(AgentError::SessionUnsupported(_))
+        Err(AgentError::NotFound(_))
     ));
+    install(bin.path(), "codex", "#!/bin/sh\ncat > /dev/null\n");
+    assert!(
+        codex
+            .start("thread-1", work.path(), &env)
+            .expect("codex starts once its binary is on PATH")
+            .name
+            == "joseph-thread-1"
+    );
     let runtime = hermes_runtime();
     assert!(matches!(
         runtime.start("../escape", work.path(), &env),

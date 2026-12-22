@@ -2,8 +2,8 @@
 //! The event adapters that turn each agent CLI's stream-json lines into
 //! one normalized [`AgentEvent`] stream.
 //!
-//! Both protocols are newline-delimited JSON on stdout, one object per
-//! line, and both end with a terminal `result` record:
+//! All three protocols are newline-delimited JSON on stdout, one object
+//! per line:
 //!
 //! - **Hermes** (`hermes chat … --format stream-json`, verified against
 //!   the CLI v1.0.8 emitter `hermes_cli/stream_json.py`): a
@@ -24,12 +24,23 @@
 //!   lines carrying `tool_result` blocks, then a terminal `result` with
 //!   `subtype`, `is_error`, the answer in `result`, the session id and
 //!   token `usage`.
+//! - **Codex** (`codex exec --json`, shapes from the CLI v0.149.0
+//!   emitter `codex-rs/exec/src/exec_events.rs`, verified against a
+//!   live run): a `thread.started` line carrying the thread id (the
+//!   session's continuity key — later turns resume it), a `turn.started`
+//!   line, `item.started`/`item.completed` lines whose `item` carries
+//!   the agent's whole message (`agent_message`), a command execution
+//!   (`command_execution`), a file change (`file_change`), an MCP tool
+//!   call (`mcp_tool_call`), a web search or the plan, and then the
+//!   terminal `turn.completed` with the token `usage` or `turn.failed`
+//!   with the error. A bare `error` line is a stream-level error that
+//!   does not end the turn. Codex sends whole items, not token deltas.
 //!
 //! Parsing is defensive on purpose: a line that is not JSON, a `type`
-//! this slice does not know, or a missing field never fails the run — the
-//! line is skipped (the session runtime counts the skips so protocol
+//! this slice does not normalize, or a missing field never fails the run —
+//! the line is skipped (the session runtime counts the skips so protocol
 //! drift stays visible). Unknown event types are the documented risk of
-//! both protocols; skipping them keeps a CLI update from breaking a chat.
+//! the protocols; skipping them keeps a CLI update from breaking a chat.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -127,13 +138,15 @@ pub struct TokenUsage {
 
 /// Parses one CLI's stream-json lines into [`AgentEvent`]s.
 ///
-/// The adapters are the seam a new backend slots into: Codex's
-/// `app-server` JSON-RPC protocol is not line-oriented and gets its own
-/// adapter when the codex slice lands.
+/// The adapters are the seam a new backend slots into: every backend's
+/// stdout is a line-oriented JSON stream, so one `parse_line` per line
+/// covers all of them.
 pub trait EventAdapter {
     /// Parses one stdout line into the events it carries: zero (not
-    /// JSON, empty, or an unknown `type` — skipped defensively), one, or
-    /// many (one Claude Code `assistant` line can carry several blocks).
+    /// JSON, empty, a line whose events this slice does not normalize —
+    /// an unknown `type`, or a Codex lifecycle line — skipped
+    /// defensively), one, or many (one Claude Code `assistant` line can
+    /// carry several blocks).
     fn parse_line(&self, line: &str) -> Vec<AgentEvent>;
 }
 
@@ -148,14 +161,21 @@ pub struct HermesAdapter;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ClaudeAdapter;
 
+/// The Codex `exec --json` adapter (`codex-rs/exec`'s `ThreadEvent`
+/// protocol of the CLI v0.149.0, verified against a live run). Codex
+/// sends whole items rather than token deltas: the answer arrives as
+/// `agent_message` items and the tools as `command_execution`,
+/// `mcp_tool_call`, `file_change` and `web_search` items.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CodexAdapter;
+
 /// Returns the event adapter for `kind`, or `None` for a backend this
-/// slice does not parse (Codex's `app-server` protocol is a different
-/// shape and the codex slice brings its own adapter).
+/// slice does not parse (all three installed backends have one).
 pub fn adapter_for(kind: AgentKind) -> Option<Box<dyn EventAdapter + Send + Sync>> {
     match kind {
         AgentKind::Hermes => Some(Box::new(HermesAdapter)),
         AgentKind::ClaudeCode => Some(Box::new(ClaudeAdapter)),
-        AgentKind::Codex => None,
+        AgentKind::Codex => Some(Box::new(CodexAdapter)),
     }
 }
 
@@ -395,6 +415,225 @@ fn claude_result(obj: &Value) -> TurnResult {
         error,
         num_turns: uint_field(obj, "num_turns"),
         replay_gap: false,
+    }
+}
+
+impl EventAdapter for CodexAdapter {
+    fn parse_line(&self, line: &str) -> Vec<AgentEvent> {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            return Vec::new();
+        }
+        let Ok(obj) = serde_json::from_str::<Value>(trimmed) else {
+            return Vec::new();
+        };
+        let Some(kind) = obj.get("type").and_then(Value::as_str) else {
+            return Vec::new();
+        };
+        match kind {
+            // The first line of the stream: the thread id is the
+            // session's continuity key (later turns resume it). The
+            // model is not reported on this line.
+            "thread.started" => vec![AgentEvent::Init {
+                model: None,
+                session_id: non_empty(&obj, "thread_id"),
+            }],
+            // `turn.started`, the plan (`todo_list`) items and the
+            // reasoning summaries have no normalized counterpart; they
+            // are skipped (and counted by the runtime), never fatal.
+            "turn.started" | "item.updated" => Vec::new(),
+            "item.started" => codex_item_started(&obj),
+            "item.completed" => codex_item_completed(&obj),
+            // The terminal record on success: the token usage of the
+            // thread so far (the CLI reports cumulative totals; on a
+            // resumed turn they include earlier turns).
+            "turn.completed" => vec![AgentEvent::Result(TurnResult {
+                session_id: None,
+                exit_code: None,
+                text: None,
+                tokens: object_field(&obj, "usage").map(codex_usage),
+                duration_ms: None,
+                error: None,
+                num_turns: None,
+                replay_gap: false,
+            })],
+            // The terminal record on failure.
+            "turn.failed" => {
+                let message = obj
+                    .pointer("/error/message")
+                    .and_then(Value::as_str)
+                    .filter(|text| !text.is_empty())
+                    .map(String::from)
+                    .unwrap_or_else(|| "the turn failed".to_string());
+                vec![AgentEvent::Result(TurnResult {
+                    session_id: None,
+                    exit_code: None,
+                    text: None,
+                    tokens: None,
+                    duration_ms: None,
+                    error: Some(message),
+                    num_turns: None,
+                    replay_gap: false,
+                })]
+            }
+            // A stream-level error that does not end the turn (the
+            // terminal record is still `turn.failed` or
+            // `turn.completed`): it surfaces as a failed tool result.
+            "error" => vec![AgentEvent::ToolResult {
+                name: None,
+                call_id: None,
+                output: non_empty(&obj, "message"),
+                duration_ms: None,
+                is_error: true,
+            }],
+            // Anything new in the protocol: skipped, never fatal.
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// Maps one Codex `item.started` line: the tools that begin become tool
+/// uses; everything else (the plan, an item without an id) is skipped.
+fn codex_item_started(obj: &Value) -> Vec<AgentEvent> {
+    let Some(item) = obj.get("item").filter(|item| item.is_object()) else {
+        return Vec::new();
+    };
+    let Some(call_id) = non_empty(item, "id") else {
+        return Vec::new();
+    };
+    match item.get("type").and_then(Value::as_str) {
+        // The CLI reports the command as a plain string; the adapter
+        // wraps it so the panel sees one uniform input shape.
+        Some("command_execution") => non_empty(item, "command").map(|command| {
+            vec![AgentEvent::ToolUse {
+                name: "shell".to_string(),
+                call_id: Some(call_id),
+                input: Some(serde_json::json!({ "command": command })),
+            }]
+        }),
+        Some("mcp_tool_call") => codex_tool_name(item).map(|name| {
+            vec![AgentEvent::ToolUse {
+                name,
+                call_id: Some(call_id),
+                input: item
+                    .get("arguments")
+                    .filter(|arguments| arguments.is_object())
+                    .cloned(),
+            }]
+        }),
+        Some("web_search") => Some(vec![AgentEvent::ToolUse {
+            name: "web_search".to_string(),
+            call_id: Some(call_id),
+            input: non_empty(item, "query").map(|query| serde_json::json!({ "query": query })),
+        }]),
+        _ => None,
+    }
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// Maps one Codex `item.completed` line: the answer, the tool results
+/// and the warnings; the reasoning summaries and the plan are skipped.
+fn codex_item_completed(obj: &Value) -> Vec<AgentEvent> {
+    let Some(item) = obj.get("item").filter(|item| item.is_object()) else {
+        return Vec::new();
+    };
+    let status = item
+        .get("status")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let event = match item.get("type").and_then(Value::as_str) {
+        // The answer: whole message blocks; concatenating them
+        // reproduces it.
+        Some("agent_message") => non_empty(item, "text").map(AgentEvent::TextDelta),
+        // A command finished: the exit code and the output land in the
+        // result; a failed or declined command is an error.
+        Some("command_execution") => Some(AgentEvent::ToolResult {
+            name: Some("shell".to_string()),
+            call_id: non_empty(item, "id"),
+            output: item
+                .get("aggregated_output")
+                .and_then(Value::as_str)
+                .map(String::from),
+            duration_ms: None,
+            is_error: status == "failed" || status == "declined",
+        }),
+        // A patch applied (or not): the changes serialize as the
+        // output.
+        Some("file_change") => Some(AgentEvent::ToolResult {
+            name: Some("apply_patch".to_string()),
+            call_id: non_empty(item, "id"),
+            output: item
+                .get("changes")
+                .filter(|changes| changes.is_array())
+                .and_then(|changes| serde_json::to_string(changes).ok()),
+            duration_ms: None,
+            is_error: status == "failed",
+        }),
+        // An MCP tool finished: the error message wins over the
+        // result's text content.
+        Some("mcp_tool_call") => Some(AgentEvent::ToolResult {
+            name: codex_tool_name(item),
+            call_id: non_empty(item, "id"),
+            output: item
+                .pointer("/error/message")
+                .and_then(Value::as_str)
+                .filter(|message| !message.is_empty())
+                .map(String::from)
+                .or_else(|| item.pointer("/result/content").and_then(tool_result_output)),
+            duration_ms: None,
+            is_error: item.get("error").is_some_and(|error| !error.is_null()) || status == "failed",
+        }),
+        // A web search finished; the item carries no results payload.
+        Some("web_search") => Some(AgentEvent::ToolResult {
+            name: Some("web_search".to_string()),
+            call_id: non_empty(item, "id"),
+            output: None,
+            duration_ms: None,
+            is_error: false,
+        }),
+        // A non-fatal warning surfaced as an item.
+        Some("error") => Some(AgentEvent::ToolResult {
+            name: None,
+            call_id: non_empty(item, "id"),
+            output: non_empty(item, "message"),
+            duration_ms: None,
+            is_error: true,
+        }),
+        // Reasoning summaries, the plan and the collaboration tools
+        // have no normalized counterpart in this slice.
+        _ => None,
+    };
+    event.into_iter().collect()
+}
+
+/// Returns the `server.tool` name of a Codex MCP tool call item, or the
+/// bare tool name when the item carries no server.
+fn codex_tool_name(item: &Value) -> Option<String> {
+    let tool = non_empty(item, "tool")?;
+    Some(match non_empty(item, "server") {
+        Some(server) => format!("{server}.{tool}"),
+        None => tool,
+    })
+}
+
+/// Maps one Codex `usage` record. Reasoning tokens are a subset of the
+/// output tokens and cached input tokens a subset of the input tokens,
+/// so the total is the two halves' sum (the CLI's own `total_tokens`).
+fn codex_usage(usage: &Value) -> TokenUsage {
+    let input = uint_field(usage, "input_tokens");
+    let output = uint_field(usage, "output_tokens");
+    TokenUsage {
+        input,
+        output,
+        total: match (input, output) {
+            (Some(input), Some(output)) => Some(input.saturating_add(output)),
+            _ => None,
+        },
+        cache_read: uint_field(usage, "cached_input_tokens"),
+        cache_write: uint_field(usage, "cache_write_input_tokens"),
     }
 }
 
@@ -679,12 +918,228 @@ mod tests {
         }
     }
 
-    /// Checks the adapter selection: Hermes and Claude Code get theirs,
-    /// Codex has none yet (its app-server protocol is a different shape).
+    /// Checks the adapter selection: every backend has its adapter.
     #[test]
     fn adapters_exist_per_backend() {
         assert!(adapter_for(AgentKind::Hermes).is_some());
         assert!(adapter_for(AgentKind::ClaudeCode).is_some());
-        assert!(adapter_for(AgentKind::Codex).is_none());
+        assert!(adapter_for(AgentKind::Codex).is_some());
+    }
+
+    /// Parses the Codex `exec --json` sequence the CLI v0.149.0 emitter
+    /// writes (shapes from `codex-rs/exec/src/exec_events.rs`, verified
+    /// against a live run): the thread id, a command pair, an MCP pair,
+    /// a file change, a web-search pair, the answer and the usage.
+    #[test]
+    fn codex_documented_sequence_parses() {
+        let adapter = CodexAdapter;
+        let lines = [
+            r#"{"type":"thread.started","thread_id":"01a29c17-0783-7cb3-b4d2-dd64dc975f15"}"#,
+            r#"{"type":"turn.started"}"#,
+            r#"{"type":"item.started","item":{"id":"item_0","type":"command_execution","command":"ls","aggregated_output":"","exit_code":null,"status":"in_progress"}}"#,
+            r#"{"type":"item.completed","item":{"id":"item_0","type":"command_execution","command":"ls","aggregated_output":"file1","exit_code":0,"status":"completed"}}"#,
+            r#"{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"docs","tool":"search","arguments":{"q":"x"},"result":null,"error":null,"status":"in_progress"}}"#,
+            r#"{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"docs","tool":"search","arguments":{"q":"x"},"result":{"content":[{"type":"text","text":"hit"}]},"error":null,"status":"completed"}}"#,
+            r#"{"type":"item.completed","item":{"id":"item_2","type":"file_change","changes":[{"path":"src/main.rs","kind":"update"}],"status":"completed"}}"#,
+            // The CLI's flattening emits the web-search item's own id
+            // after the wrapper's, so the last `id` wins on the wire
+            // (`ws_1`); started and completed share it, so the pair
+            // still lines up.
+            r#"{"type":"item.started","item":{"id":"item_3","type":"web_search","id":"ws_1","query":"rust 2024","action":{"type":"search"}}}"#,
+            r#"{"type":"item.completed","item":{"id":"item_3","type":"web_search","id":"ws_1","query":"rust 2024","action":{"type":"search"}}}"#,
+            r#"{"type":"item.completed","item":{"id":"item_4","type":"agent_message","text":"Done."}}"#,
+            r#"{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":2,"cache_write_input_tokens":1,"output_tokens":5,"reasoning_output_tokens":1}}"#,
+        ];
+        let events: Vec<AgentEvent> = lines
+            .iter()
+            .flat_map(|line| adapter.parse_line(line))
+            .collect();
+        assert_eq!(
+            events,
+            vec![
+                AgentEvent::Init {
+                    model: None,
+                    session_id: Some("01a29c17-0783-7cb3-b4d2-dd64dc975f15".to_string()),
+                },
+                AgentEvent::ToolUse {
+                    name: "shell".to_string(),
+                    call_id: Some("item_0".to_string()),
+                    input: Some(serde_json::json!({"command": "ls"})),
+                },
+                AgentEvent::ToolResult {
+                    name: Some("shell".to_string()),
+                    call_id: Some("item_0".to_string()),
+                    output: Some("file1".to_string()),
+                    duration_ms: None,
+                    is_error: false,
+                },
+                AgentEvent::ToolUse {
+                    name: "docs.search".to_string(),
+                    call_id: Some("item_1".to_string()),
+                    input: Some(serde_json::json!({"q": "x"})),
+                },
+                AgentEvent::ToolResult {
+                    name: Some("docs.search".to_string()),
+                    call_id: Some("item_1".to_string()),
+                    output: Some("hit".to_string()),
+                    duration_ms: None,
+                    is_error: false,
+                },
+                AgentEvent::ToolResult {
+                    name: Some("apply_patch".to_string()),
+                    call_id: Some("item_2".to_string()),
+                    output: Some(
+                        serde_json::to_string(
+                            &serde_json::json!([{"path": "src/main.rs", "kind": "update"}])
+                        )
+                        .expect("serializes")
+                    ),
+                    duration_ms: None,
+                    is_error: false,
+                },
+                AgentEvent::ToolUse {
+                    name: "web_search".to_string(),
+                    call_id: Some("ws_1".to_string()),
+                    input: Some(serde_json::json!({"query": "rust 2024"})),
+                },
+                AgentEvent::ToolResult {
+                    name: Some("web_search".to_string()),
+                    call_id: Some("ws_1".to_string()),
+                    output: None,
+                    duration_ms: None,
+                    is_error: false,
+                },
+                AgentEvent::TextDelta("Done.".to_string()),
+                AgentEvent::Result(TurnResult {
+                    session_id: None,
+                    exit_code: None,
+                    text: None,
+                    tokens: Some(TokenUsage {
+                        input: Some(10),
+                        output: Some(5),
+                        total: Some(15),
+                        cache_read: Some(2),
+                        cache_write: Some(1),
+                    }),
+                    duration_ms: None,
+                    error: None,
+                    num_turns: None,
+                    replay_gap: false,
+                }),
+            ]
+        );
+        let answer: String = events
+            .iter()
+            .filter_map(|event| match event {
+                AgentEvent::TextDelta(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(answer, "Done.");
+    }
+
+    /// Checks the Codex failure shapes: the bare `error` line is a
+    /// failed tool result that does not end the turn, `turn.failed` is
+    /// the terminal record carrying the error, and a failed or declined
+    /// command is an error result.
+    #[test]
+    fn codex_failed_turn_shapes() {
+        let adapter = CodexAdapter;
+        let error = adapter.parse_line(
+            r#"{"type":"error","message":"Your access token could not be refreshed."}"#,
+        );
+        assert_eq!(
+            error,
+            vec![AgentEvent::ToolResult {
+                name: None,
+                call_id: None,
+                output: Some("Your access token could not be refreshed.".to_string()),
+                duration_ms: None,
+                is_error: true,
+            }]
+        );
+        let failed = adapter
+            .parse_line(r#"{"type":"turn.failed","error":{"message":"stream disconnected"}}"#);
+        match &failed[0] {
+            AgentEvent::Result(result) => {
+                assert_eq!(result.error.as_deref(), Some("stream disconnected"));
+                assert_eq!(result.tokens, None);
+            }
+            other => panic!("expected a result, got {other:?}"),
+        }
+        // A `turn.failed` without the error object still reports a
+        // failure.
+        let bare = adapter.parse_line(r#"{"type":"turn.failed"}"#);
+        match &bare[0] {
+            AgentEvent::Result(result) => {
+                assert_eq!(result.error.as_deref(), Some("the turn failed"));
+            }
+            other => panic!("expected a result, got {other:?}"),
+        }
+        let declined = adapter.parse_line(
+            r#"{"type":"item.completed","item":{"id":"item_0","type":"command_execution","command":"rm -rf /","aggregated_output":"","exit_code":null,"status":"declined"}}"#,
+        );
+        match &declined[0] {
+            AgentEvent::ToolResult { is_error, .. } => assert!(is_error),
+            other => panic!("expected a tool result, got {other:?}"),
+        }
+        // An MCP call carrying an error message is an error result.
+        let mcp_error = adapter.parse_line(
+            r#"{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"docs","tool":"search","arguments":{},"result":null,"error":{"message":"server down"},"status":"failed"}}"#,
+        );
+        match &mcp_error[0] {
+            AgentEvent::ToolResult {
+                is_error, output, ..
+            } => {
+                assert!(is_error);
+                assert_eq!(output.as_deref(), Some("server down"));
+            }
+            other => panic!("expected a tool result, got {other:?}"),
+        }
+    }
+
+    /// Checks the Codex defensive drops: lifecycle and plan lines,
+    /// reasoning summaries, lines that are not JSON, empty lines, JSON
+    /// that is not an object, items without an id and `type`s this
+    /// slice does not know.
+    #[test]
+    fn codex_skips_what_it_cannot_use() {
+        let adapter = CodexAdapter;
+        for line in [
+            "",
+            "   ",
+            "not json at all",
+            r#"["an","array"]"#,
+            r#"{"message":"no type field"}"#,
+            r#"{"type":"turn.started"}"#,
+            r#"{"type":"item.updated","item":{"id":"item_0","type":"todo_list","items":[{"text":"plan","completed":false}]}}"#,
+            r#"{"type":"item.completed","item":{"id":"item_1","type":"reasoning","text":"hmm"}}"#,
+            r#"{"type":"item.completed","item":{"id":"item_2","type":"todo_list","items":[]}}"#,
+            r#"{"type":"item.completed","item":{"id":"item_5","type":"agent_message","text":""}}"#,
+            r#"{"type":"item.started"}"#,
+            r#"{"type":"item.completed","item":"not an object"}"#,
+            r#"{"type":"future_thing"}"#,
+        ] {
+            assert!(
+                adapter.parse_line(line).is_empty(),
+                "{line:?} must parse to nothing"
+            );
+        }
+        // `thread.started` reports the session start even without an id
+        // (there is then no id to record).
+        assert_eq!(
+            adapter.parse_line(r#"{"type":"thread.started"}"#),
+            vec![AgentEvent::Init {
+                model: None,
+                session_id: None,
+            }]
+        );
+        assert_eq!(
+            adapter.parse_line(r#"{"type":"thread.started","thread_id":""}"#),
+            vec![AgentEvent::Init {
+                model: None,
+                session_id: None,
+            }]
+        );
     }
 }
