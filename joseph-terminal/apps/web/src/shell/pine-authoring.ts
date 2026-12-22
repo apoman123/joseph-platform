@@ -19,6 +19,7 @@ import {
   type ScriptDiagnostic,
   type ScriptInput,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useEffect, useRef} from 'react';
 import type {OwnedScriptsClient} from './owned-scripts';
 
@@ -231,9 +232,25 @@ export function problemSummary(
 ): string {
   const errors = diagnostics.filter(item => item.severity === 'error').length;
   const warnings = diagnostics.length - errors;
-  if (diagnostics.length === 0) return 'No problems';
+  if (diagnostics.length === 0) return translate('No problems', 'shell');
   const parts: string[] = [];
-  if (errors) parts.push(`${errors} error${errors === 1 ? '' : 's'}`);
-  if (warnings) parts.push(`${warnings} warning${warnings === 1 ? '' : 's'}`);
+  if (errors) {
+    parts.push(
+      translate(
+        errors === 1 ? '{{count}} error' : '{{count}} errors',
+        'shell',
+        {count: errors}
+      )
+    );
+  }
+  if (warnings) {
+    parts.push(
+      translate(
+        warnings === 1 ? '{{count}} warning' : '{{count}} warnings',
+        'shell',
+        {count: warnings}
+      )
+    );
+  }
   return parts.join(', ');
 }

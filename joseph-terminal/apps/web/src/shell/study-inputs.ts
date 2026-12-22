@@ -26,6 +26,7 @@
  */
 
 import type {CatalogInput, InputSpec} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 
 /** A declared input as the dialog reads it. */
 export interface FieldSpec extends CatalogInput {
@@ -228,13 +229,23 @@ export function checkValue(
   if (control === 'number') {
     const number = Number(raw);
     if (String(raw ?? '').trim() === '' || !Number.isFinite(number)) {
-      return {ok: false, error: 'Enter a number'};
+      return {ok: false, error: translate('Enter a number', 'shell')};
     }
     if (spec.minimum !== null && number < spec.minimum) {
-      return {ok: false, error: `At least ${spec.minimum}`};
+      return {
+        ok: false,
+        error: translate('At least {{value}}', 'shell', {
+          value: spec.minimum,
+        }),
+      };
     }
     if (spec.maximum !== null && number > spec.maximum) {
-      return {ok: false, error: `At most ${spec.maximum}`};
+      return {
+        ok: false,
+        error: translate('At most {{value}}', 'shell', {
+          value: spec.maximum,
+        }),
+      };
     }
     const integer =
       spec.type === 'int' ||
@@ -242,27 +253,33 @@ export function checkValue(
         Number.isInteger(spec.default) &&
         spec.step === 1);
     if (integer && spec.type === 'int' && !Number.isInteger(number)) {
-      return {ok: false, error: 'Enter a whole number'};
+      return {
+        ok: false,
+        error: translate('Enter a whole number', 'shell'),
+      };
     }
     return {ok: true, value: integer ? Math.round(number) : number};
   }
   if (control === 'color') {
     return COLOR.test(String(raw))
       ? {ok: true, value: raw}
-      : {ok: false, error: 'Use a #rrggbb color'};
+      : {ok: false, error: translate('Use a #rrggbb color', 'shell')};
   }
   if (control === 'time') {
     return typeof raw === 'number' && Number.isFinite(raw)
       ? {ok: true, value: raw}
-      : {ok: false, error: 'Pick a date and time'};
+      : {ok: false, error: translate('Pick a date and time', 'shell')};
   }
   if (control === 'session') {
     return SESSION.test(String(raw ?? ''))
       ? {ok: true, value: raw}
-      : {ok: false, error: 'Use HHMM-HHMM, such as 0930-1600'};
+      : {
+          ok: false,
+          error: translate('Use HHMM-HHMM, such as 0930-1600', 'shell'),
+        };
   }
   if (control === 'symbol' && String(raw ?? '').trim() === '') {
-    return {ok: false, error: 'Enter a symbol'};
+    return {ok: false, error: translate('Enter a symbol', 'shell')};
   }
   return {ok: true, value: raw};
 }

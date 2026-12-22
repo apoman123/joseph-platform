@@ -18,6 +18,7 @@ import {
 } from '@joseph/drawing-core';
 import {TERMINAL_TOOLS} from '@joseph/drawing-tools';
 import {createStore} from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import {createElement} from 'react';
 import type {TerminalRuntime} from '../../composition/runtime';
 import type {WebFeature} from '../../shell/react-bindings';
@@ -135,8 +136,17 @@ export function drawingFeature(runtime: TerminalRuntime): WebFeature {
             const removed = removeAllDrawings(drawings);
             activeController(runtime)?.select(null);
             const kept = drawings.get().drawings.length;
+            const count = removed.length;
+            const message =
+              count === 1
+                ? kept > 0
+                  ? 'Removed {{count}} drawing; {{kept}} locked kept. Undo brings them back.'
+                  : 'Removed {{count}} drawing. Undo brings them back.'
+                : kept > 0
+                  ? 'Removed {{count}} drawings; {{kept}} locked kept. Undo brings them back.'
+                  : 'Removed {{count}} drawings. Undo brings them back.';
             runtime.notifier.notify(
-              `Removed ${removed.length} drawing${removed.length === 1 ? '' : 's'}${kept > 0 ? `; ${kept} locked kept` : ''}. Undo brings them back.`,
+              translate(message, 'shell', {count, kept}),
               'info'
             );
             bump();

@@ -15,6 +15,7 @@
 
 'use client';
 import {type NewsSummary, type SentimentReport} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {type ReactElement, useEffect, useRef, useState} from 'react';
 import {useStore, type WebSlotProps} from '../../shell/react-bindings';
 import {
@@ -82,8 +83,14 @@ export function NewsPanel({ctx}: WebSlotProps): ReactElement {
         sentiment: null,
         error: null,
         unavailable: !symbol
-          ? 'News is not available for this instrument.'
-          : 'This engine does not serve licensed news.',
+          ? translate(
+              'News is not available for this instrument.',
+              'features-other'
+            )
+          : translate(
+              'This engine does not serve licensed news.',
+              'features-other'
+            ),
       });
       return;
     }
@@ -110,7 +117,7 @@ export function NewsPanel({ctx}: WebSlotProps): ReactElement {
               ? null
               : reason instanceof Error
                 ? reason.message
-                : 'Request failed',
+                : translate('Request failed', 'features-other'),
           unavailable: null,
         });
       });
@@ -134,21 +141,26 @@ export function NewsPanel({ctx}: WebSlotProps): ReactElement {
           <h2 data-testid="news-symbol">
             {tickerLabel(selection.instrumentId)}
           </h2>
-          <p className="j-muted">Licensed news · Marketaux</p>
+          <p className="j-muted">
+            {translate('Licensed news · Marketaux', 'features-other')}
+          </p>
         </div>
         <button
           type="button"
           className="j-btn j-btn--ghost j-btn--sm"
           data-testid="news-refresh"
-          aria-label="Refresh news"
-          title="Refresh news; the feed also refreshes every 5 minutes"
+          aria-label={translate('Refresh news', 'features-other')}
+          title={translate(
+            'Refresh news; the feed also refreshes every 5 minutes',
+            'features-other'
+          )}
           disabled={state.loading}
           onClick={() => void loadRef.current()}
         >
           {state.loading ? (
             <span className={styles.spinner} aria-hidden="true" />
           ) : (
-            'Refresh'
+            translate('Refresh', 'features-other')
           )}
         </button>
       </header>
@@ -158,7 +170,9 @@ export function NewsPanel({ctx}: WebSlotProps): ReactElement {
           role="alert"
           data-testid="news-error"
         >
-          Couldn’t load news: {state.error}
+          {translate('Couldn’t load news: {{error}}', 'features-other', {
+            error: state.error,
+          })}
         </div>
       )}
       {state.unavailable && (
@@ -178,7 +192,7 @@ export function NewsPanel({ctx}: WebSlotProps): ReactElement {
       {sentiment && (
         <section
           className={styles.verdict}
-          aria-label="News sentiment"
+          aria-label={translate('News sentiment', 'features-other')}
           data-testid="news-sentiment"
         >
           <div className={styles.verdictRow}>
@@ -194,9 +208,16 @@ export function NewsPanel({ctx}: WebSlotProps): ReactElement {
             </span>
           </div>
           <p className="j-muted" data-testid="news-sentiment-counts">
-            {sentiment.bullish_count} bullish · {sentiment.bearish_count}{' '}
-            bearish · {sentiment.neutral_count} neutral ·{' '}
-            {sentiment.posts_analyzed} articles
+            {translate(
+              '{{bullish}} bullish · {{bearish}} bearish · {{neutral}} neutral · {{articles}} articles',
+              'features-other',
+              {
+                bullish: sentiment.bullish_count,
+                bearish: sentiment.bearish_count,
+                neutral: sentiment.neutral_count,
+                articles: sentiment.posts_analyzed,
+              }
+            )}
           </p>
           {sentiment.note && (
             <div
@@ -228,11 +249,11 @@ export function NewsPanel({ctx}: WebSlotProps): ReactElement {
       )}
       {state.loading && !state.news && !state.error && (
         <p className="j-muted" data-testid="news-loading">
-          Loading news…
+          {translate('Loading news…', 'features-other')}
         </p>
       )}
       {state.news && (
-        <section aria-label="News feed">
+        <section aria-label={translate('News feed', 'features-other')}>
           {items.length > 0 ? (
             <ul className={styles.list} data-testid="news-list">
               {items.map(item => (
@@ -258,7 +279,9 @@ export function NewsPanel({ctx}: WebSlotProps): ReactElement {
           ) : (
             !state.error && (
               <p className="j-muted" data-testid="news-empty">
-                No news for {state.symbol}.
+                {translate('No news for {{symbol}}.', 'features-other', {
+                  symbol: state.symbol,
+                })}
               </p>
             )
           )}

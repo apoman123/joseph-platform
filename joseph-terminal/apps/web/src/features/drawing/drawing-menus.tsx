@@ -14,6 +14,7 @@
 import {removeAllDrawings} from '@joseph/drawing-core';
 import type {ReadableStore} from '@joseph/feature-registry';
 import type {ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../../composition/runtime';
 import {useStore} from '../../shell/react-bindings';
 
@@ -36,6 +37,7 @@ export function RemoveDrawingsMenuItem({
   runtime: TerminalRuntime;
   menuChart: ReadableStore<string | null>;
 }): ReactElement | null {
+  const {t} = useTranslation('shell');
   const chartId = useStore(menuChart);
   useStore(runtime.drawing.revision);
   const hideAll = useStore(runtime.drawing.hideAll);
@@ -43,7 +45,11 @@ export function RemoveDrawingsMenuItem({
   if (!chartId || !store) return null;
   const count = store.get().drawings.length;
   return (
-    <div role="group" aria-label="Drawings" data-testid="drawing-context-menu">
+    <div
+      role="group"
+      aria-label={t('Drawings')}
+      data-testid="drawing-context-menu"
+    >
       <button
         type="button"
         role="menuitem"
@@ -55,13 +61,19 @@ export function RemoveDrawingsMenuItem({
           runtime.drawing.controllers.get(chartId)?.select(null);
           runtime.drawing.revision.update(n => n + 1);
           runtime.notifier.notify(
-            `Removed ${removed.length} drawing${removed.length === 1 ? '' : 's'}. Undo brings them back.`,
+            t(
+              removed.length === 1
+                ? 'Removed {{count}} drawing. Undo brings them back.'
+                : 'Removed {{count}} drawings. Undo brings them back.',
+              {count: removed.length}
+            ),
             'info'
           );
           closeMenu();
         }}
       >
-        Remove drawings{count > 0 ? ` (${count})` : ''}
+        {t('Remove drawings')}
+        {count > 0 ? ` (${count})` : ''}
       </button>
       <button
         type="button"
@@ -73,7 +85,7 @@ export function RemoveDrawingsMenuItem({
           closeMenu();
         }}
       >
-        Hide all drawings
+        {t('Hide all drawings')}
       </button>
     </div>
   );

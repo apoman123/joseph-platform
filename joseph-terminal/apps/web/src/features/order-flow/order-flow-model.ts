@@ -21,6 +21,7 @@ import {
   type OrderBook,
   type StreamStatus,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 
 /** A book older than this is stale, the threshold the engines flag (5 s). */
 export const STALE_AFTER_MS = 5_000;
@@ -28,6 +29,7 @@ export const STALE_AFTER_MS = 5_000;
 /**
  * The widget's answer for a market the engine serves no book for; the
  * OpenTern DOM's sentence for unsupported markets (`dom/mod.rs:237`).
+ * English source text; `refusalText` translates it for display.
  */
 export const NO_BOOK_MESSAGE = 'No free order book for this market.';
 
@@ -250,13 +252,13 @@ export function feedStatus(
 export function statusLabel(status: FeedStatus): string {
   switch (status) {
     case 'live':
-      return 'Live';
+      return translate('Live', 'features-other');
     case 'stale':
-      return 'Stale';
+      return translate('Stale', 'features-other');
     case 'reconnecting':
-      return 'Reconnecting';
+      return translate('Reconnecting', 'features-other');
     default:
-      return 'Connecting';
+      return translate('Connecting', 'features-other');
   }
 }
 
@@ -308,5 +310,7 @@ export function venueLabel(instrumentId: string): string | null {
  */
 export function refusalText(error: unknown): string | null {
   const message = error instanceof Error ? error.message : String(error);
-  return NO_BOOK_PATTERN.test(message) ? NO_BOOK_MESSAGE : null;
+  return NO_BOOK_PATTERN.test(message)
+    ? translate(NO_BOOK_MESSAGE, 'features-other')
+    : null;
 }

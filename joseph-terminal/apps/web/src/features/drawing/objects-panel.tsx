@@ -19,6 +19,7 @@ import {
   setDrawingFlags,
   type DrawingStore,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 import {
   ChevronDown,
   ChevronUp,
@@ -29,6 +30,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type {ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../../composition/runtime';
 import {selectedIdsOn} from '../../shell/drawing-session';
 import {Icon} from '../../shell/icons';
@@ -58,8 +60,10 @@ export function describeDrawing(
   const tool = runtime.tools.get(doc.tool_id);
   if (!tool) {
     return {
-      name: `Unsupported (${doc.tool_id})`,
-      detail: 'Kept until the tool returns',
+      name: translate('Unsupported ({{tool}})', 'shell', {
+        tool: doc.tool_id,
+      }),
+      detail: translate('Kept until the tool returns', 'shell'),
     };
   }
   const series =
@@ -67,7 +71,9 @@ export function describeDrawing(
   const detail = doc.text?.trim()
     ? doc.text.trim()
     : (tool.describe?.(doc, {series, tickSize: null}) ??
-      `${doc.anchors.length} anchors`);
+      translate('{{count}} anchors', 'shell', {
+        count: doc.anchors.length,
+      }));
   return {name: tool.manifest.displayName, detail};
 }
 
@@ -77,6 +83,7 @@ export function describeDrawing(
  * @return Panel.
  */
 export function ObjectsPanel({runtime}: ObjectsPanelProps): ReactElement {
+  const {t} = useTranslation('shell');
   const selection = useStore(runtime.selection);
   const selected = useStore(runtime.drawing.selection);
   // Subscribed only to re-render when drawings change; the drawings
@@ -108,22 +115,24 @@ export function ObjectsPanel({runtime}: ObjectsPanelProps): ReactElement {
     });
   };
   return (
-    <section className="j-panel" aria-label="Drawing objects">
+    <section className="j-panel" aria-label={t('Drawing objects')}>
       <header className="j-panel__header">
-        <h2>Objects</h2>
+        <h2>{t('Objects')}</h2>
         <span className="j-muted objects__count">{drawings.length}</span>
       </header>
       <div className="j-panel__body">
         {!store || drawings.length === 0 ? (
           <div className="j-empty">
-            <strong>No drawings on this chart</strong>
+            <strong>{t('No drawings on this chart')}</strong>
             <p>
-              Drawings you add to {selection.instrumentId} appear here, top of
-              the stack first.
+              {t(
+                'Drawings you add to {{instrument}} appear here, top of the stack first.',
+                {instrument: selection.instrumentId}
+              )}
             </p>
           </div>
         ) : (
-          <ul className="objects" aria-label="Drawings, top first">
+          <ul className="objects" aria-label={t('Drawings, top first')}>
             {drawings.map((doc, index) => {
               const {name, detail} = describeDrawing(
                 runtime,
@@ -148,8 +157,11 @@ export function ObjectsPanel({runtime}: ObjectsPanelProps): ReactElement {
                   title={
                     dimmed
                       ? hideAll
-                        ? 'All drawings are hidden'
-                        : `Not shown on ${timeframe ?? 'this interval'}: ${describeIntervals(doc.intervals)}`
+                        ? t('All drawings are hidden')
+                        : t('Not shown on {{timeframe}}: {{intervals}}', {
+                            timeframe: timeframe ?? t('this interval'),
+                            intervals: describeIntervals(doc.intervals),
+                          })
                       : undefined
                   }
                 >
@@ -178,7 +190,7 @@ export function ObjectsPanel({runtime}: ObjectsPanelProps): ReactElement {
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={`Move ${name} up`}
+                    aria-label={t('Move {{name}} up', {name})}
                     disabled={index === 0}
                     onClick={() => {
                       reorderDrawing(store, doc.drawing_id, 'forward', now());
@@ -190,7 +202,7 @@ export function ObjectsPanel({runtime}: ObjectsPanelProps): ReactElement {
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={`Move ${name} down`}
+                    aria-label={t('Move {{name}} down', {name})}
                     disabled={index === drawings.length - 1}
                     onClick={() => {
                       reorderDrawing(store, doc.drawing_id, 'backward', now());
@@ -202,7 +214,11 @@ export function ObjectsPanel({runtime}: ObjectsPanelProps): ReactElement {
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={doc.visible ? `Hide ${name}` : `Show ${name}`}
+                    aria-label={
+                      doc.visible
+                        ? t('Hide {{name}}', {name})
+                        : t('Show {{name}}', {name})
+                    }
                     aria-pressed={!doc.visible}
                     onClick={() => {
                       setDrawingFlags(
@@ -223,7 +239,11 @@ export function ObjectsPanel({runtime}: ObjectsPanelProps): ReactElement {
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={doc.locked ? `Unlock ${name}` : `Lock ${name}`}
+                    aria-label={
+                      doc.locked
+                        ? t('Unlock {{name}}', {name})
+                        : t('Lock {{name}}', {name})
+                    }
                     aria-pressed={doc.locked}
                     onClick={() => {
                       setDrawingFlags(
@@ -244,7 +264,7 @@ export function ObjectsPanel({runtime}: ObjectsPanelProps): ReactElement {
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={`Delete ${name}`}
+                    aria-label={t('Delete {{name}}', {name})}
                     disabled={doc.locked}
                     onClick={() => {
                       if (store.remove(doc.drawing_id) && isSelected) {
@@ -261,7 +281,7 @@ export function ObjectsPanel({runtime}: ObjectsPanelProps): ReactElement {
           </ul>
         )}
         <p className="objects__hint j-muted">
-          Changes here can be undone with Ctrl + Z.
+          {t('Changes here can be undone with Ctrl + Z.')}
         </p>
       </div>
     </section>

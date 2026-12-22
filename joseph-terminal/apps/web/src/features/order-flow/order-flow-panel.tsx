@@ -17,6 +17,7 @@
 
 'use client';
 import {type OrderBook, type StreamStatus} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {type ReactElement, useEffect, useRef, useState} from 'react';
 import {formatAge} from '../../shell/format';
 import {useStore, type WebSlotProps} from '../../shell/react-bindings';
@@ -144,7 +145,10 @@ export function OrderFlowPanel({ctx}: WebSlotProps): ReactElement {
       unavailable:
         typeof readBook === 'function'
           ? null
-          : 'This engine does not serve order books.',
+          : translate(
+              'This engine does not serve order books.',
+              'features-other'
+            ),
     });
     if (typeof readBook !== 'function') {
       loadRef.current = () => undefined;
@@ -196,7 +200,10 @@ export function OrderFlowPanel({ctx}: WebSlotProps): ReactElement {
           setState(current => ({
             ...current,
             loading: false,
-            error: error instanceof Error ? error.message : 'Request failed',
+            error:
+              error instanceof Error
+                ? error.message
+                : translate('Request failed', 'features-other'),
           }));
         });
     };
@@ -223,7 +230,11 @@ export function OrderFlowPanel({ctx}: WebSlotProps): ReactElement {
           setState(current => ({
             ...current,
             streamNote:
-              note ?? 'The order-book stream refused the subscription.',
+              note ??
+              translate(
+                'The order-book stream refused the subscription.',
+                'features-other'
+              ),
           }));
           return;
         }
@@ -275,15 +286,18 @@ export function OrderFlowPanel({ctx}: WebSlotProps): ReactElement {
           type="button"
           className="j-btn j-btn--ghost j-btn--sm"
           data-testid="order-flow-refresh"
-          aria-label="Refresh order book"
-          title="Refresh the book; it also refreshes every 5 seconds"
+          aria-label={translate('Refresh order book', 'features-other')}
+          title={translate(
+            'Refresh the book; it also refreshes every 5 seconds',
+            'features-other'
+          )}
           disabled={state.loading}
           onClick={() => void loadRef.current()}
         >
           {state.loading ? (
             <span className={styles.spinner} aria-hidden="true" />
           ) : (
-            'Refresh'
+            translate('Refresh', 'features-other')
           )}
         </button>
       </header>
@@ -303,7 +317,9 @@ export function OrderFlowPanel({ctx}: WebSlotProps): ReactElement {
           role="alert"
           data-testid="order-flow-error"
         >
-          Couldn’t load the book: {state.error}
+          {translate('Couldn’t load the book: {{error}}', 'features-other', {
+            error: state.error,
+          })}
         </div>
       )}
       {state.noBook && (
@@ -322,7 +338,8 @@ export function OrderFlowPanel({ctx}: WebSlotProps): ReactElement {
           role="status"
           data-testid="order-flow-stream-note"
         >
-          {state.streamNote} — refreshing over REST every 5 s.
+          {state.streamNote} —{' '}
+          {translate('refreshing over REST every 5 s.', 'features-other')}
         </div>
       )}
       {state.loading &&
@@ -331,20 +348,26 @@ export function OrderFlowPanel({ctx}: WebSlotProps): ReactElement {
         !state.noBook &&
         !state.unavailable && (
           <p className="j-muted" data-testid="order-flow-loading">
-            Loading order book…
+            {translate('Loading order book…', 'features-other')}
           </p>
         )}
       {state.book && empty && (
         <p className="j-muted" data-testid="order-flow-empty">
-          No book levels for {symbolLabel(instrumentId)}.
+          {translate('No book levels for {{symbol}}.', 'features-other', {
+            symbol: symbolLabel(instrumentId),
+          })}
         </p>
       )}
       {ladder && !empty && (
         <div className={styles.ladder} data-testid="order-flow-ladder">
           <div className={styles.headRow} data-testid="order-flow-head">
-            <span>Price</span>
-            <span className={styles.headEnd}>Size</span>
-            <span className={styles.headEnd}>Total</span>
+            <span>{translate('Price', 'features-other')}</span>
+            <span className={styles.headEnd}>
+              {translate('Size', 'features-other')}
+            </span>
+            <span className={styles.headEnd}>
+              {translate('Total', 'features-other')}
+            </span>
           </div>
           <ul className={styles.side} data-side="ask">
             {[...ladder.asks].reverse().map(row => (
@@ -356,11 +379,15 @@ export function OrderFlowPanel({ctx}: WebSlotProps): ReactElement {
               className={styles.spreadRow}
               data-testid="order-flow-spread-row"
             >
-              <span className="j-muted">Mid</span>
+              <span className="j-muted">
+                {translate('Mid', 'features-other')}
+              </span>
               <span className="j-tabular" data-testid="order-flow-mid">
                 {readout.mid}
               </span>
-              <span className="j-muted">Spread</span>
+              <span className="j-muted">
+                {translate('Spread', 'features-other')}
+              </span>
               <span className="j-tabular" data-testid="order-flow-spread">
                 {readout.spread}
                 {readout.spreadPct === null ? '' : ` (${readout.spreadPct}%)`}
