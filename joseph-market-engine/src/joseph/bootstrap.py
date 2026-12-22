@@ -44,6 +44,7 @@ from joseph.api import app as api_app
 from joseph.api import deps
 from joseph.api.routers import alerts as alerts_router
 from joseph.api.routers import backtests as backtests_router
+from joseph.api.routers import fundamentals as fundamentals_router
 from joseph.api.routers import heatmap as heatmap_router
 from joseph.api.routers import instrument_groups as instrument_groups_router
 from joseph.api.routers import multi_backtests as multi_backtests_router
@@ -72,6 +73,7 @@ from joseph.market_data.adapters import lighter_archive
 from joseph.market_data.adapters import marketaux
 from joseph.market_data.adapters import mexc
 from joseph.market_data.adapters import replay as replay_lib
+from joseph.market_data.adapters import rust_fundamentals
 from joseph.market_data.adapters import rust_nifty_overview
 from joseph.market_data.adapters import rust_sp500_overview
 from joseph.market_data.adapters import rust_spot_overview
@@ -136,6 +138,13 @@ RUST_NIFTY_OVERVIEW_TIMEOUT_S = 90.0
 
 The helper quotes 500 constituents and their history from Upstox under its
 rate limit on a cold start.
+"""
+RUST_FUNDAMENTALS_TIMEOUT_S = 60.0
+"""Least request timeout of the Rust fundamentals board, in seconds.
+
+The helper reads Yahoo's delayed REST quotes for up to fifty symbols and
+their financial statements on a cold start, which takes far longer than
+a single venue request.
 """
 
 
@@ -1093,6 +1102,33 @@ def create_application(  # noqa: PLR0915 - composition root wires linearly
         dependencies=[fastapi.Depends(deps.get_principal)],
     )
     routers.append(news_routes)
+    # The fundamentals routes spend the Yahoo budget through the Rust
+    # helper, so they mount behind the bearer authentication. Without
+    # the switch the adapter answers a clean 503 instead of the route
+    # disappearing, and the helper client stays serial like the
+    # overview-board clients.
+    fundamentals_http: venue_http.VenueHttp | None = None
+    if built.settings.yahoo_enabled and built.settings.rust_market_url:
+        fundamentals_http = venue_http.VenueHttp(
+            instruments.Venue.NASDAQ,
+            built.settings.rust_market_url,
+            timeout_s=max(
+                built.settings.http_timeout_s, RUST_FUNDAMENTALS_TIMEOUT_S
+            ),
+            rate_per_s=1,
+            burst=1,
+            max_concurrency=1,
+            name="yahoo fundamentals",
+        )
+        built.closers.append(fundamentals_http.close)
+    fundamentals_routes = fastapi.APIRouter()
+    fundamentals_routes.include_router(
+        fundamentals_router.build_router(
+            rust_fundamentals.RustFundamentals(fundamentals_http)
+        ),
+        dependencies=[fastapi.Depends(deps.get_principal)],
+    )
+    routers.append(fundamentals_routes)
     # The Alpaca options and extended-hours endpoints read through the
     # shared US exchange source; the contract master list comes from
     # the Trading API host (``options.TRADING_URL``).

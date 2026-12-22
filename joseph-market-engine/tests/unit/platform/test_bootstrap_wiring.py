@@ -100,9 +100,11 @@ def test_wiring_mounts_the_feature_packages(
 
     The overview and the pulse answer with per-row and partial results
     (no venue is enabled in DEMO mode), the news routes stay behind the
-    bearer authentication and answer 503 without a Marketaux token, and
-    the compare, walk-forward, options and extended-hours routes are
-    mounted (they spend the Alpaca budget, so DEMO mode binds no source).
+    bearer authentication and answer 503 without a Marketaux token, the
+    fundamentals route stays behind the bearer authentication and
+    answers 503 without the Yahoo helper, and the compare, walk-forward,
+    options and extended-hours routes are mounted (they spend the Alpaca
+    budget, so DEMO mode binds no source).
     """
     monkeypatch.setenv("JOSEPH_MARKETAUX_API_KEY", "")
     settings = dataclasses.replace(
@@ -125,6 +127,7 @@ def test_wiring_mounts_the_feature_packages(
         "/v1/backtests/walk-forward",
         "/v1/news",
         "/v1/news/sentiment",
+        "/v1/fundamentals",
         "/v1/options/chain",
         "/v1/options/unusual-activity",
         "/v1/quotes/extended-hours",
@@ -143,6 +146,19 @@ def test_wiring_mounts_the_feature_packages(
         assert news.status_code == 503
         assert news.json()["code"] == "VENUE_UNAVAILABLE"
         assert client.get("/v1/news").status_code == 401
+        fundamentals = client.get(
+            "/v1/fundamentals",
+            params={"symbol": "nasdaq:stock:AAPL"},
+            headers=headers,
+        )
+        assert fundamentals.status_code == 503
+        assert fundamentals.json()["code"] == "VENUE_UNAVAILABLE"
+        assert (
+            client.get(
+                "/v1/fundamentals", params={"symbol": "nasdaq:stock:AAPL"}
+            ).status_code
+            == 401
+        )
         options = client.get(
             "/v1/options/chain", params={"symbol": "SPY"}, headers=headers
         )
