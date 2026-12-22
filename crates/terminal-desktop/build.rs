@@ -12,6 +12,10 @@ fn main() {
         const COMMANDS: &[&str] = &[
             "desktop_info",
             "agent_status",
+            "agent_session_start",
+            "agent_session_send",
+            "agent_session_stop",
+            "agent_session_state",
             "session_token_get",
             "session_token_set",
             "session_token_clear",

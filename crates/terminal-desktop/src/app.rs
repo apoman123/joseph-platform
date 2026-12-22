@@ -5,9 +5,10 @@
 //!
 //! - `main` hosts the Terminal UI from a URL or an asset folder
 //!   ([`crate::ui_source`]). Its origin may call a small set of commands:
-//!   desktop info, the read-only agent status, session tokens, workspace
-//!   file dialogs and handoff. It is web content, possibly remote, so it can
-//!   never turn on the agent bridge, install an update or change settings.
+//!   desktop info, the read-only agent status, the chat-session surface,
+//!   session tokens, workspace file dialogs and handoff. It is web
+//!   content, possibly remote, so it can never turn on the agent bridge,
+//!   install an update or change settings.
 //! - `panel` is the shell's own local page (`desktop-ui/`): workspace
 //!   handoff, updates, background mode and the local agent bridge. It may
 //!   call every command. Turning the agent bridge on and installing an
@@ -33,7 +34,8 @@ use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilde
 use tauri_plugin_deep_link::DeepLinkExt as _;
 use tauri_plugin_dialog::{DialogExt as _, MessageDialogButtons, MessageDialogKind};
 
-use crate::agent::{AgentBridge, AgentKind, AgentOutput, AgentSettings};
+use crate::agent::{AgentBridge, AgentKind, AgentOutput, AgentSettings, ChatState, SessionRuntime};
+use crate::chat_session::{self, ChatSendReceipt};
 use crate::deep_link::{LaunchRequest, parse_launch_args, parse_link};
 use crate::handoff::{self, HandoffOffer, PairingCode};
 use crate::keychain::{OsKeychain, SessionKind, SessionToken, SessionVault};
@@ -78,6 +80,10 @@ const HANDOFF_IO_TIMEOUT: Duration = Duration::from_secs(20);
 const TERMINAL_COMMANDS: &[&str] = &[
     "desktop_info",
     "agent_status",
+    "agent_session_start",
+    "agent_session_send",
+    "agent_session_stop",
+    "agent_session_state",
     "session_token_get",
     "session_token_set",
     "session_token_clear",
@@ -115,6 +121,10 @@ struct Shell {
     installer: Installer,
     /// Holds the empty folder the agent CLI runs in.
     agent_dir: PathBuf,
+    /// Holds the chat-session runtime registry, rebuilt on settings change.
+    sessions: chat_session::SessionRegistry,
+    /// Holds the folder every chat session runs in, one per chat.
+    sessions_dir: PathBuf,
     /// Holds the HTTP client for the update feed.
     http: reqwest::Client,
 }
@@ -139,6 +149,14 @@ impl Shell {
             .save(&self.settings_path)
             .map_err(|e| e.to_string())?;
         Ok(settings.clone())
+    }
+
+    /// Returns the session runtime for the current agent settings,
+    /// rebuilding it when the settings changed since the last call (the
+    /// chat-to-id maps are dropped; the CLIs' own sessions survive, and
+    /// a turn already running finishes on the runtime it started on).
+    fn session_runtime(&self) -> Arc<SessionRuntime> {
+        self.sessions.runtime(&self.settings().agent)
     }
 }
 
@@ -494,6 +512,130 @@ fn agent_status_value(agent: &AgentSettings) -> AgentStatusInfo {
 #[tauri::command]
 fn agent_status(shell: State<'_, Shell>) -> AgentStatusInfo {
     agent_status_value(&shell.settings().agent)
+}
+
+/// Starts the chat session `chat_id`: the chat gets its folder under
+/// the shell's data directory, its parent-environment snapshot and its
+/// `joseph-<chat-id>` session name, and the call fails now on
+/// everything the first turn would hit (the bridge switch, the CLI,
+/// the Hermes profile, the deferred Codex backend). Starting a chat
+/// that exists refreshes its folder and environment and keeps its
+/// continuity, queue and turn count.
+///
+/// # Errors
+///
+/// Returns the runtime's message when the chat id, the bridge settings
+/// or the CLI cannot host the chat.
+#[tauri::command]
+async fn agent_session_start(
+    shell: State<'_, Shell>,
+    chat_id: String,
+) -> Result<ChatState, String> {
+    let runtime = shell.session_runtime();
+    let root = shell.sessions_dir.clone();
+    let env: Vec<(OsString, OsString)> = std::env::vars_os().collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        let workdir = chat_session::chat_workdir(&root, &chat_id).map_err(|e| e.to_string())?;
+        runtime
+            .start(&chat_id, &workdir, &env)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Sends `prompt` to the chat session `chat_id`; the turn runs off the
+/// main thread and streams its parsed events as
+/// `joseph-desktop://agent-event` while it runs. The result carries the
+/// ran turn's outcome or the prompt's queue place: turns that drained
+/// from the queue afterwards arrive as
+/// `joseph-desktop://agent-turn-finished`, and a queued turn that
+/// could not run as `joseph-desktop://agent-turn-failed`.
+///
+/// # Errors
+///
+/// Returns the runtime's message for a chat that was not started, a
+/// prompt the CLI cannot take, or a turn that could not run; a nonzero
+/// CLI exit is in the outcome, not an error.
+#[tauri::command]
+async fn agent_session_send(
+    app: AppHandle,
+    shell: State<'_, Shell>,
+    chat_id: String,
+    prompt: String,
+) -> Result<ChatSendReceipt, String> {
+    let runtime = shell.session_runtime();
+    tauri::async_runtime::spawn_blocking(move || {
+        let event_app = app.clone();
+        let event_chat = chat_id.clone();
+        let receipt = chat_session::drive_send(&runtime, &chat_id, &prompt, &move |event| {
+            // The callback runs on the runtime's reader thread: emitting
+            // is a serialize-and-dispatch, it neither panics nor blocks.
+            let _ = tauri::Emitter::emit(
+                &event_app,
+                chat_session::AGENT_EVENT,
+                chat_session::ChatEvent {
+                    chat_id: event_chat.clone(),
+                    event: event.clone(),
+                },
+            );
+        })
+        .map_err(|e| e.to_string())?;
+        if matches!(receipt, ChatSendReceipt::Ran { .. }) {
+            // Drain the queue on its own thread, so this call's result
+            // is not delayed by queued turns; every completed queued
+            // turn reports through the event channel.
+            let drain_app = app;
+            let drain_chat = chat_id;
+            std::thread::spawn(move || {
+                chat_session::drain_turns(
+                    &runtime,
+                    &drain_chat,
+                    &|outcome| {
+                        let _ = tauri::Emitter::emit(
+                            &drain_app,
+                            chat_session::AGENT_TURN_FINISHED,
+                            chat_session::ChatTurnFinished {
+                                chat_id: drain_chat.clone(),
+                                outcome: outcome.clone(),
+                            },
+                        );
+                    },
+                    &|error| {
+                        let _ = tauri::Emitter::emit(
+                            &drain_app,
+                            chat_session::AGENT_TURN_FAILED,
+                            chat_session::ChatTurnFailed {
+                                chat_id: drain_chat.clone(),
+                                error: error.to_string(),
+                            },
+                        );
+                    },
+                );
+            });
+        }
+        Ok(receipt)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Stops the chat's running turn, best effort: the process is killed,
+/// the turn's outcome carries its stopped flag, and queued prompts
+/// stay queued. Returns whether a turn was running and was signalled.
+#[tauri::command]
+fn agent_session_stop(shell: State<'_, Shell>, chat_id: String) -> bool {
+    let runtime = shell.session_runtime();
+    runtime.stop(&chat_id)
+}
+
+/// Returns the chat session's state snapshot, or `null` when the chat
+/// was never started, was forgotten, or a settings change rebuilt the
+/// runtime and dropped its maps.
+#[tauri::command]
+fn agent_session_state(shell: State<'_, Shell>, chat_id: String) -> Option<ChatState> {
+    let runtime = shell.session_runtime();
+    runtime.state(&chat_id)
 }
 
 /// The update state shown in the panel.
@@ -1037,6 +1179,10 @@ pub fn run() -> tauri::Result<()> {
         .invoke_handler(tauri::generate_handler![
             desktop_info,
             agent_status,
+            agent_session_start,
+            agent_session_send,
+            agent_session_stop,
+            agent_session_state,
             session_token_get,
             session_token_set,
             session_token_clear,
@@ -1061,6 +1207,7 @@ pub fn run() -> tauri::Result<()> {
             let settings_path = config_dir.join(settings::FILE_NAME);
             let settings = DesktopSettings::load(&settings_path);
             let source = UiSource::from_env_or(|k| std::env::var(k).ok(), &settings.ui);
+            let agent = settings.agent.clone();
             app.manage(Shell {
                 settings_path,
                 settings: Mutex::new(settings),
@@ -1068,6 +1215,8 @@ pub fn run() -> tauri::Result<()> {
                 offer: Mutex::new(None),
                 installer: Installer::new(data_dir.join("updates")),
                 agent_dir: data_dir.join("agent-workspace"),
+                sessions: chat_session::SessionRegistry::new(agent),
+                sessions_dir: data_dir.join("agent-sessions"),
                 http: reqwest::Client::builder()
                     .user_agent(concat!("joseph-desktop/", env!("CARGO_PKG_VERSION")))
                     .build()?,
@@ -1236,5 +1385,74 @@ mod tests {
         assert!(TERMINAL_COMMANDS.contains(&"agent_status"));
         assert!(PANEL_COMMANDS.contains(&"agent_enable"));
         assert!(PANEL_COMMANDS.contains(&"agent_run"));
+    }
+
+    /// Returns a shell over a temporary settings file for the
+    /// command-surface tests: none of them touches the keychain, the
+    /// update feed or a real agent CLI.
+    fn test_shell() -> (Shell, tempfile::TempDir) {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let shell = Shell {
+            settings_path: dir.path().join(settings::FILE_NAME),
+            settings: Mutex::new(DesktopSettings::default()),
+            vault: Arc::new(SessionVault::new(OsKeychain::default())),
+            offer: Mutex::new(None),
+            installer: Installer::new(dir.path().join("updates")),
+            agent_dir: dir.path().join("agent-workspace"),
+            sessions: chat_session::SessionRegistry::new(AgentSettings::default()),
+            sessions_dir: dir.path().join("agent-sessions"),
+            http: reqwest::Client::builder().build().expect("client"),
+        };
+        (shell, dir)
+    }
+
+    /// Checks the chat-session commands are Terminal-facing: the window
+    /// that hosts the chat panel calls them, and the panel inherits
+    /// every Terminal command.
+    #[test]
+    fn session_commands_are_terminal_facing() {
+        for command in [
+            "agent_session_start",
+            "agent_session_send",
+            "agent_session_stop",
+            "agent_session_state",
+        ] {
+            assert!(TERMINAL_COMMANDS.contains(&command), "{command}");
+        }
+    }
+
+    /// Checks every command either window may call has its autogenerated
+    /// ACL permission in the manifest tauri-build generated from
+    /// build.rs's list: a command missing there panics the shell when a
+    /// capability asks for its permission.
+    #[test]
+    fn every_command_has_an_autogenerated_permission() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("gen/schemas/acl-manifests.json");
+        let manifests: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(&path).expect("tauri-build generated the ACL manifests"),
+        )
+        .expect("the manifest parses");
+        let permissions = &manifests["__app-acl__"]["permissions"];
+        for command in TERMINAL_COMMANDS.iter().chain(PANEL_COMMANDS.iter()) {
+            let allow = format!("allow-{}", command.replace('_', "-"));
+            assert!(
+                permissions.get(allow.as_str()).is_some(),
+                "{allow} is missing from {}",
+                path.display()
+            );
+        }
+    }
+
+    /// Checks the shell's session runtime follows the settings: one
+    /// runtime while they hold, a fresh one when they change.
+    #[test]
+    fn session_runtime_follows_the_settings() {
+        let (shell, _dir) = test_shell();
+        let first = shell.session_runtime();
+        assert!(Arc::ptr_eq(&first, &shell.session_runtime()));
+        shell
+            .change_settings(|s| s.agent.timeout_secs = 301)
+            .expect("changes the settings");
+        assert!(!Arc::ptr_eq(&first, &shell.session_runtime()));
     }
 }
