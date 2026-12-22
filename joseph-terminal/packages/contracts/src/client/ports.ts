@@ -1178,6 +1178,80 @@ export interface MultiClient {
   deleteMultiRun(runId: string): Promise<void>;
 }
 
+/**
+ * The local agent CLI backends the desktop bridge can run. The names
+ * match the executables the bridge looks up on `PATH`.
+ */
+export type AgentBackend = 'claude' | 'codex' | 'hermes';
+
+/**
+ * The Hermes profile selection: the profile name the bridge passes to
+ * the CLI's global `-p` flag, or null to apply the CLI's own default
+ * profile.
+ */
+export interface AgentHermesProfile {
+  /**
+   * Hermes profile name following the CLI's own rule
+   * (`^[a-z0-9][a-z0-9_-]{0,63}$`); null applies the default profile.
+   */
+  profile: string | null;
+}
+
+/**
+ * Why the agent status cannot be read. The bridge is desktop-local
+ * (Tauri IPC), so absence stays honest: `desktop-required` means the
+ * page runs outside the Joseph desktop app and no bridge exists;
+ * `bridge-off` means the desktop app is connected but the agent bridge
+ * is not enabled; `bridge-disabled` means the desktop app is connected
+ * but the status surface cannot be read from the Terminal window.
+ */
+export type AgentUnavailableReason =
+  'desktop-required' | 'bridge-off' | 'bridge-disabled';
+
+/**
+ * The read-only agent backend status. A status is either ready with
+ * its backend selection or unavailable with the honest reason; the
+ * two are never mixed, so a missing backend can never be mistaken for
+ * a live one.
+ */
+export type AgentStatus =
+  | {
+      /** The bridge answered with a live backend selection. */
+      state: 'ready';
+      /** The CLI the bridge runs. */
+      backend: AgentBackend;
+      /** The Hermes profile selection; null unless the backend is `hermes`. */
+      profile: AgentHermesProfile | null;
+      /** When the status was read, UTC epoch milliseconds. */
+      checked_at_ms: number;
+    }
+  | {
+      /** The status cannot be read here; `reason` says why, honestly. */
+      state: 'unavailable';
+      /** Why the status is unavailable. */
+      reason: AgentUnavailableReason;
+      /** The source's own explanation (for example a DEMO refusal). */
+      detail: string | null;
+      /** When the read was attempted, UTC epoch milliseconds. */
+      checked_at_ms: number;
+    };
+
+/**
+ * Read-only access to the local agent bridge's status. The bridge is
+ * desktop-local; a hosted web terminal has none, and the Terminal
+ * window may not call the bridge's agent commands (they belong to the
+ * desktop settings panel).
+ */
+export interface AgentStatusClient {
+  /**
+   * Reads the agent backend status. Optional: without it (or when the
+   * source refuses the read) the agent panel shows the honest
+   * unavailable state instead of a fabricated status.
+   * @return The status; rejects when the source refuses the read.
+   */
+  readAgentStatus?(): Promise<AgentStatus>;
+}
+
 /** All backend clients injected into features. */
 export interface BackendClients {
   /** Public market data. */
@@ -1200,6 +1274,13 @@ export interface BackendClients {
   screener: ScreenerClient;
   /** Multi-instrument backtests and instrument groups. */
   multi: MultiClient;
+  /**
+   * Read-only desktop agent bridge status. Optional: a hosted web
+   * terminal has no bridge, and the Terminal window has no read-only
+   * status command yet, so nothing injects it today; the agent panel
+   * degrades to the honest unavailable state.
+   */
+  agentStatus?: AgentStatusClient;
   /** Whether these clients serve synthetic DEMO data. */
   demo: boolean;
 }

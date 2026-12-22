@@ -11,6 +11,7 @@
  * lifecycle to REMOVED); saved data stays readable.
  */
 
+import {AGENT_FEATURE} from '../features/agent';
 import {ALERTS_FEATURE} from '../features/alerts';
 import {dataHealthFeature} from '../features/data-health/data-health-feature';
 import {
@@ -90,6 +91,7 @@ export function extensionFeatures(): WebFeature[] {
     TRADING_FEATURE,
     ALERTS_FEATURE,
     PORTFOLIO_FEATURE,
+    AGENT_FEATURE,
   ];
 }
 

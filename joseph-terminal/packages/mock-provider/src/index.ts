@@ -18,3 +18,4 @@ export * from './scripts';
 export * from './watchlists';
 export * from './screener';
 export * from './multi';
+export * from './agent';
