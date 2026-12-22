@@ -38,7 +38,10 @@
 //! dangerous-command approval ask, which becomes an
 //! [`AcpEvent::PermissionRequest`] on the sink and a panel decision that
 //! goes back on the wire. The policy the decisions follow lives in
-//! [`super::confirm`].
+//! [`super::confirm`]. Frames are read with a bound: a line over
+//! [`MAX_FRAME_BYTES`] is drained, dropped and logged (framing intact),
+//! so a corrupt or hostile peer cannot grow the reader without bound;
+//! an ask dropped that way self-denies on Hermes's own timeout.
 //!
 //! # The event channel
 //!
@@ -71,8 +74,8 @@
 //! is selected with the validated global `-p NAME` flag before the
 //! `acp` subcommand. The host never passes `--yolo`, never switches a
 //! session mode on the user's behalf, and never auto-approves: an
-//! unanswered request is Hermes's own timeout deny, and an unmapped one
-//! is denied here.
+//! unanswered request is Hermes's own timeout deny, and an unmapped,
+//! malformed or duplicate-id request is denied here.
 
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
@@ -141,6 +144,20 @@ const TOOL_TITLE_CACHE: usize = 64;
 
 /// The most stderr lines kept for the diagnostics tail.
 const STDERR_TAIL_LINES: usize = 200;
+
+/// The most bytes of one protocol frame kept from the server's stdout.
+/// A line larger than this is corrupt or hostile: its remainder is
+/// drained and dropped (the stream stays framed), the drop is logged,
+/// and the connection lives on — an unanswered ask self-denies on
+/// Hermes's own timeout and a missed response hits the host's
+/// deadline. Generous for legitimate frames: Hermes's edit-approval
+/// asks carry file contents in their diff.
+const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
+
+/// The most bytes of one stderr line kept for the diagnostics tail.
+/// The tail travels to the panel on every status read; a
+/// pathological log line must not bloat it.
+const STDERR_LINE_BYTES: usize = 4096;
 
 /// Returns the web contract's name of `kind` (the same mapping
 /// [`crate::app`] uses for the agent status).
@@ -937,15 +954,39 @@ impl Core {
         let _ = self.write_frame(&frame);
     }
 
-    /// Registers one approval ask and pushes it to the sink.
+    /// Registers one approval ask and pushes it to the sink. A frame
+    /// the protocol cannot act on is answered fail-closed — an error
+    /// or a cancellation — never silently dropped: the agent must not
+    /// be left waiting on a request this host cannot process.
     fn handle_permission_request(&self, id: &Value, params: Option<&Value>) {
         let Some(request_id) = id.as_i64() else {
+            // The registry is keyed by numeric ids; answer with an
+            // error echoing the frame's own id so the agent is never
+            // left waiting.
+            let error = serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": {"code": -32600, "message": "the permission request carries no numeric id"},
+            });
+            let _ = self.write_frame(&error);
+            self.push_stderr("the ACP server sent a permission request without a numeric id");
             return;
         };
         let Some(params) = params else {
+            // Fail-closed: a request that carries no params names no
+            // session and maps to no chat.
+            self.deny_request(request_id);
+            self.push_stderr(&format!(
+                "denied permission request {request_id}: the request names no session"
+            ));
             return;
         };
         let Some(session_id) = params.get("sessionId").and_then(Value::as_str) else {
+            // Fail-closed: a session id of the wrong type names no session.
+            self.deny_request(request_id);
+            self.push_stderr(&format!(
+                "denied permission request {request_id}: the request names no session"
+            ));
             return;
         };
         let chat_id = self.lock().session_chats.get(session_id).cloned();
@@ -963,6 +1004,19 @@ impl Core {
         };
         let snapshot = {
             let mut state = self.lock();
+            // The registry is keyed by request id: a second ask reusing
+            // a pending id would replace the first card and orphan its
+            // chat's counter — the card could never be answered and the
+            // chat's turn deadline would pause forever. Deny the
+            // duplicate instead and keep the first card intact.
+            if state.pending.contains_key(&request_id) {
+                drop(state);
+                self.deny_request(request_id);
+                self.push_stderr(&format!(
+                    "denied permission request {request_id}: its id is already pending"
+                ));
+                return;
+            }
             let Some(chat) = state.chats.get_mut(&chat_id) else {
                 drop(state);
                 self.deny_request(request_id);
@@ -1157,8 +1211,11 @@ impl Core {
     }
 
     /// Routes one `tool_call_update`: a terminal status closes the tool
-    /// call (and any approval card matching its id — Hermes closes the
-    /// bubble when its timeout self-denies); anything else is skipped.
+    /// call (and any approval card of the same chat matching its id —
+    /// Hermes closes the bubble when its timeout self-denies); anything
+    /// else is skipped. The card match is chat-scoped: a colliding
+    /// tool-call id from another session never closes another chat's
+    /// card.
     fn handle_tool_call_update(&self, chat_id: &str, update: &Value) {
         let call_id = update
             .get("toolCallId")
@@ -1178,7 +1235,7 @@ impl Core {
             let matched = state
                 .pending
                 .iter()
-                .find(|(_, pending)| pending.tool_call_id == call_id)
+                .find(|(_, pending)| pending.chat_id == chat_id && pending.tool_call_id == call_id)
                 .map(|(id, _)| *id);
             let mut resolved = None;
             if let Some(id) = matched
@@ -1262,6 +1319,49 @@ impl Core {
             generation,
             stderr,
         }));
+    }
+}
+
+/// Reads one newline-delimited line, keeping at most `keep` bytes of
+/// its content. `leftover` carries the bytes of an unfinished line
+/// across calls (one read chunk can end mid-line — or hold several
+/// lines). A line longer than `keep` is cut: the remainder is drained
+/// and discarded (the stream stays framed and the reader's memory stays
+/// bounded), and the flag says the kept content was truncated. A line
+/// whose content exceeds `keep` is always cut; one that reaches
+/// exactly `keep` depends on the chunk boundaries. `None` ends the
+/// stream (EOF with no partial line).
+fn read_line_capped(
+    reader: &mut impl BufRead,
+    leftover: &mut Vec<u8>,
+    keep: usize,
+) -> io::Result<Option<(String, bool)>> {
+    let mut buf = [0u8; 8192];
+    let mut kept: Vec<u8> = Vec::new();
+    let mut cut = false;
+    loop {
+        if let Some(pos) = leftover.iter().position(|&b| b == b'\n') {
+            let room = keep.saturating_sub(kept.len());
+            kept.extend_from_slice(&leftover[..pos.min(room)]);
+            cut |= pos > room;
+            leftover.drain(..=pos);
+            return Ok(Some((String::from_utf8_lossy(&kept).into_owned(), cut)));
+        }
+        if !cut {
+            let room = keep.saturating_sub(kept.len());
+            kept.extend_from_slice(&leftover[..leftover.len().min(room)]);
+            if kept.len() >= keep {
+                cut = true;
+            }
+        }
+        leftover.clear();
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            return Ok(
+                (!kept.is_empty()).then(|| (String::from_utf8_lossy(&kept).into_owned(), cut))
+            );
+        }
+        leftover.extend_from_slice(&buf[..n]);
     }
 }
 
@@ -1588,6 +1688,10 @@ impl AcpHost {
     }
 
     /// Closes the chat's ACP session (`session/close`) and forgets it.
+    /// Open approval cards go with the chat, fail-closed: every ask is
+    /// denied on the wire (the agent is never left waiting on a chat
+    /// the host forgot) and leaves the registry, so a later answer to
+    /// one is not pending.
     ///
     /// Returns whether the chat existed.
     pub fn close(&self, chat_id: &str) -> Result<bool, AcpError> {
@@ -1598,15 +1702,52 @@ impl AcpHost {
                 None => return Ok(false),
             }
         };
+        // Take the chat's open cards first and deny them on the wire
+        // before `session/close`: the agent's blocked approval worker
+        // unblocks at once, and the close's wait for the turn to idle
+        // does not stall on it.
+        let cards: Vec<i64> = {
+            let mut state = self.core.lock();
+            let cards: Vec<i64> = state
+                .pending
+                .iter()
+                .filter(|(_, pending)| pending.chat_id == chat_id)
+                .map(|(id, _)| *id)
+                .collect();
+            state
+                .pending
+                .retain(|_, pending| pending.chat_id != chat_id);
+            cards
+        };
+        for request_id in &cards {
+            self.core.deny_request(*request_id);
+        }
         // A close the agent cannot answer still forgets the chat.
         let _ = self.core.request(
             "session/close",
             serde_json::json!({"sessionId": session_id}),
             MANAGEMENT_TIMEOUT,
         );
-        let mut state = self.core.lock();
-        state.session_chats.remove(&session_id);
-        state.chats.remove(chat_id);
+        // A card that arrived in the window above goes with the chat
+        // too (its ask waits on the agent's own timeout).
+        let stragglers: Vec<i64> = {
+            let mut state = self.core.lock();
+            let stragglers: Vec<i64> = state
+                .pending
+                .iter()
+                .filter(|(_, pending)| pending.chat_id == chat_id)
+                .map(|(id, _)| *id)
+                .collect();
+            state
+                .pending
+                .retain(|_, pending| pending.chat_id != chat_id);
+            state.session_chats.remove(&session_id);
+            state.chats.remove(chat_id);
+            stragglers
+        };
+        for request_id in &stragglers {
+            self.core.deny_request(*request_id);
+        }
         Ok(true)
     }
 
@@ -1660,7 +1801,8 @@ impl AcpHost {
     /// ([`super::confirm::PermissionDecision`]). Validation and taking
     /// the card happen under one lock: a rejected answer leaves the
     /// card open, an accepted one is taken even if the write then fails
-    /// (the server is gone; Hermes resolved the ask itself).
+    /// (the server is gone) — the card then resolves as gone on the
+    /// event channel, never silently.
     ///
     /// # Errors
     ///
@@ -1690,11 +1832,24 @@ impl AcpHost {
             }
             decision
         };
-        self.core.write_frame(&serde_json::json!({
+        let frame = serde_json::json!({
             "jsonrpc": "2.0",
             "id": request_id,
             "result": decision.to_wire(),
-        }))?;
+        });
+        if let Err(err) = self.core.write_frame(&frame) {
+            // The card was taken but the decision never reached the
+            // wire: the server is gone. Resolve the card honestly on
+            // the event channel — the panel must never keep a card the
+            // host no longer tracks (the server's own death drain
+            // already missed it: it left the registry above).
+            (self.core.sink)(&AcpEvent::PermissionResolved {
+                chat_id: chat_id.to_string(),
+                request_id,
+                resolution: AcpResolution::ServerGone,
+            });
+            return Err(err);
+        }
         (self.core.sink)(&AcpEvent::PermissionResolved {
             chat_id: chat_id.to_string(),
             request_id,
@@ -1790,25 +1945,51 @@ impl AcpHost {
         };
         let core_reader = Arc::clone(&self.core);
         std::thread::spawn(move || {
-            let reader = BufReader::new(stdout);
-            for line in reader.lines() {
-                let Ok(line) = line else { break };
-                let trimmed = line.trim();
-                if trimmed.is_empty() {
-                    continue;
-                }
-                if let Ok(message) = serde_json::from_str::<Value>(trimmed) {
-                    core_reader.handle_message(&message);
+            let mut reader = BufReader::new(stdout);
+            let mut leftover: Vec<u8> = Vec::new();
+            loop {
+                match read_line_capped(&mut reader, &mut leftover, MAX_FRAME_BYTES) {
+                    Ok(Some((line, false))) => {
+                        let trimmed = line.trim();
+                        if trimmed.is_empty() {
+                            continue;
+                        }
+                        if let Ok(message) = serde_json::from_str::<Value>(trimmed) {
+                            core_reader.handle_message(&message);
+                        } else {
+                            // A line on the protocol pipe that is not
+                            // JSON: corruption or drift, kept visible.
+                            core_reader.push_stderr("the ACP server sent a line that is not JSON");
+                        }
+                    }
+                    Ok(Some((_, true))) => {
+                        // Corrupt or hostile frame: dropped (the helper
+                        // drained the line, so framing stays intact)
+                        // and logged. An ask left unanswered this way
+                        // self-denies on Hermes's own timeout.
+                        core_reader.push_stderr(&format!(
+                            "dropped an ACP frame larger than {MAX_FRAME_BYTES} bytes"
+                        ));
+                    }
+                    Ok(None) => break,
+                    Err(_) => break,
                 }
             }
             core_reader.server_died(generation);
         });
         let core_stderr = Arc::clone(&self.core);
         std::thread::spawn(move || {
-            let reader = BufReader::new(stderr);
-            for line in reader.lines() {
-                let Ok(line) = line else { break };
-                core_stderr.push_stderr(&line);
+            let mut reader = BufReader::new(stderr);
+            let mut leftover: Vec<u8> = Vec::new();
+            loop {
+                match read_line_capped(&mut reader, &mut leftover, STDERR_LINE_BYTES) {
+                    Ok(Some((line, false))) => core_stderr.push_stderr(&line),
+                    Ok(Some((line, true))) => {
+                        core_stderr.push_stderr(&format!("{line}...[truncated]"));
+                    }
+                    Ok(None) => break,
+                    Err(_) => break,
+                }
             }
         });
         let info = self.handshake()?;
@@ -2591,5 +2772,299 @@ mod tests {
         assert_eq!(payload["event"]["event"], "started");
         assert_eq!(payload["event"]["generation"], 2);
         assert_eq!(payload["event"]["info"]["version"], "1.0.8");
+    }
+
+    /// Returns a well-formed `session/request_permission` frame: `id`
+    /// is the JSON-RPC id (any value), `session` the session id value
+    /// and `call_id` the agent's tool-call id.
+    fn permission_frame(id: impl Into<Value>, session: impl Into<Value>, call_id: &str) -> Value {
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": id.into(),
+            "method": "session/request_permission",
+            "params": {
+                "sessionId": session.into(),
+                "toolCall": {
+                    "toolCallId": call_id,
+                    "kind": "execute",
+                    "status": "pending",
+                    "title": "dangerous: rm -r junk",
+                    "rawInput": {"command": "rm -r junk", "description": "force"},
+                },
+                "options": [
+                    {"optionId": "allow_once", "kind": "allow_once", "name": "Allow once"},
+                    {"optionId": "deny", "kind": "reject_once", "name": "Deny"},
+                ],
+            },
+        })
+    }
+
+    /// Checks the duplicate-id boundary: the registry is keyed by
+    /// request id, so a second ask reusing a pending id must be denied
+    /// fail-closed — replacing the first card would orphan its chat's
+    /// counter (the card could never be answered and the chat's turn
+    /// deadline would pause forever).
+    #[test]
+    fn a_duplicate_request_id_cannot_replace_a_pending_card() {
+        let (host, events) = host_with_events();
+        register_chat(&host, "t-1", "ses-1");
+        register_chat(&host, "t-2", "ses-2");
+        host.core
+            .handle_message(&permission_frame(7, "ses-1", "perm-check-1"));
+        // The duplicate reuses the pending id for another chat.
+        host.core
+            .handle_message(&permission_frame(7, "ses-2", "perm-check-2"));
+        {
+            let state = host.core.lock();
+            assert_eq!(state.pending.len(), 1);
+            assert_eq!(state.pending[&7].chat_id, "t-1");
+            assert_eq!(state.pending[&7].tool_call_id, "perm-check-1");
+            assert_eq!(state.chats.get("t-1").unwrap().pending, 1);
+            assert_eq!(state.chats.get("t-2").unwrap().pending, 0);
+        }
+        let events = events.lock().unwrap_or_else(PoisonError::into_inner);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| matches!(event, AcpEvent::PermissionRequest { .. }))
+                .count(),
+            1,
+            "the duplicate raised no card of its own"
+        );
+        drop(events);
+        // The first card is still the pending one and answerable (the
+        // write fails: no server runs).
+        assert!(matches!(
+            host.respond("t-1", 7, "deny"),
+            Err(AcpError::ServerGone)
+        ));
+        let state = host.core.lock();
+        assert!(state.pending.is_empty());
+        assert_eq!(state.chats.get("t-1").unwrap().pending, 0);
+    }
+
+    /// Checks the chat-scoped bubble contract: a terminal
+    /// `tool_call_update` closes only cards of the chat the update
+    /// arrived for — a colliding tool-call id in another chat must
+    /// never close that chat's card.
+    #[test]
+    fn a_terminal_update_only_closes_its_own_chats_card() {
+        let (host, events) = host_with_events();
+        register_chat(&host, "t-1", "ses-1");
+        register_chat(&host, "t-2", "ses-2");
+        // t-2's card carries the tool-call id t-1's turn is about to
+        // close — the ids collide across the two chats.
+        host.core
+            .handle_message(&permission_frame(7, "ses-2", "perm-check-1"));
+        let update = |session: &str| {
+            serde_json::json!({
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {"sessionId": session, "update": {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "perm-check-1",
+                    "status": "completed",
+                    "content": [],
+                }},
+            })
+        };
+        // The update from t-1's session must not touch t-2's card.
+        host.core.handle_message(&update("ses-1"));
+        {
+            let state = host.core.lock();
+            assert!(
+                state.pending.contains_key(&7),
+                "t-2's card survived another chat's update"
+            );
+            assert_eq!(state.chats.get("t-2").unwrap().pending, 1);
+        }
+        let events = events.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, AcpEvent::PermissionResolved { .. })),
+            "no card resolved"
+        );
+        drop(events);
+        // The matching update from t-2's session does close it.
+        host.core.handle_message(&update("ses-2"));
+        let state = host.core.lock();
+        assert!(!state.pending.contains_key(&7));
+        assert_eq!(state.chats.get("t-2").unwrap().pending, 0);
+    }
+
+    /// Checks the forget boundary at the registry level: closing a
+    /// chat takes its open cards with it — a later answer to a
+    /// forgotten card is not pending, never a decision on the wire.
+    #[test]
+    fn close_forgets_the_chats_pending_cards() {
+        let (host, _events) = host_with_events();
+        register_chat(&host, "t-1", "ses-1");
+        host.core
+            .handle_message(&permission_frame(11, "ses-1", "perm-check-9"));
+        assert!(host.close("t-1").expect("the chat closes"));
+        {
+            let state = host.core.lock();
+            assert!(state.pending.is_empty());
+        }
+        assert!(host.state("t-1").is_none());
+        assert!(matches!(
+            host.respond("t-1", 11, "deny"),
+            Err(AcpError::Confirm(ConfirmError::NotPending))
+        ));
+    }
+
+    /// Checks the undeliverable-decision edge: the card is taken even
+    /// when the decision cannot be written (the server is gone), and
+    /// the card still resolves on the event channel — the panel must
+    /// never keep a card the host no longer tracks.
+    #[test]
+    fn a_decision_that_could_not_be_written_still_resolves_its_card() {
+        let (host, events) = host_with_events();
+        register_chat(&host, "t-1", "ses-1");
+        host.core
+            .handle_message(&permission_frame(11, "ses-1", "perm-check-9"));
+        // No server: the card is taken, the write fails.
+        assert!(matches!(
+            host.respond("t-1", 11, "deny"),
+            Err(AcpError::ServerGone)
+        ));
+        let events = events.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(
+            events.iter().any(|event| matches!(
+                event,
+                AcpEvent::PermissionResolved {
+                    chat_id,
+                    request_id,
+                    resolution: AcpResolution::ServerGone,
+                } if chat_id == "t-1" && *request_id == 11
+            )),
+            "the card resolved as gone on the event channel"
+        );
+    }
+
+    /// Checks the capped line reader: one read chunk can hold several
+    /// lines or end mid-line, an over-long line is cut at the keep
+    /// limit with its remainder drained (the next line still starts
+    /// clean), empty lines survive, and EOF ends the stream.
+    #[test]
+    fn the_capped_line_reader_bounds_frames_and_keeps_framing() {
+        use std::io::Cursor;
+        // Several lines in one chunk, one per call.
+        let mut cursor = Cursor::new(b"hello\nworld\n".to_vec());
+        let mut leftover = Vec::new();
+        assert_eq!(
+            read_line_capped(&mut cursor, &mut leftover, 100).unwrap(),
+            Some(("hello".to_string(), false))
+        );
+        assert_eq!(
+            read_line_capped(&mut cursor, &mut leftover, 100).unwrap(),
+            Some(("world".to_string(), false))
+        );
+        assert_eq!(
+            read_line_capped(&mut cursor, &mut leftover, 100).unwrap(),
+            None
+        );
+        // A line of exactly `keep` bytes fits; one over is cut.
+        let mut cursor = Cursor::new(b"abcd\nefgh\n".to_vec());
+        let mut leftover = Vec::new();
+        assert_eq!(
+            read_line_capped(&mut cursor, &mut leftover, 4).unwrap(),
+            Some(("abcd".to_string(), false))
+        );
+        assert_eq!(
+            read_line_capped(&mut cursor, &mut leftover, 4).unwrap(),
+            Some(("efgh".to_string(), false))
+        );
+        let mut cursor = Cursor::new(b"abcde\n".to_vec());
+        let mut leftover = Vec::new();
+        assert_eq!(
+            read_line_capped(&mut cursor, &mut leftover, 4).unwrap(),
+            Some(("abcd".to_string(), true))
+        );
+        // A cut line's remainder is drained: the next call starts at
+        // the following line, framing intact.
+        let mut data = vec![b'a'; 40];
+        data.push(b'\n');
+        data.extend_from_slice(b"z\n");
+        let mut cursor = Cursor::new(data);
+        let mut leftover = Vec::new();
+        let (text, cut) = read_line_capped(&mut cursor, &mut leftover, 8)
+            .unwrap()
+            .unwrap();
+        assert!(cut);
+        assert_eq!(text.len(), 8);
+        assert_eq!(
+            read_line_capped(&mut cursor, &mut leftover, 8).unwrap(),
+            Some(("z".to_string(), false))
+        );
+        // EOF mid-line keeps the partial line; EOF with nothing is None.
+        let mut cursor = Cursor::new(b"abc".to_vec());
+        let mut leftover = Vec::new();
+        assert_eq!(
+            read_line_capped(&mut cursor, &mut leftover, 4).unwrap(),
+            Some(("abc".to_string(), false))
+        );
+        assert_eq!(
+            read_line_capped(&mut cursor, &mut leftover, 4).unwrap(),
+            None
+        );
+        // Empty lines survive — they must not end the stream.
+        let mut cursor = Cursor::new(b"\n\nx\n".to_vec());
+        let mut leftover = Vec::new();
+        assert_eq!(
+            read_line_capped(&mut cursor, &mut leftover, 4).unwrap(),
+            Some(("".to_string(), false))
+        );
+        assert_eq!(
+            read_line_capped(&mut cursor, &mut leftover, 4).unwrap(),
+            Some(("".to_string(), false))
+        );
+        assert_eq!(
+            read_line_capped(&mut cursor, &mut leftover, 4).unwrap(),
+            Some(("x".to_string(), false))
+        );
+    }
+
+    /// Checks the malformed-frame boundary at the registry level: a
+    /// non-numeric id, no params, a non-string session id, a missing
+    /// tool call and an unusable option set raise no card and never
+    /// touch the chat's counters. (The wire answers are pinned by the
+    /// fake-hermes integration tests.)
+    #[test]
+    fn malformed_permission_requests_never_raise_a_card() {
+        let (host, events) = host_with_events();
+        register_chat(&host, "t-1", "ses-1");
+        for frame in [
+            serde_json::json!({"jsonrpc": "2.0", "id": "abc",
+                "method": "session/request_permission",
+                "params": {"sessionId": "ses-1", "toolCall": {"toolCallId": "t"},
+                           "options": [{"optionId": "deny"}]}}),
+            serde_json::json!({"jsonrpc": "2.0", "id": 55,
+                "method": "session/request_permission"}),
+            serde_json::json!({"jsonrpc": "2.0", "id": 56,
+                "method": "session/request_permission",
+                "params": {"sessionId": 42, "toolCall": {"toolCallId": "t"},
+                           "options": [{"optionId": "deny"}]}}),
+            serde_json::json!({"jsonrpc": "2.0", "id": 57,
+                "method": "session/request_permission",
+                "params": {"sessionId": "ses-1", "options": []}}),
+            serde_json::json!({"jsonrpc": "2.0", "id": 58,
+                "method": "session/request_permission",
+                "params": {"sessionId": "ses-1", "toolCall": {"toolCallId": "t"},
+                           "options": [{"kind": "allow_once"}]}}),
+        ] {
+            host.core.handle_message(&frame);
+        }
+        let state = host.core.lock();
+        assert!(state.pending.is_empty());
+        assert_eq!(state.chats.get("t-1").unwrap().pending, 0);
+        let events = events.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, AcpEvent::PermissionRequest { .. })),
+            "no malformed frame raised a card"
+        );
     }
 }
