@@ -185,6 +185,7 @@ The selected public crypto feeds and official Treasury yields need no keys.
 | `JOSEPH_FRED_API_KEY[_FILE]` | unset | Enables separate daily `treasury:rate:FRED_*` series; official Treasury daily yields need no key |
 | `JOSEPH_MARKETAUX_API_KEY` | unset | Licensed news and entity sentiment; without it both news routes answer 503 "not configured" (free tier about 100 requests/day at marketaux.com; [news routes](MCP_CAPABILITIES.md#news-and-sentiment)) |
 | `JOSEPH_MARKETAUX_DAILY_BUDGET`† | `90` | Live Marketaux requests reserved per UTC day |
+| `JOSEPH_YAHOO_ENABLED`† | `false` | Keyless, delayed Yahoo Finance boards: the heatmaps' fallback source and the [fundamentals](MCP_CAPABILITIES.md#fundamentals) board; Yahoo's terms allow personal, non-commercial use only; requires `JOSEPH_RUST_MARKET_URL`; Alpaca, the licensed S&P 500 file and Upstox win when configured |
 | `JOSEPH_TRADE_RECORDING`, `JOSEPH_TRADE_BAR_RETENTION_DAYS` | `true`, `30` (≥1) | Record public trades; retention |
 | `JOSEPH_TRADE_RECORD_INSTRUMENTS`†, `_MAX_INSTRUMENTS`† | none, `16` | Always recorded; concurrent cap |
 | `JOSEPH_TRADE_BACKFILL_MAX_CALLS`† | `20` | REST calls per backfill |
