@@ -15,13 +15,15 @@
 //!   limited to `[A-Za-z0-9_-]` of up to 48 characters, so the name can
 //!   never become a path, a flag or another feature's session.
 //! - **Continuity is the CLI's own.** Hermes gets
-//!   `-c <name> --create-if-missing --no-restore-cwd` on every turn: the
+//!   `-c <name> --create-if-missing --in <folder>` on every turn: the
 //!   CLI creates the named thread on the first turn and continues it
-//!   after, and `--no-restore-cwd` keeps the turn in the chat's folder
-//!   instead of the session's recorded one. Claude Code has no named
-//!   sessions: the runtime maps the chat to the CLI's own session id
-//!   (from the `init` or `result` event, Hermes's stderr fallback
-//!   included) and passes `--resume <id>` from the second turn on.
+//!   after, and `--in <folder>` — the gateway's sanctioned replacement
+//!   for the `--no-restore-cwd` flag it rejects — keeps the turn in the
+//!   chat's folder instead of the session's recorded one. Claude Code
+//!   has no named sessions: the runtime maps the chat to the CLI's own
+//!   session id (from the `init` or `result` event, Hermes's stderr
+//!   fallback included) and passes `--resume <id>` from the second turn
+//!   on.
 //!   Codex's `exec` stream announces its thread id in `thread.started`;
 //!   the runtime maps the chat to it and passes `exec resume <id>` from
 //!   the second turn on.
@@ -118,8 +120,9 @@ fn is_valid_session_id(id: &str) -> bool {
 
 /// Returns the arguments of one turn of the chat named `name`, with the
 /// continuity the backend offers: Hermes continues (or creates) its
-/// named thread, Claude Code resumes the session id of earlier turns,
-/// and Codex resumes its thread id of earlier turns.
+/// named thread and points the turn at `folder` with the gateway's
+/// `--in`, Claude Code resumes the session id of earlier turns, and
+/// Codex resumes its thread id of earlier turns.
 ///
 /// # Errors
 ///
@@ -128,18 +131,21 @@ fn turn_args(
     settings: &AgentSettings,
     name: &str,
     resume: Option<&str>,
+    folder: &Path,
 ) -> Result<Vec<String>, AgentError> {
     match settings.kind {
         AgentKind::Hermes => {
             let mut args = settings.profile_flag()?;
             args.push("chat".to_string());
             // The CLI's own named-thread continuation: create on the
-            // first turn, continue after; `--no-restore-cwd` keeps the
-            // turn in the chat's folder, not the session's recorded one.
+            // first turn, continue after; `--in` points the turn at
+            // the chat's folder — the gateway's sanctioned replacement
+            // for the `--no-restore-cwd` flag it rejects.
             args.push("-c".to_string());
             args.push(name.to_string());
             args.push("--create-if-missing".to_string());
-            args.push("--no-restore-cwd".to_string());
+            args.push("--in".to_string());
+            args.push(folder.to_string_lossy().into_owned());
             // The rest of the verified one-shot list: the query on
             // stdin, the JSONL protocol, the tool source tag.
             args.extend(
@@ -667,6 +673,7 @@ impl SessionRuntime {
             self.bridge.settings(),
             &chat.name,
             chat.cli_session_id.as_deref(),
+            &chat.workdir,
         )?;
         let binary = self.bridge.locate(&chat.env)?;
         let mut command = Command::new(&binary);
@@ -895,12 +902,13 @@ mod tests {
     }
 
     /// Checks the turn arguments per backend: Hermes's named-thread
-    /// continuation on every turn behind the profile flag, Claude
-    /// Code's print-mode stream with `--resume` only once a session id
-    /// exists, and Codex's per-turn `exec` with `resume` only once a
-    /// thread id exists.
+    /// continuation and `--in` folder on every turn behind the profile
+    /// flag, Claude Code's print-mode stream with `--resume` only once
+    /// a session id exists, and Codex's per-turn `exec` with `resume`
+    /// only once a thread id exists.
     #[test]
     fn turn_args_carry_continuity_per_backend() {
+        let folder = Path::new("/tmp/joseph-chat");
         let hermes = AgentSettings {
             enabled: true,
             kind: AgentKind::Hermes,
@@ -908,7 +916,7 @@ mod tests {
             ..AgentSettings::default()
         };
         assert_eq!(
-            turn_args(&hermes, "joseph-thread-1", None).expect("args"),
+            turn_args(&hermes, "joseph-thread-1", None, folder).expect("args"),
             [
                 "-p",
                 "night-desk",
@@ -916,7 +924,8 @@ mod tests {
                 "-c",
                 "joseph-thread-1",
                 "--create-if-missing",
-                "--no-restore-cwd",
+                "--in",
+                "/tmp/joseph-chat",
                 "--query-file",
                 "-",
                 "--format",
@@ -933,13 +942,14 @@ mod tests {
             ..AgentSettings::default()
         };
         assert_eq!(
-            turn_args(&bare, "joseph-t", Some("ses-1")).expect("args"),
+            turn_args(&bare, "joseph-t", Some("ses-1"), folder).expect("args"),
             [
                 "chat",
                 "-c",
                 "joseph-t",
                 "--create-if-missing",
-                "--no-restore-cwd",
+                "--in",
+                "/tmp/joseph-chat",
                 "--query-file",
                 "-",
                 "--format",
@@ -956,23 +966,24 @@ mod tests {
             ..AgentSettings::default()
         };
         assert!(matches!(
-            turn_args(&bad, "joseph-t", None),
+            turn_args(&bad, "joseph-t", None, folder),
             Err(AgentError::BadProfile(_))
         ));
         // Claude Code: the first turn has no resume flag; later turns
         // carry the session id; an id that is not argument-safe is
-        // dropped rather than passed through.
+        // dropped rather than passed through. The folder is Hermes's:
+        // the other backends take their cwd from the process.
         let claude = AgentSettings {
             enabled: true,
             kind: AgentKind::ClaudeCode,
             ..AgentSettings::default()
         };
         assert_eq!(
-            turn_args(&claude, "joseph-t", None).expect("first turn"),
+            turn_args(&claude, "joseph-t", None, folder).expect("first turn"),
             ["-p", "--output-format", "stream-json", "--verbose"]
         );
         assert_eq!(
-            turn_args(&claude, "joseph-t", Some("cl-9")).expect("resumed"),
+            turn_args(&claude, "joseph-t", Some("cl-9"), folder).expect("resumed"),
             [
                 "-p",
                 "--output-format",
@@ -983,7 +994,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            turn_args(&claude, "joseph-t", Some("--danger")).expect("filtered"),
+            turn_args(&claude, "joseph-t", Some("--danger"), folder).expect("filtered"),
             ["-p", "--output-format", "stream-json", "--verbose"]
         );
         // Codex: the first turn is a plain one-shot `exec` with the
@@ -995,14 +1006,15 @@ mod tests {
             ..AgentSettings::default()
         };
         assert_eq!(
-            turn_args(&codex, "joseph-t", None).expect("first turn"),
+            turn_args(&codex, "joseph-t", None, folder).expect("first turn"),
             ["exec", "--json", "--skip-git-repo-check", "-"]
         );
         assert_eq!(
             turn_args(
                 &codex,
                 "joseph-t",
-                Some("01a29c17-0783-7cb3-b4d2-dd64dc975f15")
+                Some("01a29c17-0783-7cb3-b4d2-dd64dc975f15"),
+                folder
             )
             .expect("resumed"),
             [
@@ -1016,7 +1028,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            turn_args(&codex, "joseph-t", Some("--danger")).expect("filtered"),
+            turn_args(&codex, "joseph-t", Some("--danger"), folder).expect("filtered"),
             ["exec", "--json", "--skip-git-repo-check", "-"]
         );
     }

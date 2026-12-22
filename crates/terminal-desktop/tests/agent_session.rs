@@ -175,7 +175,10 @@ fn hermes_turn_runs_the_documented_sequence() {
     assert_eq!(outcome.ignored_events, 0);
     assert!(outcome.pre_session_failure.is_none());
     assert!(
-        outcome.stderr.contains("args:-p night-desk chat -c joseph-thread-1 --create-if-missing --no-restore-cwd --query-file - --format stream-json --source tool"),
+        outcome.stderr.contains(&format!(
+            "args:-p night-desk chat -c joseph-thread-1 --create-if-missing --in {} --query-file - --format stream-json --source tool",
+            work.path().display()
+        )),
         "{}",
         outcome.stderr
     );
@@ -271,9 +274,10 @@ fn hermes_continuity_names_the_same_thread_every_turn() {
             other => panic!("{other:?}"),
         };
         assert!(
-            outcome
-                .stderr
-                .contains("chat -c joseph-thread-9 --create-if-missing"),
+            outcome.stderr.contains(&format!(
+                "chat -c joseph-thread-9 --create-if-missing --in {}",
+                work.path().display()
+            )),
             "turn {turn}: {}",
             outcome.stderr
         );
