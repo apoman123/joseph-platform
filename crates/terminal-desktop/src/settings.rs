@@ -121,6 +121,8 @@ mod tests {
         assert_eq!(DesktopSettings::load(&path), DesktopSettings::default());
         let mut settings = DesktopSettings::default();
         settings.agent.enabled = true;
+        settings.agent.kind = crate::agent::AgentKind::Hermes;
+        settings.agent.hermes_profile = Some("night-desk".into());
         settings.ui = UiSource::AssetDir("/opt/joseph/ui".into());
         settings.save(&path).expect("saves");
         assert_eq!(DesktopSettings::load(&path), settings);
@@ -130,6 +132,9 @@ mod tests {
         let partial = DesktopSettings::load(&path);
         assert!(!partial.background_on_close);
         assert!(!partial.agent.enabled);
+        // An older file without the Hermes fields loads with the defaults.
+        assert_eq!(partial.agent.hermes_profile, None);
+        assert_eq!(partial.agent.kind, crate::agent::AgentKind::ClaudeCode);
     }
 
     /// Checks that the defaults keep risky features off.

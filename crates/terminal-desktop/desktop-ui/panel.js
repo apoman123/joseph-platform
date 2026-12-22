@@ -41,10 +41,34 @@ function showSettings(settings) {
   /** @type {!HTMLInputElement} */ ($('auto-check')).checked =
     settings.updates.check_automatically;
   /** @type {!HTMLSelectElement} */ ($('agent-kind')).value = settings.agent.kind;
+  /** @type {!HTMLInputElement} */ ($('agent-hermes-profile')).value =
+    settings.agent.hermes_profile || '';
   /** @type {!HTMLInputElement} */ ($('agent-binary')).value =
     settings.agent.binary || '';
   /** @type {!HTMLInputElement} */ ($('agent-enabled')).checked =
     settings.agent.enabled;
+  toggleProfileRow();
+}
+
+/**
+ * Shows the Hermes profile controls only while Hermes is the tool.
+ */
+function toggleProfileRow() {
+  const hermes = /** @type {!HTMLSelectElement} */ ($('agent-kind')).value ===
+    'hermes';
+  $('agent-profile-row').hidden = !hermes;
+  $('agent-profile-hint').hidden = !hermes;
+}
+
+/**
+ * Returns whether `name` is a valid Hermes profile name: the CLI's own
+ * rule (`hermes_constants.py`'s `PROFILE_ID_RE`), checked here so a bad
+ * name is reported before it is saved or passed as `-p`.
+ * @param {string} name Profile name to check.
+ * @return {boolean} Whether the name is valid.
+ */
+function isValidHermesProfile(name) {
+  return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(name);
 }
 
 /**
@@ -53,12 +77,34 @@ function showSettings(settings) {
  */
 function agentSettings() {
   const binary = /** @type {!HTMLInputElement} */ ($('agent-binary')).value.trim();
+  const kind = /** @type {!HTMLSelectElement} */ ($('agent-kind')).value;
+  const profile = /** @type {!HTMLInputElement} */ ($('agent-hermes-profile')).value.trim();
   return {
     enabled: false,
-    kind: /** @type {!HTMLSelectElement} */ ($('agent-kind')).value,
+    kind: kind,
     binary: binary || null,
+    // The profile belongs to Hermes alone; other tools ignore it.
+    hermes_profile: kind === 'hermes' && profile ? profile : null,
     timeout_secs: 300,
   };
+}
+
+/**
+ * Saves the agent settings entered in the panel. An invalid Hermes
+ * profile name blocks the save (with an error shown) instead of silently
+ * dropping or keeping a different name; the shell rejects such a name at
+ * run time as well.
+ * @return {!Promise<void>} Resolves once the new settings are shown.
+ */
+async function saveAgentSettings() {
+  const kind = /** @type {!HTMLSelectElement} */ ($('agent-kind')).value;
+  const profile = /** @type {!HTMLInputElement} */ ($('agent-hermes-profile')).value.trim();
+  if (kind === 'hermes' && profile && !isValidHermesProfile(profile)) {
+    status('agent-status', 'A Hermes profile name is 1 to 64 characters: a lowercase letter or digit, then lowercase letters, digits, hyphens or underscores. Run `hermes profile list` to see your profiles.', true);
+    return;
+  }
+  status('agent-status', '');
+  showSettings(await invoke('settings_update', {agent: agentSettings()}));
 }
 
 $('send-choose').addEventListener('click', async () => {
@@ -181,9 +227,12 @@ $('background').addEventListener('change', async event => {
 
 for (const id of ['agent-kind', 'agent-binary']) {
   $(id).addEventListener('change', async () => {
-    showSettings(await invoke('settings_update', {agent: agentSettings()}));
+    toggleProfileRow();
+    await saveAgentSettings();
   });
 }
+
+$('agent-hermes-profile').addEventListener('change', saveAgentSettings);
 
 $('agent-enabled').addEventListener('change', async event => {
   const checked = /** @type {!HTMLInputElement} */ (event.target).checked;

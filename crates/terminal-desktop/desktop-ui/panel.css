@@ -64,6 +64,11 @@ label.row {
   align-items: center;
 }
 
+/* The hidden attribute must win over the display rules above. */
+[hidden] {
+  display: none !important;
+}
+
 input:not([type]),
 select,
 textarea {

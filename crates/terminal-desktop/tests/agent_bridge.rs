@@ -182,6 +182,122 @@ fn codex_runs_from_an_explicit_path() {
     }
 }
 
+/// Checks that Hermes runs with the global `-p NAME` profile flag before
+/// the subcommand, the prompt on stdin, the chosen folder, its platform
+/// environment and proxy, and no Joseph secret, no other CLI's sign-in
+/// and no `HERMES_*` variable (which could switch its approval
+/// guardrails off).
+#[test]
+fn hermes_runs_with_a_profile_and_a_clean_environment() {
+    let _serial = serial();
+    let bin = tempfile::tempdir().expect("temp dir");
+    install(bin.path(), "hermes", FAKE_AGENT);
+    let work = tempfile::tempdir().expect("temp dir");
+    let bridge = AgentBridge::new(AgentSettings {
+        enabled: true,
+        kind: AgentKind::Hermes,
+        hermes_profile: Some("night-desk".into()),
+        ..AgentSettings::default()
+    });
+    let mut parent = parent_env(bin.path());
+    parent.push((OsString::from("HERMES_YOLO_MODE"), OsString::from("1")));
+    parent.push((OsString::from("HERMES_INTERACTIVE"), OsString::from("1")));
+    parent.push((
+        OsString::from("HERMES_GATEWAY_SESSION"),
+        OsString::from("sess"),
+    ));
+    let output = bridge
+        .run("Summarize BTC 1h", work.path(), &parent)
+        .expect("runs");
+    assert_eq!(output.exit_code, Some(0));
+    assert!(
+        output
+            .stdout
+            .contains("args:-p night-desk chat --query-file - --format stream-json --source tool")
+    );
+    assert!(output.stdout.contains("prompt:Summarize BTC 1h"));
+    // The folder's own name, as Windows may report the temp folder by its
+    // short (8.3) path and macOS through the `/private` link.
+    let folder = work.path().file_name().expect("name").to_string_lossy();
+    let cwd_line = output
+        .stdout
+        .lines()
+        .find(|line| line.starts_with("cwd:"))
+        .expect("cwd line");
+    assert!(cwd_line.trim_end().ends_with(&*folder), "{cwd_line}");
+    assert!(output.stdout.contains("env:HOME=/home/trader"));
+    assert!(
+        output
+            .stdout
+            .contains("env:HTTPS_PROXY=http://proxy.internal:3128")
+    );
+    for leaked in [
+        "secret",
+        "JOSEPH_",
+        "HERMES_",
+        "anthropic-sign-in",
+        "openai-sign-in",
+        "bedrock-sign-in",
+        "CLAUDE_CONFIG_DIR",
+        "CODEX_HOME",
+    ] {
+        assert!(
+            !output.stdout.contains(leaked),
+            "leaked {leaked}: {}",
+            output.stdout
+        );
+    }
+    assert!(
+        !output.stdout.contains("Summarize BTC 1h\nargs"),
+        "prompt not in argv"
+    );
+}
+
+/// Checks that Hermes without a profile runs with no `-p` flag at all,
+/// so its own sticky default profile applies.
+#[test]
+fn hermes_runs_without_a_profile_flag() {
+    let _serial = serial();
+    let bin = tempfile::tempdir().expect("temp dir");
+    install(bin.path(), "hermes", FAKE_AGENT);
+    let work = tempfile::tempdir().expect("temp dir");
+    let bridge = AgentBridge::new(AgentSettings {
+        enabled: true,
+        kind: AgentKind::Hermes,
+        ..AgentSettings::default()
+    });
+    let output = bridge
+        .run("hi", work.path(), &parent_env(bin.path()))
+        .expect("runs");
+    assert!(
+        output
+            .stdout
+            .contains("args:chat --query-file - --format stream-json --source tool")
+    );
+    assert!(!output.stdout.contains("args:-p"));
+}
+
+/// Checks that a traversal profile name is rejected before the CLI is
+/// started, even with the binary installed and the bridge enabled.
+#[test]
+fn hermes_rejects_a_traversal_profile_name() {
+    let _serial = serial();
+    let bin = tempfile::tempdir().expect("temp dir");
+    install(bin.path(), "hermes", FAKE_AGENT);
+    let work = tempfile::tempdir().expect("temp dir");
+    let bridge = AgentBridge::new(AgentSettings {
+        enabled: true,
+        kind: AgentKind::Hermes,
+        hermes_profile: Some("../night-desk".into()),
+        ..AgentSettings::default()
+    });
+    let result = bridge.run("hi", work.path(), &parent_env(bin.path()));
+    assert!(
+        matches!(result, Err(AgentError::BadProfile(_))),
+        "{result:?}"
+    );
+}
+
 /// Checks that the bridge stays off until enabled, even with the CLI
 /// installed.
 #[test]

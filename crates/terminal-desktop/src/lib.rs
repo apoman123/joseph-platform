@@ -15,7 +15,8 @@
 //!   user's consent, with staged installs and rollback on a failed start.
 //! - [`handoff`]: encrypted LAN transfer of a workspace between two
 //!   instances (X25519 PAKE with a six-digit code, ChaCha20-Poly1305).
-//! - [`agent`]: the opt-in bridge to a local Claude Code or Codex CLI.
+//! - [`agent`]: the opt-in bridge to a local Claude Code, Codex or Hermes
+//!   CLI.
 //! - [`workspace_file`]: the Terminal's workspace file formats at the
 //!   native open and save dialogs.
 //! - [`deep_link`]: `joseph://` links and files passed at launch.

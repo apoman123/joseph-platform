@@ -2,9 +2,9 @@
 //! The optional bridge to a locally installed coding agent CLI.
 //!
 //! When the user turns it on in the desktop settings (it is off by
-//! default), the shell can run a locally installed Claude Code (`claude`)
-//! or Codex (`codex`) CLI with a prompt from the Terminal and show its
-//! answer. The bridge is deliberately narrow:
+//! default), the shell can run a locally installed Claude Code (`claude`),
+//! Codex (`codex`) or Hermes (`hermes`) CLI with a prompt from the
+//! Terminal and show its answer. The bridge is deliberately narrow:
 //!
 //! - it runs nothing while [`AgentSettings::enabled`] is false;
 //! - it starts the binary directly, never through a shell, and passes the
@@ -15,9 +15,12 @@
 //!   a proxy ([`NETWORK_ENV`]), and the selected CLI's own account folder
 //!   and sign-in variables ([`CLAUDE_CODE_ENV`] or [`CODEX_ENV`]), so an
 //!   env-var sign-in (a long-lived token, Bedrock, Vertex, Foundry or an API
-//!   key) keeps working. Nothing named `JOSEPH_*` ever passes: no Joseph
-//!   session token or credential reaches the CLI, and neither CLI gets the
-//!   other's sign-in;
+//!   key) keeps working. Hermes needs none: its account folder is the
+//!   profile named by [`AgentSettings::hermes_profile`] and passed as the
+//!   global `-p` flag, and that folder holds its sign-in. Nothing named
+//!   `JOSEPH_*` or `HERMES_*` ever passes: no Joseph session token or
+//!   credential reaches the CLI, no variable can switch Hermes's approval
+//!   guardrails off, and none of the CLIs gets another's sign-in;
 //! - it runs in a working folder the caller chooses (the shell uses an
 //!   empty folder under its data directory), with a deadline and capped
 //!   output.
@@ -125,6 +128,12 @@ pub const CODEX_ENV: &[&str] = &[
 /// The prefix of Joseph's own variables, which never reach an agent.
 pub const JOSEPH_ENV_PREFIX: &str = "JOSEPH_";
 
+/// The prefix of Hermes's own variables, which never reach an agent:
+/// they can switch its approval guardrails off (`HERMES_YOLO_MODE`) or
+/// re-point its session, and Hermes reads no sign-in from the
+/// environment at all.
+pub const HERMES_ENV_PREFIX: &str = "HERMES_";
+
 /// The largest prompt accepted, in bytes.
 pub const MAX_PROMPT_BYTES: usize = 256 * 1024;
 
@@ -140,6 +149,8 @@ pub enum AgentKind {
     ClaudeCode,
     /// OpenAI's Codex CLI (`codex exec -`).
     Codex,
+    /// Nous Research's Hermes Agent (`hermes chat --query-file - ...`).
+    Hermes,
 }
 
 impl AgentKind {
@@ -148,26 +159,32 @@ impl AgentKind {
         match self {
             AgentKind::ClaudeCode => "claude",
             AgentKind::Codex => "codex",
+            AgentKind::Hermes => "hermes",
         }
     }
 
     /// Returns the variables of `self`'s own account folder and sign-in.
+    /// Hermes reads no sign-in from the environment: its account folder
+    /// is the profile selected with the global `-p` flag, so nothing
+    /// extra passes for it.
     pub const fn sign_in_env(self) -> &'static [&'static str] {
         match self {
             AgentKind::ClaudeCode => CLAUDE_CODE_ENV,
             AgentKind::Codex => CODEX_ENV,
+            AgentKind::Hermes => &[],
         }
     }
 
     /// Returns whether the variable named `key` reaches `self`: one of
     /// [`PASSED_ENV`], [`NETWORK_ENV`] or `self`'s [`AgentKind::sign_in_env`],
-    /// and never a `JOSEPH_*` variable.
+    /// and never a `JOSEPH_*` or `HERMES_*` variable.
     pub fn passes_env(self, key: &OsStr) -> bool {
         // A name that is not UTF-8 matches nothing on the list anyway.
-        let joseph = key
-            .to_str()
-            .is_none_or(|name| name.to_ascii_uppercase().starts_with(JOSEPH_ENV_PREFIX));
-        !joseph
+        let blocked = key.to_str().is_none_or(|name| {
+            let upper = name.to_ascii_uppercase();
+            upper.starts_with(JOSEPH_ENV_PREFIX) || upper.starts_with(HERMES_ENV_PREFIX)
+        });
+        !blocked
             && PASSED_ENV
                 .iter()
                 .chain(NETWORK_ENV)
@@ -176,13 +193,41 @@ impl AgentKind {
     }
 
     /// Returns the arguments that make `self` answer one prompt read from
-    /// standard input and exit.
+    /// standard input and exit. The profile flag is not part of this list:
+    /// Hermes's global `-p NAME` comes before the subcommand and is
+    /// inserted by [`AgentSettings::command_args`].
     pub const fn args(self) -> &'static [&'static str] {
         match self {
             AgentKind::ClaudeCode => &["-p", "--output-format", "text"],
             AgentKind::Codex => &["exec", "-"],
+            AgentKind::Hermes => &[
+                "chat",
+                "--query-file",
+                "-",
+                "--format",
+                "stream-json",
+                "--source",
+                "tool",
+            ],
         }
     }
+}
+
+/// Returns whether `name` is a valid Hermes profile name: the CLI's own
+/// rule (`hermes_constants.py`'s `PROFILE_ID_RE`,
+/// `^[a-z0-9][a-z0-9_-]{0,63}$`). Checking it before the name is passed
+/// as `-p` keeps traversal and malformed names out of the CLI's profile
+/// folder lookup.
+pub fn is_valid_hermes_profile(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_ascii_lowercase() && !first.is_ascii_digit() {
+        return false;
+    }
+    name.len() <= 64
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
 }
 
 /// The user's agent bridge settings.
@@ -195,19 +240,53 @@ pub struct AgentSettings {
     pub kind: AgentKind,
     /// Holds an absolute path to the CLI, or `None` to search `PATH`.
     pub binary: Option<PathBuf>,
+    /// Holds the Hermes profile passed as the global `-p NAME` flag, or
+    /// `None` to let Hermes apply its own default profile. Only the
+    /// Hermes backend reads it; the name must satisfy
+    /// [`is_valid_hermes_profile`].
+    pub hermes_profile: Option<String>,
     /// Holds the deadline for one run, in seconds.
     pub timeout_secs: u64,
 }
 
 impl Default for AgentSettings {
-    /// Returns the bridge turned off, Claude Code on `PATH`, 5 minutes.
+    /// Returns the bridge turned off, Claude Code on `PATH`, no Hermes
+    /// profile, 5 minutes.
     fn default() -> AgentSettings {
         AgentSettings {
             enabled: false,
             kind: AgentKind::ClaudeCode,
             binary: None,
+            hermes_profile: None,
             timeout_secs: 300,
         }
+    }
+}
+
+impl AgentSettings {
+    /// Returns the arguments for one run: the global `-p NAME` profile
+    /// flag before the subcommand when the Hermes backend has a profile,
+    /// then [`AgentKind::args`]. The profile name is checked against
+    /// [`is_valid_hermes_profile`] before it becomes an argument, so a
+    /// traversal or malformed name never reaches the CLI.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AgentError::BadProfile`] when the Hermes backend has a
+    /// profile name that is not a valid profile id.
+    pub fn command_args(&self) -> Result<Vec<String>, AgentError> {
+        let mut args = Vec::new();
+        if self.kind == AgentKind::Hermes
+            && let Some(profile) = &self.hermes_profile
+        {
+            if !is_valid_hermes_profile(profile) {
+                return Err(AgentError::BadProfile(profile.clone()));
+            }
+            args.push("-p".to_string());
+            args.push(profile.clone());
+        }
+        args.extend(self.kind.args().iter().map(|arg| (*arg).to_string()));
+        Ok(args)
     }
 }
 
@@ -223,6 +302,11 @@ pub enum AgentError {
     /// Reports a configured path that is not absolute.
     #[error("the agent path must be absolute: {0}")]
     RelativePath(PathBuf),
+    /// Reports a Hermes profile name the CLI would reject.
+    #[error(
+        "the Hermes profile name must be 1 to 64 characters of lowercase letters, digits, hyphens and underscores, starting with a letter or digit: {0}"
+    )]
+    BadProfile(String),
     /// Reports a prompt larger than [`MAX_PROMPT_BYTES`] or an empty one.
     #[error("the prompt must be 1 to {MAX_PROMPT_BYTES} bytes")]
     BadPrompt,
@@ -332,9 +416,10 @@ impl AgentBridge {
             return Err(AgentError::BadPrompt);
         }
         let binary = self.locate(parent_env)?;
+        let args = self.settings.command_args()?;
         let mut command = Command::new(&binary);
         command
-            .args(self.settings.kind.args())
+            .args(&args)
             .current_dir(workdir)
             .env_clear()
             .envs(
@@ -463,6 +548,19 @@ mod tests {
         assert_eq!(AgentKind::ClaudeCode.binary_name(), "claude");
         assert_eq!(AgentKind::ClaudeCode.args()[0], "-p");
         assert_eq!(AgentKind::Codex.args(), &["exec", "-"]);
+        assert_eq!(AgentKind::Hermes.binary_name(), "hermes");
+        assert_eq!(
+            AgentKind::Hermes.args(),
+            &[
+                "chat",
+                "--query-file",
+                "-",
+                "--format",
+                "stream-json",
+                "--source",
+                "tool",
+            ]
+        );
         assert!(
             !PASSED_ENV
                 .iter()
@@ -471,15 +569,104 @@ mod tests {
         );
     }
 
+    /// Checks the global `-p NAME` profile flag: it goes before the
+    /// subcommand, only for Hermes, only when a profile is set, and a
+    /// malformed name is rejected before it can reach the command line.
+    #[test]
+    fn hermes_profile_flag_precedes_the_subcommand() {
+        let hermes = AgentSettings {
+            enabled: true,
+            kind: AgentKind::Hermes,
+            hermes_profile: Some("night-desk".into()),
+            ..AgentSettings::default()
+        };
+        assert_eq!(
+            hermes.command_args().expect("valid profile"),
+            [
+                "-p",
+                "night-desk",
+                "chat",
+                "--query-file",
+                "-",
+                "--format",
+                "stream-json",
+                "--source",
+                "tool",
+            ]
+        );
+        // No profile: Hermes's own sticky default applies, no `-p`.
+        let bare = AgentSettings {
+            enabled: true,
+            kind: AgentKind::Hermes,
+            ..AgentSettings::default()
+        };
+        assert_eq!(
+            bare.command_args().expect("no profile"),
+            AgentKind::Hermes.args()
+        );
+        // The profile is ignored by the other backends (and `-p` there is
+        // Claude's own print flag, not a profile).
+        for kind in [AgentKind::ClaudeCode, AgentKind::Codex] {
+            let other = AgentSettings {
+                enabled: true,
+                kind,
+                hermes_profile: Some("night-desk".into()),
+                ..AgentSettings::default()
+            };
+            assert_eq!(other.command_args().expect("other kind"), kind.args());
+        }
+        // Traversal and malformed names are rejected, not passed through.
+        let too_long = "x".repeat(65);
+        for bad in [
+            "../etc",
+            "..",
+            "a/b",
+            "a\\b",
+            "Night",
+            "night desk",
+            "night.desk",
+            "",
+            "-lead",
+            too_long.as_str(),
+        ] {
+            let settings = AgentSettings {
+                enabled: true,
+                kind: AgentKind::Hermes,
+                hermes_profile: Some(bad.to_string()),
+                ..AgentSettings::default()
+            };
+            assert!(
+                matches!(settings.command_args(), Err(AgentError::BadProfile(_))),
+                "{bad:?} must be rejected"
+            );
+        }
+        // Valid shapes are accepted.
+        let longest = "x".repeat(64);
+        for good in [
+            "a",
+            "0",
+            "night-desk",
+            "night_desk",
+            "desk-2",
+            longest.as_str(),
+        ] {
+            assert!(is_valid_hermes_profile(good), "{good:?} must be valid");
+        }
+    }
+
     /// Checks the allowlist: proxies and account folders pass, each CLI
-    /// gets only its own sign-in, and Joseph's variables never pass.
+    /// gets only its own sign-in, Hermes gets no sign-in at all (its
+    /// profile folder is selected with `-p`), and Joseph's and Hermes's
+    /// own variables never pass.
     #[test]
     fn only_allowed_variables_reach_each_cli() {
         let claude = AgentKind::ClaudeCode;
         let codex = AgentKind::Codex;
+        let hermes = AgentKind::Hermes;
         for name in ["HTTPS_PROXY", "no_proxy", "NODE_EXTRA_CA_CERTS", "HOME"] {
             assert!(claude.passes_env(OsStr::new(name)), "{name}");
             assert!(codex.passes_env(OsStr::new(name)), "{name}");
+            assert!(hermes.passes_env(OsStr::new(name)), "{name}");
         }
         for name in [
             "CLAUDE_CONFIG_DIR",
@@ -491,12 +678,21 @@ mod tests {
         ] {
             assert!(claude.passes_env(OsStr::new(name)), "{name}");
             assert!(!codex.passes_env(OsStr::new(name)), "{name}");
+            assert!(!hermes.passes_env(OsStr::new(name)), "{name}");
         }
         for name in ["CODEX_HOME", "OPENAI_API_KEY"] {
             assert!(codex.passes_env(OsStr::new(name)), "{name}");
             assert!(!claude.passes_env(OsStr::new(name)), "{name}");
+            assert!(!hermes.passes_env(OsStr::new(name)), "{name}");
         }
+        // Hermes sign-in lives in its profile folder, selected with `-p`:
+        // no environment variable of any kind carries it.
+        assert!(hermes.sign_in_env().is_empty());
         for name in [
+            "HERMES_YOLO_MODE",
+            "HERMES_INTERACTIVE",
+            "HERMES_GATEWAY_SESSION",
+            "hermes_yolo_mode",
             "JOSEPH_MARKET_TOKEN",
             "JOSEPH_EXECUTION_TOKEN",
             "joseph_vault_key",
@@ -505,9 +701,20 @@ mod tests {
         ] {
             assert!(!claude.passes_env(OsStr::new(name)), "{name}");
             assert!(!codex.passes_env(OsStr::new(name)), "{name}");
+            assert!(!hermes.passes_env(OsStr::new(name)), "{name}");
         }
-        for list in [PASSED_ENV, NETWORK_ENV, CLAUDE_CODE_ENV, CODEX_ENV] {
-            assert!(list.iter().all(|name| !name.starts_with(JOSEPH_ENV_PREFIX)));
+        for list in [
+            PASSED_ENV,
+            NETWORK_ENV,
+            CLAUDE_CODE_ENV,
+            CODEX_ENV,
+            hermes.sign_in_env(),
+        ] {
+            assert!(
+                list.iter().all(
+                    |name| !name.starts_with(JOSEPH_ENV_PREFIX) && !name.starts_with("HERMES_")
+                )
+            );
         }
     }
 

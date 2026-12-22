@@ -56,19 +56,25 @@
 
       <section>
         <h2>Local agent</h2>
-        <p>Runs a Claude Code or Codex command line tool installed on this computer, with its own sign-in. Joseph passes it no session tokens.</p>
+        <p>Runs a Claude Code, Codex or Hermes command line tool installed on this computer, with its own sign-in. Joseph passes it no session tokens.</p>
         <label>Tool
           <select id="agent-kind">
             <option value="claude_code">Claude Code (claude)</option>
             <option value="codex">Codex (codex)</option>
+            <option value="hermes">Hermes (hermes)</option>
           </select>
         </label>
+        <label id="agent-profile-row" hidden>Hermes profile
+          <input id="agent-hermes-profile" placeholder="hermes default profile" />
+        </label>
+        <p id="agent-profile-hint" hidden>Names are 1 to 64 characters: a lowercase letter or digit, then lowercase letters, digits, <code>-</code> or <code>_</code>. Run <code>hermes profile list</code> to see your profiles.</p>
         <label>Path (optional) <input id="agent-binary" placeholder="found on PATH" /></label>
         <label class="row"><input id="agent-enabled" type="checkbox" /> Allow Joseph to run it</label>
         <form id="agent-form">
           <label>Prompt <textarea id="agent-prompt" rows="3"></textarea></label>
           <button type="submit">Run</button>
         </form>
+        <p id="agent-status" class="status" role="status"></p>
         <pre id="agent-output"></pre>
       </section>
     </main>
