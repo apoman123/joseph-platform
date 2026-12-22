@@ -22,6 +22,7 @@ import type {
   DesktopImporter,
 } from '../../composition/desktop-bridge';
 import type {TerminalRuntime} from '../../composition/runtime';
+import {translate} from '@joseph/i18n';
 
 /**
  * Applies a parsed workspace file: restores its drawings (each instrument
@@ -77,21 +78,71 @@ export function importWorkspaceFile(
     // Views keyed on the revision (such as the object list) re-read.
     runtime.drawing.revision.update(n => n + 1);
   }
-  const upgraded = result.migrated ? ' (upgraded from an older format)' : '';
+  const upgraded = result.migrated
+    ? translate(' (upgraded from an older format)')
+    : '';
   if (!imported) {
-    return `Imported the workspace${upgraded}. The file has no drawings, so your drawings were not changed.`;
+    return (
+      translate('Imported the workspace') +
+      upgraded +
+      translate(
+        '. The file has no drawings, so your drawings were not changed.'
+      )
+    );
   }
   const count = imported.drawings;
   const instruments = imported.collections.length;
   const kept =
     imported.opaque > 0
-      ? ` ${imported.opaque} drawing${imported.opaque === 1 ? '' : 's'} from a newer version ${imported.opaque === 1 ? 'was' : 'were'} kept as unsupported.`
+      ? ` ${
+          imported.opaque === 1
+            ? translate(
+                '{{count}} drawing from a newer version was kept as unsupported.',
+                'shell',
+                {count: imported.opaque}
+              )
+            : translate(
+                '{{count}} drawings from a newer version were kept as unsupported.',
+                'shell',
+                {count: imported.opaque}
+              )
+        }`
       : '';
   const dropped =
     imported.dropped > 0
-      ? ` ${imported.dropped} unreadable entr${imported.dropped === 1 ? 'y was' : 'ies were'} skipped.`
+      ? ` ${
+          imported.dropped === 1
+            ? translate('{{count}} unreadable entry was skipped.', 'shell', {
+                count: imported.dropped,
+              })
+            : translate('{{count}} unreadable entries were skipped.', 'shell', {
+                count: imported.dropped,
+              })
+        }`
       : '';
-  return `Imported the workspace${upgraded} and ${count} drawing${count === 1 ? '' : 's'} on ${instruments} instrument${instruments === 1 ? '' : 's'}; they replace the drawings saved for ${instruments === 1 ? 'that instrument' : 'those instruments'}.${kept}${dropped}`;
+  return (
+    translate('Imported the workspace') +
+    upgraded +
+    translate(
+      ' and {{count}} {{drawing}} on {{instruments}} {{instrumentWord}}; they replace the drawings saved for {{target}}.',
+      'shell',
+      {
+        count,
+        drawing: count === 1 ? translate('drawing') : translate('drawings'),
+        instruments,
+        instrumentWord:
+          instruments === 1
+            ? translate('instrument')
+            : translate('instruments'),
+        target:
+          instruments === 1
+            ? translate('that instrument')
+            : translate('those instruments'),
+      }
+    ) +
+    kept +
+    dropped
+  );
 }
 
 /** Outcome of importing workspace file text. */
@@ -117,7 +168,13 @@ export function importWorkspaceText(
   if (!result.ok) {
     return {
       ok: false,
-      message: `The workspace couldn’t be imported: ${result.error}`,
+      message: translate(
+        'The workspace couldn’t be imported: {{error}}',
+        'shell',
+        {
+          error: result.error,
+        }
+      ),
     };
   }
   return {ok: true, message: importWorkspaceFile(runtime, result)};
@@ -184,14 +241,39 @@ export function buildWorkspaceExport(
  */
 export function exportedMessage(file: WorkspaceExport, path?: string): string {
   const lead =
-    path === undefined ? 'Workspace exported' : `Workspace saved to ${path}`;
+    path === undefined
+      ? translate('Workspace exported')
+      : translate('Workspace saved to {{path}}', 'shell', {path});
   const {drawings: count, instruments, omitted} = file;
-  if (count === 0) return `${lead} (no drawings to include).`;
+  if (count === 0) return `${lead} ${translate('(no drawings to include).')}`;
   const left =
     omitted > 0
-      ? ` ${omitted} beyond the file limits stayed in this ${path === undefined ? 'browser' : 'app'}.`
+      ? ` ${translate(
+          '{{count}} beyond the file limits stayed in this {{place}}.',
+          'shell',
+          {
+            count: omitted,
+            place: path === undefined ? translate('browser') : translate('app'),
+          }
+        )}`
       : '';
-  return `${lead} with ${count} drawing${count === 1 ? '' : 's'} on ${instruments} instrument${instruments === 1 ? '' : 's'}.${left}`;
+  return (
+    lead +
+    translate(
+      ' with {{count}} {{drawing}} on {{instruments}} {{instrumentWord}}.',
+      'shell',
+      {
+        count,
+        drawing: count === 1 ? translate('drawing') : translate('drawings'),
+        instruments,
+        instrumentWord:
+          instruments === 1
+            ? translate('instrument')
+            : translate('instruments'),
+      }
+    ) +
+    left
+  );
 }
 
 /**
@@ -221,7 +303,9 @@ export async function importWorkspaceFromDesktop(
     file = await desktop.importWorkspace();
   } catch (error: unknown) {
     notifier.notify(
-      `The workspace couldn’t be imported: ${messageOf(error) || 'the file could not be read'}`,
+      translate('The workspace couldn’t be imported: {{error}}', 'shell', {
+        error: messageOf(error) || translate('the file could not be read'),
+      }),
       'error'
     );
     return;
@@ -248,7 +332,9 @@ export async function exportWorkspaceToDesktop(
     path = await desktop.exportWorkspace(file.text, WORKSPACE_FILE_NAME);
   } catch (error: unknown) {
     notifier.notify(
-      `The workspace couldn’t be exported: ${messageOf(error) || 'the file could not be written'}`,
+      translate('The workspace couldn’t be exported: {{error}}', 'shell', {
+        error: messageOf(error) || translate('the file could not be written'),
+      }),
       'error'
     );
     return;

@@ -24,6 +24,7 @@ import {
 } from '@joseph/terminal-shell';
 import {AppWindow, ExternalLink} from 'lucide-react';
 import type {ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
 
@@ -68,14 +69,15 @@ export function PopOutButton({
   testId: string;
 }): ReactElement | null {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const windows = useStore(runtime.windows);
   if (!windows?.supported) return null;
   return (
     <button
       type="button"
       className="j-btn j-btn--ghost j-btn--icon j-btn--sm pane__popout"
-      aria-label={`Open ${title} in another window`}
-      title="Open in another window"
+      aria-label={t('Open {{title}} in another window', {title})}
+      title={t('Open in another window')}
       data-testid={testId}
       onClick={() => void windows.detach(pane, title)}
     >
@@ -101,6 +103,7 @@ export function DetachedPlaceholder({
   compact?: boolean;
 }): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const windows = useStore(runtime.windows);
   const waiting = status === 'dormant' || status === 'lost';
   return (
@@ -108,7 +111,7 @@ export function DetachedPlaceholder({
       className={`detached ${compact ? 'detached--compact' : ''}`}
       data-status={status}
       data-testid={`detached-${pane.key}`}
-      aria-label={`${pane.title} is in another window`}
+      aria-label={t('{{title}} is in another window', {title: pane.title})}
       aria-busy={status === 'reconnecting' || status === 'opening'}
     >
       <div className="detached__card">
@@ -116,11 +119,11 @@ export function DetachedPlaceholder({
           <AppWindow size={compact ? 18 : 22} strokeWidth={1.5} />
         </span>
         <div className="detached__text">
-          <h2 className="detached__title">Open in another window</h2>
+          <h2 className="detached__title">{t('Open in another window')}</h2>
           <p className="detached__pane">{pane.title}</p>
           <p className="detached__status" role="status">
             <span className="detached__dot" aria-hidden="true" />
-            {STATUS_TEXT[status]}
+            {t(STATUS_TEXT[status])}
           </p>
         </div>
         <div className="detached__actions">
@@ -131,7 +134,7 @@ export function DetachedPlaceholder({
               data-testid="detached-reopen"
               onClick={() => windows?.reopen(pane.key)}
             >
-              Re-open window
+              {t('Re-open window')}
             </button>
           ) : (
             status !== 'reconnecting' && (
@@ -141,7 +144,7 @@ export function DetachedPlaceholder({
                 data-testid="detached-focus"
                 onClick={() => windows?.focus(pane.key)}
               >
-                Focus window
+                {t('Focus window')}
               </button>
             )
           )}
@@ -151,7 +154,7 @@ export function DetachedPlaceholder({
             data-testid="detached-bring-back"
             onClick={() => windows?.redock(pane.key)}
           >
-            Bring back
+            {t('Bring back')}
           </button>
         </div>
       </div>
@@ -167,6 +170,7 @@ export function DetachedPlaceholder({
  */
 export function DetachedBanner(): ReactElement | null {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const state = useStore(runtime.detached);
   const dormant = dormantPanes(state, Date.now());
   const windows = useStore(runtime.windows);
@@ -176,19 +180,23 @@ export function DetachedBanner(): ReactElement | null {
     <div
       className="detached-banner"
       role="region"
-      aria-label="Detached windows"
+      aria-label={t('Detached windows')}
       data-testid="detached-banner"
     >
       <AppWindow size={15} aria-hidden="true" />
       <p className="detached-banner__text">
         {dormant.length === 1
-          ? `${names} was open in another window.`
-          : `${dormant.length} panes were open in other windows: ${names}.`}
+          ? t('{{name}} was open in another window.', {name: names})
+          : t('{{count}} panes were open in other windows: {{names}}.', {
+              count: dormant.length,
+              names,
+            })}
         {dormant.length > 1 && (
           <span className="detached-banner__hint">
             {' '}
-            Browsers open one window per click unless pop-ups are allowed for
-            this site.
+            {t(
+              'Browsers open one window per click unless pop-ups are allowed for this site.'
+            )}
           </span>
         )}
       </p>
@@ -196,10 +204,12 @@ export function DetachedBanner(): ReactElement | null {
         type="button"
         className="j-btn j-btn--sm j-btn--primary"
         data-testid="reopen-detached"
-        title="Open the remembered windows again (allow pop-ups for this site to restore all with one click)"
+        title={t(
+          'Open the remembered windows again (allow pop-ups for this site to restore all with one click)'
+        )}
         onClick={() => void windows.reopenAll()}
       >
-        Restore pop-outs
+        {t('Restore pop-outs')}
       </button>
       <button
         type="button"
@@ -210,7 +220,7 @@ export function DetachedBanner(): ReactElement | null {
           }
         }}
       >
-        Keep here
+        {t('Keep here')}
       </button>
     </div>
   );

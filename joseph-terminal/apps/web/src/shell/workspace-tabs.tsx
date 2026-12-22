@@ -29,6 +29,7 @@ import {
   type KeyboardEvent,
   type ReactElement,
 } from 'react';
+import {useTranslation} from 'react-i18next';
 import {newWorkspaceId} from '../features/shell/workspaces-feature';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
@@ -50,6 +51,7 @@ interface TabMenu {
  */
 export function WorkspaceTabs(): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const {set, closed} = useStore(runtime.workspaces);
   const shortcut = useShortcutLabels();
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -140,7 +142,7 @@ export function WorkspaceTabs(): ReactElement {
         <div
           className="workspace-bar__list"
           role="tablist"
-          aria-label="Workspaces"
+          aria-label={t('Workspaces')}
         >
           {set.workspaces.map((workspace, index) => {
             const active = workspace.workspace_id === set.active_workspace_id;
@@ -230,8 +232,8 @@ export function WorkspaceTabs(): ReactElement {
             type="button"
             className="workspace-bar__close"
             style={{gridColumn: index + 1, gridRow: 1}}
-            aria-label={`Close workspace ${workspace.name}`}
-            title={`Close ${workspace.name}`}
+            aria-label={t('Close workspace {{name}}', {name: workspace.name})}
+            title={t('Close {{name}}', {name: workspace.name})}
             disabled={count === 1}
             onClick={() =>
               void act({type: 'close', workspaceId: workspace.workspace_id})
@@ -266,8 +268,8 @@ export function WorkspaceTabs(): ReactElement {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon workspace-bar__add"
-        aria-label="New workspace"
-        title={withShortcut('New workspace', shortcut('workspace.new'))}
+        aria-label={t('New workspace')}
+        title={withShortcut(t('New workspace'), shortcut('workspace.new'))}
         onClick={() => void act({type: 'new', workspaceId: newWorkspaceId()})}
       >
         <Plus size={15} aria-hidden="true" />
@@ -277,7 +279,7 @@ export function WorkspaceTabs(): ReactElement {
           ref={menuRef}
           className="j-menu workspace-bar__menu"
           role="menu"
-          aria-label={`Workspace ${menuFor.name}`}
+          aria-label={t('Workspace {{name}}', {name: menuFor.name})}
           style={{left: menu.x, top: menu.y}}
         >
           {(
@@ -326,7 +328,7 @@ export function WorkspaceTabs(): ReactElement {
                 run();
               }}
             >
-              {label}
+              {t(label)}
             </button>
           ))}
         </div>
@@ -351,6 +353,7 @@ function RenameField({
   name: string;
   onDone: (name: string | null) => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const field = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   useEffect(() => {
@@ -367,7 +370,7 @@ function RenameField({
       ref={field}
       className="j-input workspace-bar__rename"
       style={{gridColumn: column, gridRow: 1}}
-      aria-label="Workspace name"
+      aria-label={t('Workspace name')}
       defaultValue={name}
       maxLength={MAX_WORKSPACE_NAME}
       onKeyDown={event => {

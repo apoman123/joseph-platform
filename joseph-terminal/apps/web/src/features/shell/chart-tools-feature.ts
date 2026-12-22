@@ -24,6 +24,7 @@ import {
 import type {ChartFeedState} from '../../shell/feed-status';
 import type {TerminalRuntime} from '../../composition/runtime';
 import type {WebFeature} from '../../shell/react-bindings';
+import {translate} from '@joseph/i18n';
 import {shellManifest} from './manifest';
 import {
   importWorkspaceFromDesktop,
@@ -49,7 +50,8 @@ const FEED_WORDS: Readonly<Record<ChartFeedState, string>> = {
 
 /**
  * Builds the screenshot header line: symbol, venue, timeframe, provenance
- * and capture time.
+ * and capture time. The provenance word translates with the active locale;
+ * the venue display name and the brand stay verbatim.
  * @param chart Chart state.
  * @param feedState Provenance shown on the chart.
  * @param nowMs Capture time (UTC ms).
@@ -62,7 +64,7 @@ export function screenshotCaption(
 ): string {
   const {venue, venueMarketId} = parseInstrumentId(chart.instrument_id);
   const time = new Date(nowMs).toISOString().slice(0, 16).replace('T', ' ');
-  return `${venueMarketId} · ${VENUE_NAMES[venue]} · ${chart.timeframe} · ${FEED_WORDS[feedState]} · ${time} UTC · Joseph Terminal`;
+  return `${venueMarketId} · ${VENUE_NAMES[venue]} · ${chart.timeframe} · ${translate(FEED_WORDS[feedState])} · ${time} UTC · Joseph Terminal`;
 }
 
 /**
@@ -172,7 +174,7 @@ export function chartToolsFeature(runtime: TerminalRuntime): WebFeature {
             const image = port?.screenshot() ?? null;
             if (!image) {
               ctx.notifier.notify(
-                'The chart is not ready for a screenshot yet.',
+                translate('The chart is not ready for a screenshot yet.'),
                 'warning'
               );
               return;
@@ -191,7 +193,7 @@ export function chartToolsFeature(runtime: TerminalRuntime): WebFeature {
               }
             ).catch(() => image);
             download(composed, screenshotFileName(chart, now));
-            ctx.notifier.notify('Screenshot saved', 'success');
+            ctx.notifier.notify(translate('Screenshot saved'), 'success');
           },
         }),
         ctx.commands.register({
@@ -202,7 +204,9 @@ export function chartToolsFeature(runtime: TerminalRuntime): WebFeature {
             const key = paneKey({kind: 'chart', chartId});
             if (runtime.detached.get().panes.some(p => p.key === key)) {
               ctx.notifier.notify(
-                'This chart is in another window. Start bar replay there.',
+                translate(
+                  'This chart is in another window. Start bar replay there.'
+                ),
                 'info'
               );
               return;

@@ -27,6 +27,7 @@ import {
   resolveChartSettings,
 } from '@joseph/terminal-shell';
 import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {localTimeZone, timeZoneChoices} from './chart-appearance';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
@@ -53,6 +54,7 @@ export function formatClock(nowMs: number, timeZone: string): string {
  */
 function ChartClock(): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const workspace = useStore(runtime.workspace);
   const calendars = useStore(runtime.chartCalendars);
   const [now, setNow] = useState(() => Date.now());
@@ -92,8 +94,8 @@ function ChartClock(): ReactElement {
         : setting;
   const choices = timeZoneChoices(
     exchangeZone
-      ? `Exchange (${zoneAbbreviation(exchangeZone)})`
-      : 'Exchange (UTC)'
+      ? t('Exchange ({{zone}})', {zone: zoneAbbreviation(exchangeZone)})
+      : t('Exchange (UTC)')
   );
   const close = () => void setOpen(false);
   return (
@@ -101,7 +103,7 @@ function ChartClock(): ReactElement {
       <button
         type="button"
         className="statusbar__clock j-tabular"
-        aria-label={`Time zone: ${formatClock(now, zone)}`}
+        aria-label={t('Time zone: {{time}}', {time: formatClock(now, zone)})}
         aria-haspopup="listbox"
         aria-expanded={open}
         data-testid="clock"
@@ -114,7 +116,7 @@ function ChartClock(): ReactElement {
         <div
           className="clock-menu j-menu"
           role="listbox"
-          aria-label="Chart time zone"
+          aria-label={t('Chart time zone')}
           data-testid="time-zone-menu"
         >
           {choices.map(choice => (
@@ -150,12 +152,13 @@ function ChartClock(): ReactElement {
  */
 export function StatusBar(): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   return (
     <footer className="statusbar">
       <SlotInline slot="status-bar" />
       {runtime.clients.demo && (
         <span className="statusbar__item statusbar__demo">
-          Demo mode: synthetic prices, simulated paper broker
+          {t('Demo mode: synthetic prices, simulated paper broker')}
         </span>
       )}
       <span className="statusbar__grow" />
@@ -166,10 +169,10 @@ export function StatusBar(): ReactElement {
         target="_blank"
         rel="noreferrer"
       >
-        Charts by TradingView Lightweight Charts™
+        {t('Charts by TradingView Lightweight Charts™')}
       </a>
       <a className="statusbar__item" href="/notices">
-        Licenses
+        {t('Licenses')}
       </a>
     </footer>
   );
@@ -199,6 +202,7 @@ export function Toasts(): ReactElement {
  */
 export function CommandPalette(): ReactElement | null {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const state = useStore(runtime.palette);
   const input = useRef<HTMLInputElement>(null);
   // The registries are mutable, not observable: `state.open` makes the
@@ -239,7 +243,7 @@ export function CommandPalette(): ReactElement | null {
       .catch(
         (error: unknown) =>
           void runtime.notifier.notify(
-            error instanceof Error ? error.message : 'Command failed',
+            error instanceof Error ? error.message : t('Command failed'),
             'error'
           )
       );
@@ -250,14 +254,14 @@ export function CommandPalette(): ReactElement | null {
         className="palette j-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="Command palette"
+        aria-label={t('Command palette')}
         onPointerDown={e => void e.stopPropagation()}
       >
         <input
           ref={input}
           className="j-input palette__input"
-          placeholder="Type a command, e.g. four charts or trendline"
-          aria-label="Search commands"
+          placeholder={t('Type a command, e.g. four charts or trendline')}
+          aria-label={t('Search commands')}
           value={state.query}
           onChange={e =>
             void runtime.palette.update(s => ({
@@ -284,7 +288,7 @@ export function CommandPalette(): ReactElement | null {
             e.preventDefault();
           }}
         />
-        <ul className="palette__list" role="listbox" aria-label="Commands">
+        <ul className="palette__list" role="listbox" aria-label={t('Commands')}>
           {entries.map((entry, index) => (
             <li key={entry.id}>
               <button
@@ -297,14 +301,14 @@ export function CommandPalette(): ReactElement | null {
                 }
                 onClick={() => void runAt(index)}
               >
-                <span>{entry.title}</span>
+                <span>{t(entry.title)}</span>
                 {entry.shortcut && <kbd>{entry.shortcut}</kbd>}
               </button>
             </li>
           ))}
           {entries.length === 0 && (
             <li className="j-muted palette__empty">
-              No command matches “{state.query}”.
+              {t('No command matches “{{query}}”.', {query: state.query})}
             </li>
           )}
         </ul>

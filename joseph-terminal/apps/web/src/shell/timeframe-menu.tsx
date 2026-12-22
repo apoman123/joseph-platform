@@ -32,6 +32,7 @@ import {
 } from '@joseph/terminal-shell';
 import {Star} from 'lucide-react';
 import {useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {Popover} from './popover';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
@@ -50,6 +51,7 @@ function CustomTimeframe({
   offered: ReadonlySet<Timeframe> | null;
   onApply: (timeframe: Timeframe) => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   return (
@@ -68,7 +70,7 @@ function CustomTimeframe({
       }}
     >
       <label className="j-label" htmlFor="tf-custom">
-        Type a resolution
+        {t('Type a resolution')}
       </label>
       <div className="tf-custom__row">
         <input
@@ -81,7 +83,7 @@ function CustomTimeframe({
           onChange={event => void setText(event.target.value)}
         />
         <button type="submit" className="j-btn j-btn--sm">
-          Go
+          {t('Go')}
         </button>
       </div>
       <p
@@ -89,7 +91,7 @@ function CustomTimeframe({
         className={error ? 'tf-custom__error' : 'tf-custom__help'}
         role={error ? 'alert' : undefined}
       >
-        {error ?? 'A bare number means minutes. S is seconds, M is months.'}
+        {error ?? t('A bare number means minutes. S is seconds, M is months.')}
       </p>
     </form>
   );
@@ -109,6 +111,7 @@ export interface TimeframeControlProps {
  */
 export function TimeframeControl({chart}: TimeframeControlProps): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const workspace = useStore(runtime.workspace);
   const favorites = workspace.favorites?.timeframes ?? [];
   const chartId = chart.chart_id;
@@ -118,7 +121,7 @@ export function TimeframeControl({chart}: TimeframeControlProps): ReactElement {
   const select = (timeframe: Timeframe) =>
     void runtime.dispatch({type: 'setTimeframe', chartId, timeframe});
   return (
-    <nav className="timeframes" aria-label="Timeframe">
+    <nav className="timeframes" aria-label={t('Timeframe')}>
       {favorites.map(tf => {
         const availability = timeframeAvailability(tf, capabilities);
         return (
@@ -136,10 +139,10 @@ export function TimeframeControl({chart}: TimeframeControlProps): ReactElement {
         );
       })}
       <Popover
-        ariaLabel="All timeframes"
+        ariaLabel={t('All timeframes')}
         label={
           <span title={timeframeTitle(chart.timeframe)}>
-            {favorites.includes(chart.timeframe) ? 'More' : chart.timeframe}
+            {favorites.includes(chart.timeframe) ? t('More') : chart.timeframe}
           </span>
         }
         className="timeframes__item timeframes__more"
@@ -183,7 +186,7 @@ export function TimeframeControl({chart}: TimeframeControlProps): ReactElement {
                         >
                           {tf}
                           {availability.tradeBuilt && (
-                            <span className="tf-grid__note">trades</span>
+                            <span className="tf-grid__note">{t('trades')}</span>
                           )}
                         </button>
                         <button
@@ -191,8 +194,12 @@ export function TimeframeControl({chart}: TimeframeControlProps): ReactElement {
                           className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
                           aria-label={
                             favorite
-                              ? `Remove ${tf} from favorites`
-                              : `Add ${tf} to favorites`
+                              ? t('Remove {{timeframe}} from favorites', {
+                                  timeframe: tf,
+                                })
+                              : t('Add {{timeframe}} to favorites', {
+                                  timeframe: tf,
+                                })
                           }
                           aria-pressed={favorite}
                           onClick={() =>
@@ -216,8 +223,9 @@ export function TimeframeControl({chart}: TimeframeControlProps): ReactElement {
             </div>
             {capabilities && offered && offered.size < TIMEFRAMES.length && (
               <p className="tf-menu__note">
-                Dimmed timeframes are not published by{' '}
-                {capabilities.display_name}.
+                {t('Dimmed timeframes are not published by {{venue}}.', {
+                  venue: capabilities.display_name,
+                })}
               </p>
             )}
           </div>

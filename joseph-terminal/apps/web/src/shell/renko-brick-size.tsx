@@ -13,6 +13,7 @@
 'use client';
 import {type ChartState} from '@joseph/contracts';
 import {useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {MAX_BRICK_SIZE, isValidRenkoBrickSize} from './renko';
 import {useRuntime} from './runtime-context';
 
@@ -25,6 +26,7 @@ import {useRuntime} from './runtime-context';
  */
 export function RenkoBrickSize({chart}: {chart: ChartState}): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const stored = chart.settings?.renko?.brick_size ?? null;
   const [draft, setDraft] = useState<string | null>(null);
   const commit = (text: string): void => {
@@ -49,7 +51,7 @@ export function RenkoBrickSize({chart}: {chart: ChartState}): ReactElement {
   return (
     <>
       <label className="sr-only" htmlFor="renko-brick-size">
-        Renko brick size
+        {t('Renko brick size')}
       </label>
       <input
         id="renko-brick-size"
@@ -58,9 +60,11 @@ export function RenkoBrickSize({chart}: {chart: ChartState}): ReactElement {
         type="number"
         min="0"
         step="any"
-        placeholder="auto"
-        title="Brick size in price units; empty derives one from recent movement. Renko bricks are display only — studies, scripts and orders still use the raw bars."
-        aria-label="Renko brick size"
+        placeholder={t('auto')}
+        title={t(
+          'Brick size in price units; empty derives one from recent movement. Renko bricks are display only — studies, scripts and orders still use the raw bars.'
+        )}
+        aria-label={t('Renko brick size')}
         value={draft ?? (stored === null ? '' : String(stored))}
         onChange={event => {
           setDraft(event.target.value);

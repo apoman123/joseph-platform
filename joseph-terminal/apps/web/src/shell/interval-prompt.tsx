@@ -20,6 +20,7 @@ import {
 } from '@joseph/terminal-shell';
 import {useEffect, useRef, type ReactElement} from 'react';
 import {createPortal} from 'react-dom';
+import {useTranslation} from 'react-i18next';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
 import {useVenueCapabilities} from './venue-capabilities';
@@ -49,6 +50,7 @@ function IntervalDialog({
   chart: ChartState;
 }): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const field = useRef<HTMLInputElement>(null);
   const capabilities = useVenueCapabilities(
     runtime,
@@ -96,7 +98,7 @@ function IntervalDialog({
             className="j-label"
             htmlFor="interval-prompt-input"
           >
-            Change interval
+            {t('Change interval')}
           </label>
           <input
             ref={field}
@@ -124,9 +126,11 @@ function IntervalDialog({
             role="status"
           >
             {parsed === null
-              ? 'Like 15, 4h, D, W or 1M'
+              ? t('Like 15, 4h, D, W or 1M')
               : parsed.ok
-                ? `Press Enter for ${parsed.timeframe}`
+                ? t('Press Enter for {{timeframe}}', {
+                    timeframe: parsed.timeframe,
+                  })
                 : parsed.error}
           </p>
         </form>

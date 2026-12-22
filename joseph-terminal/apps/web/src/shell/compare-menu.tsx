@@ -17,8 +17,10 @@ import {
   type Instrument,
 } from '@joseph/contracts';
 import {MAX_COMPARE} from '@joseph/terminal-shell';
+import {translate} from '@joseph/i18n';
 import {X} from 'lucide-react';
 import {useEffect, useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {useRuntime} from './runtime-context';
 
 /** Compare menu props. */
@@ -36,6 +38,7 @@ export interface CompareMenuProps {
  */
 export function CompareMenu({chart}: CompareMenuProps): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Instrument[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -58,8 +61,12 @@ export function CompareMenu({chart}: CompareMenuProps): ReactElement {
         (failure: unknown) => {
           if (!alive) return;
           setResults([]);
+          // The failure message is an engine diagnostic and stays English;
+          // the shell fallback translates.
           setError(
-            failure instanceof Error ? failure.message : 'Search failed'
+            failure instanceof Error
+              ? failure.message
+              : translate('Search failed')
           );
         }
       );
@@ -79,11 +86,15 @@ export function CompareMenu({chart}: CompareMenuProps): ReactElement {
   return (
     <div className="compare-menu">
       <p className="layers-menu__note">
-        Compared instruments share a percentage axis on the left, measured from
-        the first visible bar.
+        {t(
+          'Compared instruments share a percentage axis on the left, measured from the first visible bar.'
+        )}
       </p>
       {current.length > 0 && (
-        <ul className="compare-menu__list" aria-label="Compared instruments">
+        <ul
+          className="compare-menu__list"
+          aria-label={t('Compared instruments')}
+        >
           {current.map(id => {
             const {venue, venueMarketId} = parseInstrumentId(id);
             return (
@@ -95,7 +106,9 @@ export function CompareMenu({chart}: CompareMenuProps): ReactElement {
                 <button
                   type="button"
                   className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                  aria-label={`Stop comparing ${venueMarketId}`}
+                  aria-label={t('Stop comparing {{symbol}}', {
+                    symbol: venueMarketId,
+                  })}
                   onClick={() => void set(current.filter(x => x !== id))}
                 >
                   <X size={13} aria-hidden="true" />
@@ -106,12 +119,16 @@ export function CompareMenu({chart}: CompareMenuProps): ReactElement {
         </ul>
       )}
       <label className="j-label" htmlFor="compare-search">
-        Add a symbol
+        {t('Add a symbol')}
       </label>
       <input
         id="compare-search"
         className="j-input"
-        placeholder={full ? `Up to ${MAX_COMPARE} symbols` : 'Search ETH, SOL'}
+        placeholder={
+          full
+            ? t('Up to {{count}} symbols', {count: MAX_COMPARE})
+            : t('Search ETH, SOL')
+        }
         value={query}
         disabled={full}
         autoComplete="off"
@@ -122,7 +139,7 @@ export function CompareMenu({chart}: CompareMenuProps): ReactElement {
         <ul
           className="compare-menu__results"
           role="listbox"
-          aria-label="Symbols"
+          aria-label={t('Symbols')}
         >
           {results.map(instrument => {
             const same = instrument.instrument_id === chart.instrument_id;
@@ -150,7 +167,11 @@ export function CompareMenu({chart}: CompareMenuProps): ReactElement {
                         parseInstrumentId(instrument.instrument_id).venue
                       ]
                     }
-                    {same ? ' · this chart' : added ? ' · added' : ''}
+                    {same
+                      ? ` · ${t('this chart')}`
+                      : added
+                        ? ` · ${t('added')}`
+                        : ''}
                   </span>
                 </button>
               </li>

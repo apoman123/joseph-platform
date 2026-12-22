@@ -10,6 +10,7 @@
 import {parseInstrumentId, VENUE_NAMES} from '@joseph/contracts';
 import {Plus, X} from 'lucide-react';
 import {useEffect, useRef, useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {ids} from './ids';
 import {ScriptDialog} from './script-dialog';
 import {useStore} from './react-bindings';
@@ -21,6 +22,7 @@ import {useRuntime} from './runtime-context';
  */
 export function ChartTabs(): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const workspace = useStore(runtime.workspace);
   const [adding, setAdding] = useState(false);
   const active = useRef<HTMLButtonElement>(null);
@@ -28,6 +30,8 @@ export function ChartTabs(): ReactElement {
     const instrument = parseInstrumentId(chart.instrument_id);
     return {
       chart,
+      // Source text: the heatmap label translates, the instrument and the
+      // timeframe are data and stay verbatim.
       label:
         chart.view_type === 'heatmap'
           ? 'Heatmap'
@@ -48,7 +52,7 @@ export function ChartTabs(): ReactElement {
         <div
           className="chart-tabs__list"
           role="tablist"
-          aria-label="Chart tabs"
+          aria-label={t('Chart tabs')}
         >
           {tabs.map(({chart, label, venue}, index) => {
             const selected = chart.chart_id === workspace.active_chart_id;
@@ -64,7 +68,7 @@ export function ChartTabs(): ReactElement {
                 aria-selected={selected}
                 aria-controls="chart-tab-panel"
                 tabIndex={selected ? 0 : -1}
-                title={`${label} · ${venue}`}
+                title={`${t(label)} · ${venue}`}
                 onClick={() =>
                   void runtime.dispatch({
                     type: 'setActiveChart',
@@ -101,7 +105,7 @@ export function ChartTabs(): ReactElement {
                   }
                 }}
               >
-                <span>{label}</span>
+                <span>{t(label)}</span>
               </button>
             );
           })}
@@ -113,8 +117,8 @@ export function ChartTabs(): ReactElement {
             type="button"
             className="chart-tabs__close"
             style={{gridColumn: index + 1, gridRow: 1}}
-            aria-label={`Close ${label}`}
-            title={`Close ${label}`}
+            aria-label={t('Close {{label}}', {label})}
+            title={t('Close {{label}}', {label})}
             disabled={tabs.length === 1}
             onClick={() =>
               void runtime.dispatch({
@@ -130,8 +134,8 @@ export function ChartTabs(): ReactElement {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon chart-tabs__add"
-        aria-label="Add chart tab"
-        title="Choose a candlestick chart or heatmap"
+        aria-label={t('Add chart tab')}
+        title={t('Choose a candlestick chart or heatmap')}
         aria-haspopup="dialog"
         aria-expanded={adding}
         onClick={() => void setAdding(true)}
@@ -140,7 +144,7 @@ export function ChartTabs(): ReactElement {
       </button>
       {adding && (
         <ScriptDialog title="New tab" onClose={() => void setAdding(false)}>
-          <p>Choose what to explore.</p>
+          <p>{t('Choose what to explore.')}</p>
           {(['candles', 'heatmap'] as const).map(viewType => (
             <button
               key={viewType}
@@ -155,7 +159,7 @@ export function ChartTabs(): ReactElement {
                 setAdding(false);
               }}
             >
-              {viewType === 'candles' ? 'Candlestick chart' : 'Heatmap'}
+              {viewType === 'candles' ? t('Candlestick chart') : t('Heatmap')}
             </button>
           ))}
         </ScriptDialog>

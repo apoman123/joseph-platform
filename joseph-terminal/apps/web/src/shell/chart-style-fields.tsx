@@ -16,6 +16,7 @@
 import {type ChartState} from '@joseph/contracts';
 import {type ChartSettingsPatch} from '@joseph/terminal-shell';
 import {useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {
   isValidBaselineLevel,
   isValidStyleBoxSize,
@@ -46,9 +47,10 @@ interface StyleFieldProps {
 }
 
 /**
- * Renders one chart-style settings field. Keystrokes that are not yet a
- * valid value stay in the field's draft; leaving the field returns it to
- * the stored value.
+ * Renders one chart-style settings field. The label, placeholder and
+ * tooltip are English source text and translate at render. Keystrokes
+ * that are not yet a valid value stay in the field's draft; leaving the
+ * field returns it to the stored value.
  * @param props Field description.
  * @return Input element with a screen-reader label.
  */
@@ -64,6 +66,7 @@ function StyleField({
   patch,
 }: StyleFieldProps): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const [draft, setDraft] = useState<string | null>(null);
   const commit = (text: string): void => {
     const trimmed = text.trim();
@@ -87,7 +90,7 @@ function StyleField({
   return (
     <>
       <label className="sr-only" htmlFor={id}>
-        {label}
+        {t(label)}
       </label>
       <input
         id={id}
@@ -96,9 +99,9 @@ function StyleField({
         type="number"
         min={min}
         step="any"
-        placeholder={placeholder}
-        title={title}
-        aria-label={label}
+        placeholder={t(placeholder)}
+        title={t(title)}
+        aria-label={t(label)}
         value={draft ?? (stored === null ? '' : String(stored))}
         onChange={event => {
           setDraft(event.target.value);

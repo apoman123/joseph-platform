@@ -22,6 +22,7 @@ import {
   themeColors,
   type ChartThemeName,
 } from '@joseph/terminal-shell';
+import {translate} from '@joseph/i18n';
 import type {MarketGroup} from './markets';
 
 /**
@@ -140,15 +141,23 @@ export function localTimeZone(): string {
 
 /**
  * Returns every choice of the pickers: Exchange, UTC, the browser's zone,
- * then the cities.
+ * then the cities. The Exchange and Local frames translate with the active
+ * locale; the zone abbreviations and city names stay verbatim.
  * @param exchangeLabel Label of the exchange choice, e.g. `Exchange (ET)`.
  * @return Choices.
  */
-export function timeZoneChoices(exchangeLabel = 'Exchange'): TimeZoneChoice[] {
+export function timeZoneChoices(
+  exchangeLabel = translate('Exchange')
+): TimeZoneChoice[] {
   return [
     {value: 'exchange', label: exchangeLabel},
     {value: 'UTC', label: 'UTC'},
-    {value: 'local', label: `Local (${localTimeZone()})`},
+    {
+      value: 'local',
+      label: translate('Local ({{zone}})', 'shell', {
+        zone: localTimeZone(),
+      }),
+    },
     ...TIME_ZONE_CITIES,
   ];
 }

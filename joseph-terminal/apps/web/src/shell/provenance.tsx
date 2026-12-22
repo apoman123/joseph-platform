@@ -14,6 +14,8 @@
  */
 
 import type {ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
+import {translate} from '@joseph/i18n';
 import type {ChartFeedState} from './feed-status';
 import {formatAge} from './format';
 
@@ -53,8 +55,8 @@ const DESCRIPTIONS: Readonly<Record<ChartFeedState, string>> = {
  */
 export function provenanceLabel(state: ChartFeedState, ageMs?: number): string {
   return state === 'STALE' && ageMs !== undefined
-    ? `Stale for ${formatAge(ageMs)}`
-    : LABELS[state];
+    ? translate('Stale for {{age}}', 'shell', {age: formatAge(ageMs)})
+    : translate(LABELS[state]);
 }
 
 /**
@@ -90,14 +92,15 @@ export function ProvenanceBadge({
   state: ChartFeedState;
   ageMs?: number;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   return (
     <span
       className={`j-badge j-badge--${state.toLowerCase()} provenance-badge`}
-      title={DESCRIPTIONS[state]}
+      title={t(DESCRIPTIONS[state])}
       data-testid="provenance-badge"
     >
       {provenanceLabel(state, ageMs)}
-      <span className="sr-only">. {DESCRIPTIONS[state]}</span>
+      <span className="sr-only">. {t(DESCRIPTIONS[state])}</span>
     </span>
   );
 }

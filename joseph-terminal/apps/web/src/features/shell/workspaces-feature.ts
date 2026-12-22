@@ -22,6 +22,7 @@ import {
 import type {TerminalRuntime} from '../../composition/runtime';
 import {ids} from '../../shell/ids';
 import type {WebFeature} from '../../shell/react-bindings';
+import {translate} from '@joseph/i18n';
 import {shellManifest} from './manifest';
 
 /** Command that opens the interval prompt; its argument is `{text}`. */
@@ -179,7 +180,7 @@ export function chartKeysFeature(runtime: TerminalRuntime): WebFeature {
               },
             });
             ctx.notifier.notify(
-              on ? 'Auto scale on' : 'Auto scale off',
+              on ? translate('Auto scale on') : translate('Auto scale off'),
               'info'
             );
           },

@@ -20,7 +20,9 @@ import {
   type TradingSession,
 } from '@joseph/contracts';
 import {zoneAbbreviation, zonedTickLabel} from '@joseph/chart-core';
+import {translate} from '@joseph/i18n';
 import {useEffect, useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 import {formatCountdown} from '@joseph/terminal-shell';
 
@@ -110,31 +112,41 @@ export function describeMarketStatus(
   market: string
 ): MarketStatusView {
   const opensText = (next: TradingSession | null) => {
-    if (!next) return 'next session unknown';
+    if (!next) return translate('next session unknown');
     const soon = next.open_ms - nowMs < 12 * 3_600_000;
     return soon
-      ? `opens ${sessionTime(next.open_ms, calendar, false)} (in ${formatCountdown(next.open_ms - nowMs)})`
-      : `opens ${sessionTime(next.open_ms, calendar, true)}`;
+      ? translate('opens {{time}} (in {{countdown}})', 'shell', {
+          time: sessionTime(next.open_ms, calendar, false),
+          countdown: formatCountdown(next.open_ms - nowMs),
+        })
+      : translate('opens {{time}}', 'shell', {
+          time: sessionTime(next.open_ms, calendar, true),
+        });
   };
   let notice: string | null = null;
-  if (status.holiday) notice = `${market} holiday today`;
-  else if (status.earlyClose) {
+  if (status.holiday) {
+    notice = translate('{{market}} holiday today', 'shell', {market});
+  } else if (status.earlyClose) {
     const close = status.session?.close_ms ?? null;
     notice = close
-      ? `Early close today at ${sessionTime(close, calendar, false)}`
-      : 'Early close today';
+      ? translate('Early close today at {{time}}', 'shell', {
+          time: sessionTime(close, calendar, false),
+        })
+      : translate('Early close today');
   }
   if (status.open && status.session) {
     return {
       state: 'open',
-      label: 'Open',
-      detail: `closes ${sessionTime(status.session.close_ms, calendar, false)}`,
+      label: translate('Open'),
+      detail: translate('closes {{time}}', 'shell', {
+        time: sessionTime(status.session.close_ms, calendar, false),
+      }),
       notice,
     };
   }
   return {
     state: 'closed',
-    label: status.holiday ? 'Holiday' : 'Closed',
+    label: status.holiday ? translate('Holiday') : translate('Closed'),
     detail: opensText(status.next),
     notice,
   };
@@ -161,6 +173,7 @@ export function MarketStatusBadge({
   market,
   nowMs,
 }: MarketStatusBadgeProps): ReactElement | null {
+  const {t} = useTranslation('shell');
   if (calendar.continuous) return null;
   const view = describeMarketStatus(
     marketStatus(calendar, nowMs),
@@ -173,7 +186,7 @@ export function MarketStatusBadge({
       className={`pane__chip market-status market-status--${view.state}`}
       data-testid="market-status"
       data-state={view.state}
-      title={`${market}: ${view.label}, ${view.detail}${view.notice ? `. ${view.notice}` : ''}. Bars cover sessions only; times are exchange time.`}
+      title={`${market}: ${view.label}, ${view.detail}${view.notice ? `. ${view.notice}` : ''}. ${t('Bars cover sessions only; times are exchange time.')}`}
     >
       <span className="market-status__dot" aria-hidden="true" />
       <span>{view.label}</span>

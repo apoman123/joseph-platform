@@ -9,6 +9,7 @@
 'use client';
 import {useEffect, useRef, type ReactElement, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
+import {useTranslation} from 'react-i18next';
 import {X} from 'lucide-react';
 import styles from './script-ui.module.css';
 
@@ -26,6 +27,7 @@ export function ScriptDialog({
   children: ReactNode;
   onClose: () => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const opener = document.activeElement;
@@ -48,7 +50,7 @@ export function ScriptDialog({
         className={styles.dialog}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-label={t(title)}
         onKeyDown={event => {
           event.stopPropagation();
           if (event.key === 'Escape') {
@@ -74,11 +76,11 @@ export function ScriptDialog({
         }}
       >
         <header className={styles.header}>
-          <h2>{title}</h2>
+          <h2>{t(title)}</h2>
           <button
             type="button"
             className="j-btn j-btn--ghost j-btn--icon"
-            aria-label={`Close ${title}`}
+            aria-label={t('Close {{title}}', {title: t(title)})}
             onClick={onClose}
           >
             <X size={16} aria-hidden="true" />

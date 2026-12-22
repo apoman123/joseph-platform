@@ -41,6 +41,8 @@ import {
   useState,
   type ReactElement,
 } from 'react';
+import {useTranslation} from 'react-i18next';
+import {translate} from '@joseph/i18n';
 import {
   startPopoutLink,
   type MainLinkState,
@@ -84,18 +86,23 @@ const LINK_TEXT: Readonly<Record<MainLinkState, string>> = {
 };
 
 /**
- * Returns the title of the pane a pop-out shows.
+ * Returns the title of the pane a pop-out shows. Panel titles and the
+ * chart fallback are English source text and translate with the active
+ * locale; the chart title itself is data and stays verbatim.
  * @param runtime Pop-out runtime.
  * @param target Pop-out target.
  * @return Title such as `BTCUSD 5m` or `Alerts`.
  */
 function paneTitle(runtime: TerminalRuntime, target: PopoutTarget): string {
   const {ref} = target;
-  if (ref.kind === 'panel') return PANEL_TITLES[ref.panelId] ?? ref.panelId;
+  if (ref.kind === 'panel') {
+    const known = PANEL_TITLES[ref.panelId];
+    return known ? translate(known) : ref.panelId;
+  }
   const chart = runtime.workspace
     .get()
     .charts.find(c => c.chart_id === ref.chartId);
-  return chart ? chartTitle(chart) : 'Chart';
+  return chart ? chartTitle(chart) : translate('Chart');
 }
 
 /**
@@ -103,17 +110,19 @@ function paneTitle(runtime: TerminalRuntime, target: PopoutTarget): string {
  * @return Window content, or a help page for an incomplete link.
  */
 export function PopoutApp(): ReactElement {
+  const {t} = useTranslation('shell');
   const [target] = useState(() => parsePopoutQuery(window.location.search));
   if (!target) {
     return (
       <main className="static-page">
-        <h1>This window link is incomplete</h1>
+        <h1>{t('This window link is incomplete')}</h1>
         <p>
-          Open panes in another window from the terminal: use the window button
-          in a chart header or panel.
+          {t(
+            'Open panes in another window from the terminal: use the window button in a chart header or panel.'
+          )}
         </p>
         <a className="j-btn j-btn--primary" href="/">
-          Open the terminal
+          {t('Open the terminal')}
         </a>
       </main>
     );
@@ -127,6 +136,7 @@ export function PopoutApp(): ReactElement {
  * @return Window frame.
  */
 function PopoutWindow({target}: {target: PopoutTarget}): ReactElement {
+  const {t} = useTranslation('shell');
   const linkRef = useRef<PopoutLink | null>(null);
   const [runtime] = useState(() =>
     createRuntime(composeFeatures, readConfig(), {
@@ -227,7 +237,7 @@ function PopoutWindow({target}: {target: PopoutTarget}): ReactElement {
         {target.ref.kind === 'chart' ? (
           <div className="popout__body popout__body--chart">
             <DrawingToolbar />
-            <main className="popout__main" aria-label="Chart">
+            <main className="popout__main" aria-label={t('Chart')}>
               {chartExists && chartId ? (
                 <PopoutChart chartId={chartId} />
               ) : (
@@ -236,7 +246,7 @@ function PopoutWindow({target}: {target: PopoutTarget}): ReactElement {
             </main>
             <SlotTabs
               slot="side-panel"
-              label="Side panel"
+              label={t('Side panel')}
               orientation="side"
               storagePrefix="joseph.popout.panel"
               defaultCollapsed
@@ -271,12 +281,15 @@ function PopoutWindow({target}: {target: PopoutTarget}): ReactElement {
  * @return Notice.
  */
 function MissingPane({onClose}: {onClose: () => void}): ReactElement {
+  const {t} = useTranslation('shell');
   return (
     <div className="j-empty popout__missing">
-      <strong>This chart is no longer in the workspace</strong>
-      <p>It was removed or the workspace was replaced in the main window.</p>
+      <strong>{t('This chart is no longer in the workspace')}</strong>
+      <p>
+        {t('It was removed or the workspace was replaced in the main window.')}
+      </p>
       <button type="button" className="j-btn" onClick={onClose}>
-        Close window
+        {t('Close window')}
       </button>
     </div>
   );
@@ -351,6 +364,7 @@ function PopoutBar({
   title: string;
 }): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const workspace = useStore(runtime.workspace);
   const theme = useStore(runtime.theme);
   const orderMode = useStore(runtime.orderMode);
@@ -358,10 +372,19 @@ function PopoutBar({
   const replayStates = useStore(runtime.replay);
   const linkState = useStore(link?.main ?? IDLE_LINK);
   const pending = useStore(link?.pending ?? IDLE_PENDING);
+  const stateText = t(LINK_TEXT[linkState]);
   const linkText =
     pending > 0 && linkState !== 'linked'
-      ? `${LINK_TEXT[linkState]} (${pending} change${pending === 1 ? '' : 's'} waiting)`
-      : LINK_TEXT[linkState];
+      ? pending === 1
+        ? t('{{state}} ({{count}} change waiting)', {
+            state: stateText,
+            count: pending,
+          })
+        : t('{{state}} ({{count}} changes waiting)', {
+            state: stateText,
+            count: pending,
+          })
+      : stateText;
   const chart = target.ref.kind === 'chart' ? activeChart(workspace) : null;
   const run = (id: string) =>
     void runtime.commands.execute(id).catch(() => undefined);
@@ -399,9 +422,12 @@ function PopoutBar({
           <button
             type="button"
             className="j-btn j-btn--ghost j-btn--icon"
-            aria-label="Bar replay"
+            aria-label={t('Bar replay')}
             aria-pressed={replayStates[chart.chart_id] !== undefined}
-            title={withShortcut('Bar replay', shortcut('chart.replay.toggle'))}
+            title={withShortcut(
+              t('Bar replay'),
+              shortcut('chart.replay.toggle')
+            )}
             onClick={() => void run('chart.replay.toggle')}
           >
             <History size={16} aria-hidden="true" />
@@ -416,22 +442,24 @@ function PopoutBar({
       )}
       <span
         className="j-badge"
-        title="Order mode of this window. It starts at Paper and is never copied from another window."
+        title={t(
+          'Order mode of this window. It starts at Paper and is never copied from another window.'
+        )}
         data-testid="order-mode"
       >
         {orderMode === 'PAPER'
-          ? 'Paper trading'
+          ? t('Paper trading')
           : orderMode === 'SHADOW'
-            ? 'Shadow mode'
-            : 'Live trading'}
+            ? t('Shadow mode')
+            : t('Live trading')}
       </span>
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon"
         aria-label={
           theme === 'dark'
-            ? 'Switch to daylight theme'
-            : 'Switch to night theme'
+            ? t('Switch to daylight theme')
+            : t('Switch to night theme')
         }
         onClick={() => void run('theme.toggle')}
       >
@@ -445,14 +473,16 @@ function PopoutBar({
         type="button"
         className="j-btn j-btn--sm"
         data-testid="popout-bring-back"
-        title="Close this window and show the pane in the main window again"
+        title={t(
+          'Close this window and show the pane in the main window again'
+        )}
         onClick={() => {
           if (link) link.bringBack();
           else window.close();
         }}
       >
         <PanelTopClose size={14} aria-hidden="true" />
-        Bring back
+        {t('Bring back')}
       </button>
     </header>
   );

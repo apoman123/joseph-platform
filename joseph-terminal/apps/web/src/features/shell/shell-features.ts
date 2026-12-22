@@ -23,6 +23,7 @@ import {
 } from '@joseph/terminal-shell';
 import type {TerminalRuntime} from '../../composition/runtime';
 import type {WebFeature} from '../../shell/react-bindings';
+import {translate} from '@joseph/i18n';
 import {shellManifest} from './manifest';
 import {
   WORKSPACE_FILE_NAME,
@@ -90,7 +91,7 @@ async function copyShareLink(
     notifier.notify(done, 'success');
   } catch {
     notifier.notify(
-      'Copy failed. Allow clipboard access and try again.',
+      translate('Copy failed. Allow clipboard access and try again.'),
       'error'
     );
   }
@@ -235,7 +236,9 @@ export function workspaceFeature(runtime: TerminalRuntime): WebFeature {
           copyShareLink(
             ctx.notifier,
             `${window.location.origin}${window.location.pathname}#ws=${encodeShareLink(runtime.workspace.get())}`,
-            `Share link copied. ${SHARE_LINK_CONTENTS}`
+            translate('Share link copied. {{contents}}', 'shell', {
+              contents: translate(SHARE_LINK_CONTENTS),
+            })
           ),
       });
       if (runtime.desktop) {
@@ -246,7 +249,11 @@ export function workspaceFeature(runtime: TerminalRuntime): WebFeature {
             copyShareLink(
               ctx.notifier,
               desktopShareLink(encodeShareLink(runtime.workspace.get())),
-              `Desktop link copied; it opens in the Joseph desktop app. ${SHARE_LINK_CONTENTS}`
+              translate(
+                'Desktop link copied; it opens in the Joseph desktop app. {{contents}}',
+                'shell',
+                {contents: translate(SHARE_LINK_CONTENTS)}
+              )
             ),
         });
       }

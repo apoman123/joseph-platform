@@ -32,6 +32,8 @@ import {
   useState,
   type ReactElement,
 } from 'react';
+import {useTranslation} from 'react-i18next';
+import {translate} from '@joseph/i18n';
 import {startMainDetach} from '../composition/detach';
 import {composeFeatures} from '../composition/features';
 import {createRuntime, type TerminalRuntime} from '../composition/runtime';
@@ -73,7 +75,9 @@ function importShareLink(runtime: TerminalRuntime): void {
   history.replaceState(null, '', window.location.pathname);
   if (!result.ok) {
     runtime.notifier.notify(
-      `The shared workspace couldn’t be opened: ${result.error}`,
+      translate('The shared workspace couldn’t be opened: {{error}}', 'shell', {
+        error: result.error,
+      }),
       'error'
     );
     return;
@@ -86,7 +90,7 @@ function importShareLink(runtime: TerminalRuntime): void {
     },
   });
   runtime.notifier.notify(
-    'Opened the shared workspace. Your drawings were not changed.',
+    translate('Opened the shared workspace. Your drawings were not changed.'),
     'success'
   );
 }
@@ -97,6 +101,7 @@ function importShareLink(runtime: TerminalRuntime): void {
  */
 export function TerminalApp(): ReactElement {
   const [runtime] = useState(() => createRuntime(composeFeatures));
+  const {t} = useTranslation('shell');
   const theme = useStore(runtime.theme);
   const workspace = useStore(runtime.workspace);
   const workspaceId = workspace.workspace_id;
@@ -212,7 +217,7 @@ export function TerminalApp(): ReactElement {
           <main
             key={workspaceId}
             className="terminal__charts"
-            aria-label="Charts"
+            aria-label={t('Charts')}
             data-workspace={workspaceId}
             inert={overview}
           >
@@ -224,10 +229,10 @@ export function TerminalApp(): ReactElement {
             <section
               ref={overviewRegion}
               className="terminal__overview"
-              aria-label="Market overview"
+              aria-label={t('Market overview')}
               tabIndex={-1}
             >
-              <SlotBoundary name="Market overview">
+              <SlotBoundary name={t('Market overview')}>
                 <Heatmap
                   chart={activeChart(workspace)}
                   active
@@ -237,10 +242,14 @@ export function TerminalApp(): ReactElement {
               </SlotBoundary>
             </section>
           )}
-          <SlotTabs slot="side-panel" label="Side panel" orientation="side" />
+          <SlotTabs
+            slot="side-panel"
+            label={t('Side panel')}
+            orientation="side"
+          />
           <SlotTabs
             slot="bottom-panel"
-            label="Bottom panel"
+            label={t('Bottom panel')}
             orientation="bottom"
           />
         </div>

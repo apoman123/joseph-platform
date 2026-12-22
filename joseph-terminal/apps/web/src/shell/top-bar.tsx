@@ -17,6 +17,7 @@
 
 'use client';
 import type {ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {
   type ChartType,
   type LayoutId,
@@ -140,6 +141,7 @@ export function worstFeedState(
  */
 export function TopBar(): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const workspace = useStore(runtime.workspace);
   const theme = useStore(runtime.theme);
   const orderMode = useStore(runtime.orderMode);
@@ -165,7 +167,7 @@ export function TopBar(): ReactElement {
         <span className="brand__word">Joseph</span>
       </div>
       {heatmap && !overview ? (
-        <strong>Heatmap</strong>
+        <strong>{t('Heatmap')}</strong>
       ) : (
         <InstrumentSelector
           instrumentId={chart.instrument_id}
@@ -191,7 +193,7 @@ export function TopBar(): ReactElement {
           <TimeframeControl chart={chart} />
           <span className="topbar__divider" aria-hidden="true" />
           <label className="sr-only" htmlFor="chart-type">
-            Chart style
+            {t('Chart style')}
           </label>
           <select
             id="chart-type"
@@ -208,7 +210,7 @@ export function TopBar(): ReactElement {
           >
             {CHART_TYPES.map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </select>
@@ -224,7 +226,7 @@ export function TopBar(): ReactElement {
             <PointFigureFields chart={chart} />
           )}
           <label className="sr-only" htmlFor="price-scale">
-            Price scale
+            {t('Price scale')}
           </label>
           <select
             id="price-scale"
@@ -241,7 +243,7 @@ export function TopBar(): ReactElement {
           >
             {SCALES.map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </select>
@@ -253,11 +255,11 @@ export function TopBar(): ReactElement {
           id={MARKET_OVERVIEW_TRIGGER}
           type="button"
           className="j-btn j-btn--ghost j-btn--icon"
-          aria-label="Market overview"
+          aria-label={t('Market overview')}
           aria-keyshortcuts={shortcut(TOGGLE_MARKET_OVERVIEW)}
           aria-pressed={overview}
           title={withShortcut(
-            'Market overview',
+            t('Market overview'),
             shortcut(TOGGLE_MARKET_OVERVIEW)
           )}
           onClick={() => void run(TOGGLE_MARKET_OVERVIEW)}
@@ -266,18 +268,22 @@ export function TopBar(): ReactElement {
         </button>
       )}
       <Popover
-        ariaLabel="Chart layout"
+        ariaLabel={t('Chart layout')}
         testId="layout-menu"
         label={
           <>
             <LayoutGrid size={16} aria-hidden="true" />
-            <span>Layout</span>
+            <span>{t('Layout')}</span>
           </>
         }
       >
         {close => (
           <div className="layout-menu">
-            <div className="layout-menu__grid" role="group" aria-label="Layout">
+            <div
+              className="layout-menu__grid"
+              role="group"
+              aria-label={t('Layout')}
+            >
               {LAYOUTS.map(([layout, label, layoutIcon]) => {
                 const LayoutIcon = layoutIcon;
                 return (
@@ -285,8 +291,8 @@ export function TopBar(): ReactElement {
                     key={layout}
                     type="button"
                     className="j-btn j-btn--icon"
-                    aria-label={label}
-                    title={label}
+                    aria-label={t(label)}
+                    title={t(label)}
                     aria-pressed={workspace.layout === layout}
                     data-testid={`layout-${layout}`}
                     onClick={() => {
@@ -300,7 +306,7 @@ export function TopBar(): ReactElement {
               })}
             </div>
             <div className="j-menu__sep" />
-            <p className="layers-menu__note">Keep charts in step</p>
+            <p className="layers-menu__note">{t('Keep charts in step')}</p>
             {(
               ['crosshair', 'instrument', 'timeframe', 'viewport'] as const
             ).map(key => (
@@ -317,7 +323,7 @@ export function TopBar(): ReactElement {
                     })
                   }
                 />
-                Sync {key}
+                {t('Sync {{key}}', {key})}
               </label>
             ))}
           </div>
@@ -326,8 +332,8 @@ export function TopBar(): ReactElement {
       {!heatmap && !overview && (
         <>
           <Popover
-            ariaLabel="Compare symbols"
-            triggerLabel="Compare symbols"
+            ariaLabel={t('Compare symbols')}
+            triggerLabel={t('Compare symbols')}
             testId="compare-menu"
             className="j-btn j-btn--ghost j-btn--icon"
             label={<GitCompareArrows size={16} aria-hidden="true" />}
@@ -335,8 +341,8 @@ export function TopBar(): ReactElement {
             {() => <CompareMenu chart={chart} />}
           </Popover>
           <Popover
-            ariaLabel="Chart templates"
-            triggerLabel="Chart templates"
+            ariaLabel={t('Chart templates')}
+            triggerLabel={t('Chart templates')}
             testId="templates-menu"
             label={<LayoutTemplate size={16} aria-hidden="true" />}
             className="j-btn j-btn--ghost j-btn--icon"
@@ -346,9 +352,12 @@ export function TopBar(): ReactElement {
           <button
             type="button"
             className="j-btn j-btn--ghost j-btn--icon"
-            aria-label="Bar replay"
+            aria-label={t('Bar replay')}
             aria-pressed={replaying}
-            title={withShortcut('Bar replay', shortcut('chart.replay.toggle'))}
+            title={withShortcut(
+              t('Bar replay'),
+              shortcut('chart.replay.toggle')
+            )}
             data-testid="replay-toggle"
             onClick={() => void run('chart.replay.toggle')}
           >
@@ -357,8 +366,8 @@ export function TopBar(): ReactElement {
           <button
             type="button"
             className="j-btn j-btn--ghost j-btn--icon"
-            aria-label="Chart settings"
-            title="Chart settings"
+            aria-label={t('Chart settings')}
+            title={t('Chart settings')}
             data-testid="chart-settings-open"
             onClick={() => void openChartSettings(runtime)}
           >
@@ -367,8 +376,8 @@ export function TopBar(): ReactElement {
           <button
             type="button"
             className="j-btn j-btn--ghost j-btn--icon"
-            aria-label="Download chart screenshot"
-            title={withShortcut('Screenshot', shortcut('chart.screenshot'))}
+            aria-label={t('Download chart screenshot')}
+            title={withShortcut(t('Screenshot'), shortcut('chart.screenshot'))}
             data-testid="screenshot"
             onClick={() => void run('chart.screenshot')}
           >
@@ -384,22 +393,24 @@ export function TopBar(): ReactElement {
       )}
       <span
         className={`j-badge ${orderMode === 'LIVE' ? 'j-badge--ask' : ''}`}
-        title="Order mode. Live trading stays off until the execution engine reports it is available and you consent."
+        title={t(
+          'Order mode. Live trading stays off until the execution engine reports it is available and you consent.'
+        )}
         data-testid="order-mode"
       >
         {orderMode === 'PAPER'
-          ? 'Paper trading'
+          ? t('Paper trading')
           : orderMode === 'SHADOW'
-            ? 'Shadow mode'
-            : 'Live trading'}
+            ? t('Shadow mode')
+            : t('Live trading')}
       </span>
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon"
         aria-label={
           theme === 'dark'
-            ? 'Switch to daylight theme'
-            : 'Switch to night theme'
+            ? t('Switch to daylight theme')
+            : t('Switch to night theme')
         }
         data-testid="theme-toggle"
         onClick={() => void run('theme.toggle')}
@@ -414,8 +425,8 @@ export function TopBar(): ReactElement {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon"
-        aria-label="Keyboard shortcuts"
-        title="Keyboard shortcuts"
+        aria-label={t('Keyboard shortcuts')}
+        title={t('Keyboard shortcuts')}
         data-testid="keyboard-shortcuts-trigger"
         onClick={() => void run(KEYBOARD_SETTINGS_COMMAND)}
       >
@@ -424,7 +435,7 @@ export function TopBar(): ReactElement {
       <button
         type="button"
         className="j-btn j-btn--ghost palette-trigger"
-        aria-label="Open command palette"
+        aria-label={t('Open command palette')}
         data-testid="palette-trigger"
         onClick={() => void run('palette.open')}
       >

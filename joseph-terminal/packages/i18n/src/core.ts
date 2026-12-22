@@ -79,13 +79,15 @@ export function getSharedI18n(): i18n {
  * Translates a key with the shared instance, for non-React code.
  * @param key English source text (the key).
  * @param namespace Namespace to read; the shell namespace by default.
+ * @param vars Interpolation variables for `{{name}}` placeholders.
  * @return The translated text, or the key when it is missing.
  */
 export function translate(
   key: string,
-  namespace: string = DEFAULT_NAMESPACE
+  namespace: string = DEFAULT_NAMESPACE,
+  vars?: Record<string, unknown>
 ): string {
-  return getSharedI18n().t(key, {ns: namespace});
+  return getSharedI18n().t(key, {ns: namespace, ...vars});
 }
 
 /**
