@@ -48,6 +48,7 @@
 mod chart;
 mod client;
 pub mod corporate;
+pub mod fundamentals;
 pub mod overview;
 pub mod symbols;
 
@@ -226,6 +227,9 @@ struct Inner {
     clock: Arc<dyn Clock>,
     /// Daily plans by instrument.
     plans: Mutex<HashMap<Instrument, Arc<DailyPlan>>>,
+    /// Delayed fundamentals board sharing this source's client, throttle
+    /// and six-hour cache.
+    fundamentals: Arc<fundamentals::YahooFundamentals>,
 }
 
 /// Yahoo history and polled updates for Nasdaq, NYSE, Cboe BZX and NSE
@@ -247,11 +251,16 @@ impl Yahoo {
 
     /// Builds a source over an existing `client`.
     fn with_client(client: Arc<Client>, clock: Arc<dyn Clock>) -> Self {
+        let fundamentals = Arc::new(fundamentals::YahooFundamentals::new(
+            client.clone(),
+            clock.clone(),
+        ));
         Self {
             inner: Arc::new(Inner {
                 client,
                 clock,
                 plans: Mutex::default(),
+                fundamentals,
             }),
             poll_interval: DEFAULT_POLL_INTERVAL,
         }
@@ -260,6 +269,12 @@ impl Yahoo {
     /// Returns the overview boards sharing this source's client and throttle.
     pub fn overview(&self) -> overview::YahooOverview {
         overview::YahooOverview::new(self.inner.client.clone(), self.inner.clock.clone())
+    }
+
+    /// Returns the delayed fundamentals board sharing this source's
+    /// client, throttle and six-hour cache.
+    pub fn fundamentals(&self) -> Arc<fundamentals::YahooFundamentals> {
+        self.inner.fundamentals.clone()
     }
 
     /// Returns the latest batch quotes of `instruments` by instrument, read

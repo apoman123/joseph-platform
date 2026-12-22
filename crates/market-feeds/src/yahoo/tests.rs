@@ -47,6 +47,8 @@ struct Mock {
     sessions: AtomicUsize,
     /// Batch-quote requests answered.
     quotes: AtomicUsize,
+    /// quoteSummary requests answered.
+    summaries: AtomicUsize,
     /// Answer every chart request with HTTP 429.
     throttle: std::sync::atomic::AtomicBool,
 }
@@ -108,6 +110,127 @@ async fn quote(
         })
         .collect();
     Json(json!({"quoteResponse": {"result": rows, "error": null}})).into_response()
+}
+
+/// Answers synthetic quoteSummary boards per ticker: a full US board, an
+/// INR listing whose financials are reported in dollars, a board without
+/// a float, a float above the share count, and a null board for a symbol
+/// Yahoo does not answer. Refuses the first session's crumb like the
+/// quote route.
+async fn summary(
+    State(mock): State<Arc<Mock>>,
+    headers: HeaderMap,
+    Path(ticker): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    mock.summaries
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if mock.throttle.load(std::sync::atomic::Ordering::Relaxed) {
+        return (StatusCode::TOO_MANY_REQUESTS, "Too Many Requests").into_response();
+    }
+    let cookie = headers
+        .get(header::COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    // Any session from the second on answers, like Yahoo: only the first
+    // session's cookie and crumb are refused, so a renewed pair works
+    // even when two requests renew at once.
+    let crumb = query.get("crumb").map(String::as_str).unwrap_or_default();
+    let served = cookie
+        .strip_prefix("A1=s")
+        .and_then(|n| n.parse::<usize>().ok())
+        .is_some_and(|n| n >= 2 && crumb == format!("c{n}"));
+    if !served {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"quoteSummary": {"error": {"code": "Unauthorized"}, "result": null}})),
+        )
+            .into_response();
+    }
+    Json(summary_board(&ticker)).into_response()
+}
+
+/// Synthetic quoteSummary bodies per ticker, in Yahoo's wire shapes:
+/// `{"raw": …, "fmt": …}` wrappers on the US board, bare numbers on the
+/// rest. Every value is a synthetic shape sample, not Yahoo data.
+fn summary_board(ticker: &str) -> Value {
+    match ticker {
+        // An INR listing whose statement figures Yahoo reports in dollars:
+        // the implied rate 4e12 / 25 / 2e9 = 80 converts them, and the
+        // board recomputes EV/EBITDA instead of Yahoo's mixed 1560.
+        "RELIANCE.NS" => json!({
+            "quoteSummary": {"result": [{
+                "price": {"marketCap": 4_000_000_000_000_i64, "regularMarketPrice": 12_500.0, "currency": "INR"},
+                "summaryDetail": {"trailingPE": 25.0},
+                "defaultKeyStatistics": {
+                    "sharesOutstanding": 320_000_000,
+                    "floatShares": 140_000_000,
+                    "enterpriseValue": 3_900_000_000_000_i64,
+                    "enterpriseToEbitda": 1560.0,
+                    "netIncomeToCommon": 2_000_000_000
+                },
+                "financialData": {
+                    "ebitda": 2_500_000_000_i64,
+                    "totalRevenue": 18_750_000_000_i64,
+                    "revenueGrowth": 0.081,
+                    "grossMargins": 0.27,
+                    "ebitdaMargins": 0.14,
+                    "operatingMargins": 0.11,
+                    "profitMargins": 0.097,
+                    "financialCurrency": "USD"
+                }
+            }]}
+        }),
+        // A board Yahoo does not answer.
+        "GONE.NS" => json!({
+            "quoteSummary": {
+                "result": null,
+                "error": {"code": "Not Found", "description": "Quote not found for ticker: GONE"}
+            }
+        }),
+        // The US board without its float, and with a float above the
+        // share count.
+        "NOFLOAT.NS" | "OVERFLOAT.NS" => {
+            let mut board = summary_board("EXMP");
+            let statistics = board["quoteSummary"]["result"][0]["defaultKeyStatistics"]
+                .as_object_mut()
+                .unwrap();
+            if ticker == "NOFLOAT.NS" {
+                statistics.remove("floatShares");
+            } else {
+                statistics["sharesOutstanding"] = json!(100_000_000);
+                statistics["floatShares"] = json!(120_000_000);
+            }
+            board
+        }
+        _ => json!({
+            "quoteSummary": {"result": [{
+                "price": {
+                    "marketCap": {"raw": 2_000_000_000_000_i64, "fmt": "2T"},
+                    "regularMarketPrice": {"raw": 100.0, "fmt": "100.00"},
+                    "currency": "USD"
+                },
+                "summaryDetail": {"trailingPE": {"raw": 25.0, "fmt": "25.00"}},
+                "defaultKeyStatistics": {
+                    "sharesOutstanding": {"raw": 20_000_000_000_i64},
+                    "floatShares": {"raw": 18_000_000_000_i64},
+                    "enterpriseValue": {"raw": 2_100_000_000_000_i64},
+                    "enterpriseToEbitda": {"raw": 18.5},
+                    "netIncomeToCommon": {"raw": 80_000_000_000_i64}
+                },
+                "financialData": {
+                    "ebitda": {"raw": 113_513_513_513_i64},
+                    "totalRevenue": {"raw": 400_000_000_000_i64},
+                    "revenueGrowth": {"raw": 0.12},
+                    "grossMargins": {"raw": 0.42},
+                    "ebitdaMargins": {"raw": 0.28},
+                    "operatingMargins": {"raw": 0.19},
+                    "profitMargins": {"raw": 0.15},
+                    "financialCurrency": "USD"
+                }
+            }]}
+        }),
+    }
 }
 
 /// Synthetic daily closes: a year ago, the prior year end, a month, a week,
@@ -274,6 +397,7 @@ async fn mock() -> (Arc<Mock>, String) {
         .route("/v7/finance/quote", get(quote))
         .route("/v8/finance/spark", get(spark))
         .route("/v8/finance/chart/{ticker}", get(chart))
+        .route("/v10/finance/quoteSummary/{ticker}", get(summary))
         .route("/sp500.csv", get(sp500_list))
         .with_state(state.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -647,4 +771,201 @@ fn yahoo_is_off_by_default() {
     assert!(read(Some(" TRUE ")));
     assert!(read(Some("1")));
     assert_eq!(YahooConfig::default(), YahooConfig { enabled: false });
+}
+
+/// Parses `text` as an optional expected decimal.
+fn dec(text: &str) -> Option<Decimal> {
+    Some(text.parse().unwrap())
+}
+
+/// A full US board parses into every published figure.
+#[tokio::test]
+async fn fundamentals_parse_a_full_us_board() {
+    let (_mock, origin) = mock().await;
+    let source = yahoo(&origin, ms("2026-06-10T16:00:00Z"));
+    let board = source.fundamentals();
+    let instrument: Instrument = "nasdaq:stock:EXMP".parse().unwrap();
+    let results = board.fundamentals(std::slice::from_ref(&instrument)).await;
+    let values = results[&instrument].clone().unwrap();
+    assert_eq!(values.currency.as_deref(), Some("USD"));
+    assert_eq!(values.financial_currency.as_deref(), Some("USD"));
+    assert_eq!(values.market_cap, dec("2000000000000"));
+    assert_eq!(values.price, dec("100"));
+    assert_eq!(values.shares_outstanding, dec("20000000000"));
+    assert_eq!(values.float_shares, dec("18000000000"));
+    assert_eq!(values.trailing_pe, dec("25"));
+    assert_eq!(values.enterprise_value, dec("2100000000000"));
+    assert_eq!(values.ev_ebitda, dec("18.5"));
+    assert_eq!(values.ebitda, dec("113513513513"));
+    assert_eq!(values.revenue, dec("400000000000"));
+    assert_eq!(values.revenue_growth, dec("0.12"));
+    assert_eq!(values.gross_margin, dec("0.42"));
+    assert_eq!(values.ebitda_margin, dec("0.28"));
+    assert_eq!(values.operating_margin, dec("0.19"));
+    assert_eq!(values.profit_margin, dec("0.15"));
+    assert_eq!(values.net_income, dec("80000000000"));
+    assert_eq!(values.as_of_ms, ms("2026-06-10T16:00:00Z"));
+}
+
+/// An INR listing's dollar financials convert at the implied rate, and
+/// the board recomputes EV/EBITDA instead of Yahoo's mixed-currency one.
+#[tokio::test]
+async fn fundamentals_convert_statement_figures_at_the_implied_rate() {
+    let (_mock, origin) = mock().await;
+    let source = yahoo(&origin, ms("2026-06-10T16:00:00Z"));
+    let board = source.fundamentals();
+    let instrument: Instrument = "nse:stock:RELIANCE".parse().unwrap();
+    let results = board.fundamentals(std::slice::from_ref(&instrument)).await;
+    let values = results[&instrument].clone().unwrap();
+    assert_eq!(values.currency.as_deref(), Some("INR"));
+    assert_eq!(values.financial_currency.as_deref(), Some("USD"));
+    assert_eq!(values.market_cap, dec("4000000000000"));
+    assert_eq!(values.price, dec("12500"));
+    assert_eq!(values.shares_outstanding, dec("320000000"));
+    assert_eq!(values.float_shares, dec("140000000"));
+    assert_eq!(values.trailing_pe, dec("25"));
+    assert_eq!(values.ebitda, dec("200000000000"));
+    assert_eq!(values.revenue, dec("1500000000000"));
+    assert_eq!(values.net_income, dec("160000000000"));
+    // Yahoo's own 1560 mixes the two currencies; the board recomputes
+    // 3.9e12 / (2.5e9 * 80) = 19.5.
+    assert_eq!(values.ev_ebitda, dec("19.5"));
+    assert_eq!(values.revenue_growth, dec("0.081"));
+    assert_eq!(values.gross_margin, dec("0.27"));
+    assert_eq!(values.ebitda_margin, dec("0.14"));
+    assert_eq!(values.operating_margin, dec("0.11"));
+    assert_eq!(values.profit_margin, dec("0.097"));
+}
+
+/// A missing float stays missing and a float above the share count is
+/// rejected; the rest of both boards still parses.
+#[tokio::test]
+async fn fundamentals_reject_an_implausible_float() {
+    let (_mock, origin) = mock().await;
+    let source = yahoo(&origin, ms("2026-06-10T16:00:00Z"));
+    let board = source.fundamentals();
+    let missing: Instrument = "nse:stock:NOFLOAT".parse().unwrap();
+    let above: Instrument = "nse:stock:OVERFLOAT".parse().unwrap();
+    let results = board.fundamentals(&[missing.clone(), above.clone()]).await;
+    assert!(results[&missing].as_ref().unwrap().float_shares.is_none());
+    assert!(results[&above].as_ref().unwrap().float_shares.is_none());
+    assert_eq!(
+        results[&missing].as_ref().unwrap().shares_outstanding,
+        dec("20000000000")
+    );
+    assert_eq!(
+        results[&above].as_ref().unwrap().shares_outstanding,
+        dec("100000000")
+    );
+}
+
+/// A null board is that symbol's error, never a batch failure.
+#[tokio::test]
+async fn fundamentals_answer_a_null_board_with_an_error() {
+    let (_mock, origin) = mock().await;
+    let source = yahoo(&origin, ms("2026-06-10T16:00:00Z"));
+    let board = source.fundamentals();
+    let gone: Instrument = "nse:stock:GONE".parse().unwrap();
+    let kept: Instrument = "nasdaq:stock:EXMP".parse().unwrap();
+    let results = board.fundamentals(&[gone.clone(), kept.clone()]).await;
+    assert!(matches!(
+        results[&gone],
+        Err(MarketError::NotFound(message)) if message.contains("no fundamentals")
+    ));
+    assert!(results[&kept].is_ok());
+}
+
+/// A venue Yahoo does not serve is that symbol's error, and it never
+/// reaches the network.
+#[tokio::test]
+async fn fundamentals_answer_an_unserved_venue_with_an_error() {
+    let (mock, origin) = mock().await;
+    let source = yahoo(&origin, ms("2026-06-10T16:00:00Z"));
+    let board = source.fundamentals();
+    let instrument: Instrument = "binance:perp:BTCUSDT".parse().unwrap();
+    let results = board.fundamentals(std::slice::from_ref(&instrument)).await;
+    assert!(matches!(
+        results[&instrument],
+        Err(MarketError::InvalidRequest(_))
+    ));
+    assert_eq!(mock.summaries.load(std::sync::atomic::Ordering::Relaxed), 0);
+}
+
+/// The first summary request is refused and one new session answers it.
+#[tokio::test]
+async fn fundamentals_renew_a_refused_session_once() {
+    let (mock, origin) = mock().await;
+    let source = yahoo(&origin, ms("2026-06-10T16:00:00Z"));
+    let board = source.fundamentals();
+    let instrument: Instrument = "nasdaq:stock:EXMP".parse().unwrap();
+    let results = board.fundamentals(std::slice::from_ref(&instrument)).await;
+    assert!(results[&instrument].is_ok());
+    assert_eq!(mock.sessions.load(std::sync::atomic::Ordering::Relaxed), 2);
+    assert_eq!(mock.summaries.load(std::sync::atomic::Ordering::Relaxed), 2);
+}
+
+/// A throttled batch is a RateLimited result and the pause stops further
+/// requests without answering them.
+#[tokio::test]
+async fn fundamentals_throttle_pauses_the_board() {
+    let (mock, origin) = mock().await;
+    mock.throttle
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let source = yahoo(&origin, ms("2026-06-10T16:00:00Z"));
+    let board = source.fundamentals();
+    let instrument: Instrument = "nasdaq:stock:EXMP".parse().unwrap();
+    let results = board.fundamentals(std::slice::from_ref(&instrument)).await;
+    assert!(matches!(
+        results[&instrument],
+        Err(MarketError::RateLimited)
+    ));
+    let answered = mock.summaries.load(std::sync::atomic::Ordering::Relaxed);
+    let other: Instrument = "nasdaq:stock:OTHER".parse().unwrap();
+    let paused = board.fundamentals(std::slice::from_ref(&other)).await;
+    assert!(matches!(paused[&other], Err(MarketError::RateLimited)));
+    assert_eq!(
+        mock.summaries.load(std::sync::atomic::Ordering::Relaxed),
+        answered
+    );
+}
+
+/// A cached board answers immediately and refreshes behind it once stale.
+#[tokio::test]
+async fn fundamentals_serve_stale_then_refresh() {
+    let (mock, origin) = mock().await;
+    let now = ms("2026-06-10T16:00:00Z");
+    let clock = Arc::new(ManualClock(AtomicU64::new(now)));
+    let source = Yahoo::new(endpoints(&origin), clock.clone()).unwrap();
+    let board = source.fundamentals();
+    let instrument: Instrument = "nasdaq:stock:EXMP".parse().unwrap();
+    let first = board.fundamentals(std::slice::from_ref(&instrument)).await;
+    assert_eq!(first[&instrument].as_ref().unwrap().as_of_ms, now);
+    // Within the TTL the cache answers without a request.
+    clock.0.store(
+        now + fundamentals::FUNDAMENTALS_TTL_MS - 1,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    let second = board.fundamentals(std::slice::from_ref(&instrument)).await;
+    assert_eq!(second[&instrument].as_ref().unwrap().as_of_ms, now);
+    assert_eq!(mock.summaries.load(std::sync::atomic::Ordering::Relaxed), 2);
+    // Past the TTL the stale entry answers while its replacement loads.
+    clock.0.store(
+        now + fundamentals::FUNDAMENTALS_TTL_MS,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    let stale = board.fundamentals(std::slice::from_ref(&instrument)).await;
+    assert_eq!(stale[&instrument].as_ref().unwrap().as_of_ms, now);
+    // Let the background refresh land.
+    for _ in 0..200 {
+        if mock.summaries.load(std::sync::atomic::Ordering::Relaxed) >= 3 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    assert_eq!(mock.summaries.load(std::sync::atomic::Ordering::Relaxed), 3);
+    let fresh = board.fundamentals(std::slice::from_ref(&instrument)).await;
+    assert_eq!(
+        fresh[&instrument].as_ref().unwrap().as_of_ms,
+        now + fundamentals::FUNDAMENTALS_TTL_MS
+    );
 }

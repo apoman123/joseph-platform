@@ -11,6 +11,7 @@ pub mod backtests;
 pub mod calendars;
 pub mod candles;
 pub mod error;
+pub mod fundamentals;
 pub mod ids;
 pub mod instruments;
 pub mod market_intel;
@@ -83,6 +84,10 @@ pub struct V1Options {
     /// Market-intel services (licensed news, US options and extended
     /// hours, the pulse's CoinGecko source), when configured.
     pub market_intel: Option<Arc<market_intel::MarketIntel>>,
+    /// The delayed fundamentals board, when a provider is configured:
+    /// Yahoo's quoteSummary source or the demo venue's synthetic rows.
+    /// Without one, `/v1/fundamentals` answers its 503.
+    pub fundamentals: Option<Arc<fundamentals::FundamentalsService>>,
     /// MCP connection grants, when a database is configured.
     pub mcp_connections: Option<Arc<crate::mcp::connections::Authority>>,
     /// Terminal browser-control session hub, when configured.
@@ -114,6 +119,7 @@ impl Default for V1Options {
             groups: None,
             heatmap: None,
             market_intel: None,
+            fundamentals: None,
             mcp_connections: None,
             terminal_sessions: None,
         }
@@ -180,6 +186,8 @@ pub struct V1 {
     pub heatmap: Option<Arc<crate::heatmap::HeatmapService>>,
     /// Market-intel services, when configured.
     pub market_intel: Option<Arc<market_intel::MarketIntel>>,
+    /// The delayed fundamentals board, when configured.
+    pub fundamentals: Option<Arc<fundamentals::FundamentalsService>>,
     /// MCP connection grants, when configured.
     pub mcp_connections: Option<Arc<crate::mcp::connections::Authority>>,
     /// Terminal browser-control session hub, when configured.
@@ -229,6 +237,7 @@ impl V1 {
             groups: options.groups,
             heatmap: options.heatmap,
             market_intel: options.market_intel,
+            fundamentals: options.fundamentals,
             mcp_connections: options.mcp_connections,
             terminal_sessions: options.terminal_sessions,
         })

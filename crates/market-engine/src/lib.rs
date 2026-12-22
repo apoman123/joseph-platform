@@ -225,6 +225,7 @@ pub fn app_with(
         .merge(api::multi_backtests::routes())
         .merge(api::backtest_analytics::routes())
         .merge(api::market_intel::routes())
+        .merge(api::fundamentals::routes())
         .merge(groups::routes())
         .merge(heatmap::routes())
         .merge(mcp::routes())

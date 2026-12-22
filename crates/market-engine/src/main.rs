@@ -33,6 +33,7 @@ use joseph_market_engine::{
     api::{
         V1Options,
         auth::{AuthPolicy, Authenticator, StaticTokens},
+        fundamentals::FundamentalsService,
         instruments::{CatalogDirectory, InstrumentDirectory, Listing, StaticDirectory},
         venues::VenueStatusPort,
     },
@@ -143,6 +144,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     let mut overview = None;
     let mut yahoo_overview: Option<Arc<YahooOverview>> = None;
+    let mut fundamentals_service: Option<Arc<FundamentalsService>> = None;
     let mut books = None;
     let mut tickers = Vec::new();
     let mut venues = vec![Venue::Binance];
@@ -224,6 +226,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 let yahoo = if yahoo_enabled {
                     let yahoo = Arc::new(Yahoo::new(YahooEndpoints::default(), clock.clone())?);
                     yahoo_overview = Some(Arc::new(yahoo.overview()));
+                    // A keyed or licensed provider would win over Yahoo
+                    // here when one is configured; until then the delayed
+                    // fundamentals board is Yahoo's.
+                    fundamentals_service =
+                        Some(Arc::new(FundamentalsService::yahoo(yahoo.fundamentals())));
                     Some(yahoo)
                 } else {
                     None
@@ -276,6 +283,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 return Err("JOSEPH_RUST_SOURCE must be fixture, mock, binance or live".into());
             }
         };
+    // Demo and fixture runs serve deterministic synthetic fundamentals so
+    // demos and e2e work without the Yahoo switch.
+    if fixture && fundamentals_service.is_none() {
+        fundamentals_service = Some(Arc::new(FundamentalsService::demo()));
+    }
     // Shared by the market, which checks each adjusted basis, and the
     // cache, which keys adjusted bars by the epoch of that basis.
     let bases = Arc::new(BasisTracker::new());
@@ -546,6 +558,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 heatmap_entitlements,
             ),
         )),
+        // The delayed fundamentals board: Yahoo when the switch is on,
+        // the demo venue's synthetic rows in demo and fixture runs, and
+        // the 503 otherwise.
+        fundamentals: fundamentals_service,
         ..V1Options::default()
     };
     let mut market = Market::new(provider, clock.clone()).with_bases(bases);
