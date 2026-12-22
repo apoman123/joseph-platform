@@ -190,6 +190,20 @@ pub enum BuildError {
         /// Tail of the compiler output.
         log: String,
     },
+    /// The shipped guest lockfile template is stale: the dependency set
+    /// changed under it, so `--locked` refused the build.
+    #[error(
+        "the guest lockfile template is stale: the joseph-script-sdk dependency set \
+         changed under it, so `--locked` refused the build\nregenerate it with \
+         `{command}` (the procedure: the script-runner sandbox module docs)\n\
+         cargo said:\n{log}"
+    )]
+    StaleLockfile {
+        /// The regeneration command, quoted from the sandbox module.
+        command: &'static str,
+        /// Tail of the cargo output.
+        log: String,
+    },
     /// Compilation failed.
     #[error("the guest failed to build (exit status {status}):\n{log}")]
     Failed {
@@ -227,7 +241,7 @@ struct Target {
 }
 
 /// Returns at most the last [`MAX_LOG_BYTES`] of `log`.
-fn tail(log: &str) -> String {
+pub(crate) fn tail(log: &str) -> String {
     let start = log.len().saturating_sub(MAX_LOG_BYTES);
     let start = (start..=log.len())
         .find(|index| log.is_char_boundary(*index))

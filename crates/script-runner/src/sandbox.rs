@@ -4,11 +4,11 @@
 //! Wasm module under wall-clock, CPU, memory and size bounds.
 //!
 //! The build mirrors [`crate::guest_build`]'s security posture —
-//! `cargo build --release --target wasm32-unknown-unknown --offline`, so
-//! only the dependency cache and the platform's own `joseph-script-sdk`
-//! path are read and the network is never touched, with the
-//! machine-dependent flags (`RUSTFLAGS` and friends) scrubbed — and adds
-//! the bounds a tenant build needs:
+//! `cargo build --release --target wasm32-unknown-unknown --locked
+//! --offline`, so only the dependency cache and the platform's own
+//! `joseph-script-sdk` path are read and the network is never touched,
+//! with the machine-dependent flags (`RUSTFLAGS` and friends) scrubbed —
+//! and adds the bounds a tenant build needs:
 //!
 //! - **source**: at most [`DEFAULT_SOURCE_BYTES`] (the Python service's
 //!   source bound), refused before cargo starts;
@@ -19,15 +19,44 @@
 //!   (Unix);
 //! - **module**: the build must produce a single `.wasm` within
 //!   `max_module_bytes`;
+//! - **lockfile**: the guest `Cargo.toml` is fixed — only the tenant
+//!   source varies — so its lockfile is deterministic and ships as the
+//!   `GUEST_LOCK_TEMPLATE` embedded below; every build substitutes the
+//!   placeholder package name and builds `--locked`, so resolution never
+//!   selects a version: a pin crates.io yanks can never leave a
+//!   cache-only runner without a candidate (the serde 1.0.229 incident),
+//!   and the template pins what the main workspace build caches;
 //! - **isolation**: every build runs in a fresh single-use work directory
 //!   that is removed afterwards. The tenant source is the only file it
-//!   brings; the generated `Cargo.toml` is fixed and the guest depends on
-//!   the script SDK alone, so a build can neither reach another tenant's
-//!   files nor change what the SDK graph compiles to.
+//!   brings; the generated `Cargo.toml` and lockfile are fixed (the
+//!   template's placeholder package name excepted) and the guest depends
+//!   on the script SDK alone, so a build can neither reach another
+//!   tenant's files nor change what the SDK graph compiles to.
 //!
 //! Cargo's own lock serializes the builds sharing one target directory,
 //! so parallel builds queue rather than race; the caller bounds how many
 //! builds may be in flight.
+//!
+//! # Regenerating the lockfile template
+//!
+//! The template pins the guest graph as of its generation. When the
+//! `joseph-script-sdk` dependency set changes — or a pin moves, as after
+//! a yank — the template goes stale and every locked guest build fails;
+//! the `lock_template_is_fresh` test and the sandbox's staleness error
+//! path both name the regeneration command:
+//!
+//! ```text
+//! cargo test -p joseph-script-runner --lib regenerates_the_guest_lockfile_template -- --ignored
+//! ```
+//!
+//! Run from the repository root, with network access and a current
+//! workspace lock. The ignored test rebuilds the fixed guest manifest in
+//! a throwaway directory, seeds it with the workspace `Cargo.lock` so the
+//! pins match what the main workspace build caches, converges the seed
+//! with `cargo fetch` (a fresh `cargo generate-lockfile` would instead
+//! float every pin to the latest compatible version), and rewrites
+//! `guest_lockfile.toml` next to this file. Review the diff and commit it
+//! together with the dependency change.
 
 use crate::guest_build::{BuildError, GuestBuild, Toolchain};
 use std::{
@@ -52,6 +81,24 @@ const POLL: Duration = Duration::from_millis(50);
 const RETAIN_STDOUT: usize = 16 << 20;
 /// Most compiler stderr kept, in bytes; the rest is drained and dropped.
 const RETAIN_STDERR: usize = 1 << 20;
+/// The deterministic lockfile template of the fixed guest manifest,
+/// embedded at compile time: the guest `Cargo.toml` shape never changes
+/// (only the tenant source varies), so its lockfile never changes either.
+/// Its pins match the main workspace lock — what the CI runner's cache
+/// holds — so an offline locked build always finds its dependencies.
+/// Regenerate it through `REGENERATE_LOCK_TEMPLATE` when the SDK
+/// dependency set changes; see the module docs.
+const GUEST_LOCK_TEMPLATE: &str = include_str!("guest_lockfile.toml");
+/// The placeholder root package name of [`GUEST_LOCK_TEMPLATE`]: the
+/// template is generated for the script id `lock-template`, and every
+/// build substitutes it with the tenant's own package name. A tenant
+/// slug holds lowercase letters, digits, `-` and `_` only, so the
+/// substitution cannot break the lock's structure.
+const TEMPLATE_PACKAGE: &str = "tenant-lock-template";
+/// The command that regenerates [`GUEST_LOCK_TEMPLATE`], quoted by the
+/// staleness error path, the guard test and the module docs.
+const REGENERATE_LOCK_TEMPLATE: &str = "cargo test -p joseph-script-runner --lib \
+     regenerates_the_guest_lockfile_template -- --ignored";
 
 /// The bounds of one tenant build sandbox.
 #[derive(Clone, Debug)]
@@ -225,6 +272,16 @@ fn prepare(
         crate_manifest(&settings.sdk_dir, script_id),
     )
     .map_err(SandboxError::Workspace)?;
+    // The manifest is fixed but its package name varies with the tenant,
+    // so the template lock's placeholder name is substituted.
+    std::fs::write(
+        work.join("Cargo.lock"),
+        GUEST_LOCK_TEMPLATE.replace(
+            TEMPLATE_PACKAGE,
+            &format!("tenant-{}", package_name(script_id)),
+        ),
+    )
+    .map_err(SandboxError::Workspace)?;
     std::fs::write(work.join("src").join("lib.rs"), source).map_err(SandboxError::Workspace)?;
     Ok(work)
 }
@@ -311,10 +368,13 @@ fn run_build(settings: &SandboxSettings, work: &Path) -> Result<Vec<u8>, Sandbox
     let manifest = work.join("Cargo.toml");
     let mut request = GuestBuild::new(manifest, settings.target_dir.clone())
         .toolchain(settings.toolchain.clone());
-    // No lockfile ships with the generated crate: resolve from the cache
-    // offline, never from the network.
+    // The fixed guest manifest has a deterministic lockfile: the shipped
+    // template, pinned to what the main workspace build caches. `--locked`
+    // keeps cargo from ever resolving — selecting — a version, so a pin
+    // crates.io yanks can never leave a cache-only runner without a
+    // candidate, and the network stays out of the build.
     request.offline = true;
-    request.locked = false;
+    request.locked = true;
     let mut command = request.command();
     command
         .stdin(Stdio::null())
@@ -351,6 +411,16 @@ fn run_build(settings: &SandboxSettings, work: &Path) -> Result<Vec<u8>, Sandbox
     let stdout = String::from_utf8_lossy(&stdout);
     let stderr = String::from_utf8_lossy(&stderr);
     if !status.success() {
+        // A lock that went stale under the manifest: cargo refuses to
+        // update it under `--locked`. Name the regeneration command
+        // instead of passing the cryptic locked-build failure on.
+        if request.locked && stderr.contains("--locked was passed") {
+            return Err(BuildError::StaleLockfile {
+                command: REGENERATE_LOCK_TEMPLATE,
+                log: crate::guest_build::tail(&stderr),
+            }
+            .into());
+        }
         return Err(
             crate::guest_build::failure(&request, &status.to_string(), &stdout, &stderr).into(),
         );
@@ -382,9 +452,10 @@ fn run_build(settings: &SandboxSettings, work: &Path) -> Result<Vec<u8>, Sandbox
 ///
 /// The source becomes the `src/lib.rs` of a generated single-crate guest
 /// that path-depends on [`SandboxSettings::sdk_dir`]'s
-/// `joseph-script-sdk`; the build runs offline with the machine-dependent
-/// flags scrubbed, under the wall-clock, CPU and memory backstops, and the
-/// work directory is removed afterwards.
+/// `joseph-script-sdk`; the build runs locked and offline from the
+/// shipped lockfile template with the machine-dependent flags scrubbed,
+/// under the wall-clock, CPU and memory backstops, and the work directory
+/// is removed afterwards.
 ///
 /// # Errors
 ///
@@ -446,5 +517,183 @@ mod tests {
         assert_eq!(package_name("a b!"), "a-b-");
         assert_eq!(package_name(""), "script");
         assert_eq!(package_name("../etc"), "---etc");
+    }
+
+    /// Returns a fresh sandbox root under the system temp directory.
+    fn root(label: &str) -> PathBuf {
+        let directory = std::env::temp_dir().join(format!(
+            "joseph-sandbox-template-{label}-{}-{:?}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_nanos()),
+        ));
+        std::fs::create_dir_all(&directory).expect("the test root is created");
+        directory
+    }
+
+    /// Returns settings bound to the repository's real SDK crate and a
+    /// throwaway work and target root.
+    fn template_settings(root: &Path) -> SandboxSettings {
+        SandboxSettings {
+            sdk_dir: Path::new(env!("CARGO_MANIFEST_DIR")).join("../script-sdk"),
+            build_dir: root.join("build"),
+            target_dir: root.join("target"),
+            toolchain: Toolchain::Current,
+            ..SandboxSettings::default()
+        }
+    }
+
+    /// Checks the shipped template: one placeholder occurrence, the v4
+    /// lock format the pinned toolchain reads, and the guest graph's
+    /// roots present.
+    #[test]
+    fn lock_template_is_well_formed() {
+        assert_eq!(
+            GUEST_LOCK_TEMPLATE.matches(TEMPLATE_PACKAGE).count(),
+            1,
+            "the placeholder package name must appear exactly once"
+        );
+        assert!(
+            GUEST_LOCK_TEMPLATE
+                .lines()
+                .any(|line| line == "version = 4"),
+            "the lock must keep the v4 format the pinned toolchain reads"
+        );
+        for name in [
+            "joseph-script-sdk",
+            "joseph-backtest",
+            "joseph-indicators",
+            "serde",
+            "serde_json",
+            "thiserror",
+            "jiff",
+        ] {
+            assert!(
+                GUEST_LOCK_TEMPLATE.contains(&format!("name = \"{name}\"")),
+                "{name} is missing from the template"
+            );
+        }
+    }
+
+    /// Checks the shipped template still resolves the current guest shape:
+    /// when the `joseph-script-sdk` dependency set changes under it, this
+    /// fails with the regeneration command instead of the next tenant
+    /// build dying on a cryptic locked-build failure.
+    #[test]
+    fn lock_template_is_fresh() {
+        let root = root("fresh");
+        let settings = template_settings(&root);
+        let work = prepare(&settings, "template-freshness", "").expect("the work dir prepares");
+        // Resolution only: no compilation, the lock must simply match.
+        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+        let outcome = Command::new(cargo)
+            .args(["metadata", "--locked", "--offline", "--format-version", "1"])
+            .arg("--manifest-path")
+            .arg(work.join("Cargo.toml"))
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .output()
+            .expect("cargo metadata runs");
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(
+            outcome.status.success(),
+            "the guest lockfile template did not resolve offline: it is \
+             stale (the joseph-script-sdk dependency set changed under it) \
+             or the Cargo cache and index are cold; if the template is \
+             stale, regenerate it with `{REGENERATE_LOCK_TEMPLATE}`:\n{}",
+            String::from_utf8_lossy(&outcome.stderr)
+        );
+    }
+
+    /// Returns `lock` with the `serde` entry's version replaced by one
+    /// the manifest cannot accept, simulating a stale template.
+    fn stale_the_lock(lock: &str) -> String {
+        let mut out = String::with_capacity(lock.len());
+        let mut in_serde = false;
+        for line in lock.lines() {
+            if line.trim() == "name = \"serde\"" {
+                in_serde = true;
+            } else if in_serde && line.starts_with("version = ") {
+                in_serde = false;
+                out.push_str("version = \"0.0.0\"\n");
+                continue;
+            }
+            out.push_str(line);
+            out.push('\n');
+        }
+        out
+    }
+
+    /// Checks a lock that went stale under the manifest fails with the
+    /// regeneration command, not the cryptic locked-build failure.
+    #[test]
+    fn stale_locks_report_the_regeneration_command() {
+        let root = root("stale");
+        let settings = template_settings(&root);
+        let work = prepare(&settings, "stale-probe", "").expect("the work dir prepares");
+        let lock = std::fs::read_to_string(work.join("Cargo.lock")).expect("the template lock");
+        let stale = stale_the_lock(&lock);
+        assert_ne!(stale, lock, "the template's serde entry moved");
+        std::fs::write(work.join("Cargo.lock"), stale).expect("the stale lock writes");
+        let error = run_build(&settings, &work).expect_err("the locked build fails");
+        let _ = std::fs::remove_dir_all(&root);
+        let SandboxError::Build(BuildError::StaleLockfile { command, log }) = error else {
+            panic!("a staleness failure, got {error:?}");
+        };
+        assert_eq!(command, REGENERATE_LOCK_TEMPLATE);
+        assert!(log.contains("--locked"), "the cargo tail: {log}");
+    }
+
+    /// Regenerates the shipped lockfile template. Run deliberately, with
+    /// network access, from the repository root — never in the ordinary
+    /// suite:
+    ///
+    /// ```text
+    /// cargo test -p joseph-script-runner --lib regenerates_the_guest_lockfile_template -- --ignored
+    /// ```
+    #[test]
+    #[ignore]
+    fn regenerates_the_guest_lockfile_template() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let root = root("regenerate");
+        // The fixed guest manifest of the placeholder script id.
+        let work = prepare(
+            &template_settings(&root),
+            "lock-template",
+            "//! The template generation probe.\n",
+        )
+        .expect("the work dir prepares");
+        // Seed with the workspace lock so the template pins what the main
+        // workspace build caches; `cargo fetch` converges the seed to the
+        // guest graph, keeping those pins (a fresh `cargo generate-lockfile`
+        // would instead float every pin to the latest compatible version).
+        std::fs::copy(
+            manifest_dir.join("../../Cargo.lock"),
+            work.join("Cargo.lock"),
+        )
+        .expect("the workspace lock seeds the guest");
+        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+        let status = Command::new(cargo)
+            .arg("fetch")
+            .arg("--manifest-path")
+            .arg(work.join("Cargo.toml"))
+            .status()
+            .expect("cargo fetch runs");
+        let lock = std::fs::read_to_string(work.join("Cargo.lock")).expect("the converged lock");
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(status.success(), "cargo fetch failed");
+        assert_eq!(
+            lock.matches(TEMPLATE_PACKAGE).count(),
+            1,
+            "the placeholder package name must appear exactly once"
+        );
+        assert!(
+            lock.lines().any(|line| line == "version = 4"),
+            "the lock must keep the v4 format the pinned toolchain reads"
+        );
+        let template = manifest_dir.join("guest_lockfile.toml");
+        std::fs::write(&template, lock).expect("the template writes");
+        println!("rewrote {}", template.display());
     }
 }
