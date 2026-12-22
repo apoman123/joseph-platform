@@ -13,10 +13,17 @@
  * the hotkey dispatcher follows them. While a shortcut is recorded the
  * recorder button carries `data-shortcut-recorder`, so no Terminal hotkey
  * fires; Esc cancels, Delete or Backspace leaves the action without a key.
+ *
+ * Action and category titles come from the generated keymap contract
+ * (`@joseph/contracts/default-keymap.json`, exported by the Rust
+ * `joseph-terminal-keymap` crate), so the contract data is not translated
+ * here; the renderer wraps each title in the `shell` catalog at render and
+ * chord labels and key names stay verbatim.
  */
 
 'use client';
 import {comboFromEvent} from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import {
   DEFAULT_KEYMAP,
   TERMINAL_HOTKEYS,
@@ -39,6 +46,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
 } from 'react';
+import {useTranslation} from 'react-i18next';
 import styles from './keyboard-shortcuts.module.css';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
@@ -48,12 +56,15 @@ import {isMacPlatform} from './shortcuts';
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph']);
 
 /**
- * Describes what else a shortcut's combo does, for its warning line.
+ * Describes what else a shortcut's combo does, for its warning line. The
+ * message translates through the shared i18n instance (this runs outside
+ * the React tree's `t`); titles it names are catalog keys of their own.
  * @param keymap Keymap in effect.
  * @param shortcut Shortcut of one action.
  * @param commandTitles Titles of registered commands by id.
  * @param mac Whether to use macOS key names.
- * @return Warning text, or null when the combo is not shared.
+ * @return Warning text in the active locale, or null when the combo is not
+ *     shared.
  */
 export function conflictWarning(
   keymap: ResolvedKeymap,
@@ -68,11 +79,18 @@ export function conflictWarning(
   const parts: string[] = [];
   if (others.length > 0) {
     parts.push(
-      `${comboLabel(combo, mac)} is also set for ${others.map(s => s.action.title).join(', ')}.`
+      translate('{{combo}} is also set for {{others}}.', 'shell', {
+        combo: comboLabel(combo, mac),
+        others: others.map(s => translate(s.action.title)).join(', '),
+      })
     );
     const runs = sharing.find(s => s.command !== null);
     if (shortcut.command !== null && runs && runs !== shortcut) {
-      parts.push(`${runs.action.title} runs instead.`);
+      parts.push(
+        translate('{{title}} runs instead.', 'shell', {
+          title: translate(runs.action.title),
+        })
+      );
     }
   }
   const fixed = TERMINAL_HOTKEYS[combo];
@@ -81,7 +99,9 @@ export function conflictWarning(
     sharing.find(s => s.command !== null) === shortcut;
   if (fixed && runsHere) {
     parts.push(
-      `It replaces the Terminal key for ${commandTitles.get(fixed) ?? fixed}.`
+      translate('It replaces the Terminal key for {{title}}.', 'shell', {
+        title: translate(commandTitles.get(fixed) ?? fixed),
+      })
     );
   }
   return parts.length > 0 ? parts.join(' ') : null;
@@ -123,6 +143,9 @@ function ShortcutRow({
   onReset,
 }: RowProps): ReactElement {
   const {action} = shortcut;
+  const {t} = useTranslation('shell');
+  // The action title is keymap contract data; translate it at render.
+  const title = t(action.title);
   const [error, setError] = useState<string | null>(null);
   const recorder = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -156,12 +179,21 @@ function ShortcutRow({
     const combo = comboFromEvent(native);
     if (!isAssignableCombo(combo)) {
       setError(
-        `${comboLabel(combo, mac)} types text or has a fixed job. Hold Ctrl/Cmd or Alt, or use a function key.`
+        t(
+          '{{combo}} types text or has a fixed job. Hold Ctrl/Cmd or Alt, or use a function key.',
+          {
+            combo: comboLabel(combo, mac),
+          }
+        )
       );
       return;
     }
     if (isBrowserReservedCombo(combo)) {
-      setError(`The browser keeps ${comboLabel(combo, mac)} for itself.`);
+      setError(
+        t('The browser keeps {{combo}} for itself.', {
+          combo: comboLabel(combo, mac),
+        })
+      );
       return;
     }
     setError(null);
@@ -171,12 +203,14 @@ function ShortcutRow({
   return (
     <tr data-testid={`shortcut-${action.id}`} data-action-id={action.id}>
       <th scope="row" className={styles.title}>
-        {action.title}
+        {title}
         {!available && (
-          <span className="j-badge j-badge--unavailable">Unavailable</span>
+          <span className="j-badge j-badge--unavailable">
+            {t('Unavailable')}
+          </span>
         )}
         {shortcut.overridden && (
-          <span className="j-badge j-badge--course">Changed</span>
+          <span className="j-badge j-badge--course">{t('Changed')}</span>
         )}
         {available && warning && (
           <p className={styles.warning} role="status">
@@ -185,9 +219,21 @@ function ShortcutRow({
         )}
         {alternative && (
           <p className={styles.note}>
-            The browser keeps {comboLabel(action.combo ?? '', mac)}; the
-            Terminal uses {comboLabel(alternative.combo, mac)} here
-            {action.combo !== null ? ' by default' : ''}.
+            {action.combo !== null
+              ? t(
+                  'The browser keeps {{combo}}; the Terminal uses {{alternative}} here by default.',
+                  {
+                    combo: comboLabel(action.combo ?? '', mac),
+                    alternative: comboLabel(alternative.combo, mac),
+                  }
+                )
+              : t(
+                  'The browser keeps {{combo}}; the Terminal uses {{alternative}} here.',
+                  {
+                    combo: comboLabel(action.combo ?? '', mac),
+                    alternative: comboLabel(alternative.combo, mac),
+                  }
+                )}
           </p>
         )}
         {error && (
@@ -204,16 +250,19 @@ function ShortcutRow({
             className={`j-btn j-btn--sm ${styles.recorder}`}
             data-shortcut-recorder=""
             data-testid="shortcut-recorder"
-            aria-label={`Press the new shortcut for ${action.title}. Esc cancels, Delete clears.`}
+            aria-label={t(
+              'Press the new shortcut for {{title}}. Esc cancels, Delete clears.',
+              {title}
+            )}
             onKeyDown={onKeyDown}
             onBlur={() => void onRecording(false)}
           >
-            Press keys… (Esc cancels, Delete clears)
+            {t('Press keys… (Esc cancels, Delete clears)')}
           </button>
         ) : shortcut.combo ? (
           <kbd>{comboLabel(shortcut.combo, mac)}</kbd>
         ) : (
-          <span className="j-muted">None</span>
+          <span className="j-muted">{t('None')}</span>
         )}
       </td>
       <td className={styles.buttons}>
@@ -221,22 +270,24 @@ function ShortcutRow({
           type="button"
           className="j-btn j-btn--sm j-btn--ghost"
           disabled={!available || recording}
-          aria-label={`Change shortcut for ${action.title}`}
+          aria-label={t('Change shortcut for {{title}}', {title})}
           onClick={() => {
             setError(null);
             onRecording(true);
           }}
         >
+          {/* The shell catalog's `Change` key carries the price-change
+              meaning, so this verb keeps its source text. */}
           Change
         </button>
         <button
           type="button"
           className="j-btn j-btn--sm j-btn--ghost"
           disabled={!shortcut.overridden}
-          aria-label={`Reset shortcut for ${action.title}`}
+          aria-label={t('Reset shortcut for {{title}}', {title})}
           onClick={onReset}
         >
-          Reset
+          {t('Reset')}
         </button>
       </td>
     </tr>
@@ -260,6 +311,7 @@ export function KeyboardShortcutsDialog(): ReactElement | null {
  */
 function ShortcutsDialog(): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const overrides = useStore(runtime.keymap);
   const keymap = useMemo(
     () => resolveKeymap(overrides, undefined, runtime.keymapEnv),
@@ -278,13 +330,17 @@ function ShortcutsDialog(): ReactElement {
   }, []);
   const close = () => void runtime.keyboardSettings.set(false);
   const query = filter.trim().toLowerCase();
-  const shown = keymap.shortcuts.filter(
-    s =>
-      !query ||
+  const shown = keymap.shortcuts.filter(s => {
+    if (!query) return true;
+    // Match the title as displayed (the active locale) and its English
+    // source; chord labels are key names and stay verbatim.
+    return (
+      t(s.action.title).toLowerCase().includes(query) ||
       s.action.title.toLowerCase().includes(query) ||
       (s.combo !== null &&
         comboLabel(s.combo, mac).toLowerCase().includes(query))
-  );
+    );
+  });
   const changed = Object.keys(overrides).length > 0;
   return (
     <div className="dialog-backdrop" onPointerDown={close}>
@@ -303,11 +359,11 @@ function ShortcutsDialog(): ReactElement {
         }}
       >
         <header className="dialog__head">
-          <h2 id="keyboard-shortcuts-title">Keyboard shortcuts</h2>
+          <h2 id="keyboard-shortcuts-title">{t('Keyboard shortcuts')}</h2>
           <button
             type="button"
             className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-            aria-label="Close keyboard shortcuts"
+            aria-label={t('Close keyboard shortcuts')}
             onClick={close}
           >
             <X size={15} aria-hidden="true" />
@@ -315,19 +371,25 @@ function ShortcutsDialog(): ReactElement {
         </header>
         <div className="dialog__body">
           <p className={styles.help}>
-            Choose Change and press the new keys: Esc cancels, Delete leaves the
-            action without a key. Changes save at once in this browser. Keys do
-            nothing while you type in a field.
+            {t(
+              'Choose Change and press the new keys: Esc cancels, Delete leaves the action without a key. Changes save at once in this browser. Keys do nothing while you type in a field.'
+            )}
           </p>
           {keymap.issues.length > 0 && (
             <div className="j-notice j-notice--warning" role="status">
-              {keymap.issues.length} saved shortcut
-              {keymap.issues.length === 1 ? ' was' : 's were'} not valid and
-              kept the default.
+              {keymap.issues.length === 1
+                ? t(
+                    '{{count}} saved shortcut was not valid and kept the default.',
+                    {count: keymap.issues.length}
+                  )
+                : t(
+                    '{{count}} saved shortcuts were not valid and kept the default.',
+                    {count: keymap.issues.length}
+                  )}
             </div>
           )}
           <label className="j-field">
-            <span className="j-label">Search shortcuts</span>
+            <span className="j-label">{t('Search shortcuts')}</span>
             <input
               ref={search}
               className="j-input"
@@ -345,7 +407,7 @@ function ShortcutsDialog(): ReactElement {
                 aria-labelledby={`keys-${category.id}`}
               >
                 <h3 id={`keys-${category.id}`} className={styles.category}>
-                  {category.title}
+                  {t(category.title)}
                 </h3>
                 <table className={`j-table ${styles.table}`}>
                   <tbody>
@@ -379,14 +441,14 @@ function ShortcutsDialog(): ReactElement {
           })}
           <section aria-labelledby="keys-fixed">
             <h3 id="keys-fixed" className={styles.category}>
-              Fixed Terminal keys
+              {t('Fixed Terminal keys')}
             </h3>
             <table className={`j-table ${styles.table}`}>
               <tbody>
                 {Object.entries(TERMINAL_HOTKEYS).map(([combo, id]) => (
                   <tr key={combo}>
                     <th scope="row" className={styles.title}>
-                      {commandTitles.get(id) ?? id}
+                      {t(commandTitles.get(id) ?? id)}
                     </th>
                     <td className={styles.keys}>
                       <kbd>{comboLabel(combo, mac)}</kbd>
@@ -403,7 +465,7 @@ function ShortcutsDialog(): ReactElement {
               disabled={!changed}
               onClick={() => void runtime.keymap.set({})}
             >
-              Reset all
+              {t('Reset all')}
             </button>
           </div>
         </div>
