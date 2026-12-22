@@ -21,6 +21,7 @@ import {
   type Timeframe,
 } from '@joseph/contracts';
 import {createStore} from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import {
   activeChart,
   defaultStudyStyle,
@@ -100,27 +101,37 @@ export function StrategyPanel({
     script ? state.strategySettings[script.script_id] : undefined
   );
   return (
-    <section className={`j-panel ${styles.panel}`} aria-label="Strategy">
+    <section
+      className={`j-panel ${styles.panel}`}
+      aria-label={translate('Strategy', 'features-other')}
+    >
       <header className="j-panel__header">
-        <h2>Strategy</h2>
+        <h2>{translate('Strategy', 'features-other')}</h2>
         <span className={styles.grow} />
         {ctx.clients.demo && (
-          <span className="j-badge j-badge--demo">Demo</span>
+          <span className="j-badge j-badge--demo">
+            {translate('Demo', 'features-other')}
+          </span>
         )}
       </header>
       <div className={styles.toolbar}>
         <label className="j-field">
-          <span className="j-label">Strategy script</span>
+          <span className="j-label">
+            {translate('Strategy script', 'features-other')}
+          </span>
           <select
             className="j-select"
-            aria-label="Strategy script"
+            aria-label={translate('Strategy script', 'features-other')}
             value={state.selectedId ?? ''}
             onChange={e => void controller.select(e.target.value)}
           >
             {ORIGINS.map(([origin, label]) => {
               const rows = state.scripts.filter(row => row.origin === origin);
               return rows.length ? (
-                <optgroup key={origin} label={label}>
+                <optgroup
+                  key={origin}
+                  label={translate(label, 'features-other')}
+                >
                   {rows.map(row => (
                     <option
                       key={row.script_id}
@@ -141,7 +152,9 @@ export function StrategyPanel({
         )}
         <div className={styles.row2}>
           <label className="j-field">
-            <span className="j-label">Timeframe</span>
+            <span className="j-label">
+              {translate('Timeframe', 'features-other')}
+            </span>
             <select
               className="j-select"
               value={tf}
@@ -155,7 +168,9 @@ export function StrategyPanel({
             </select>
           </label>
           <label className="j-field">
-            <span className="j-label">Closed bars</span>
+            <span className="j-label">
+              {translate('Closed bars', 'features-other')}
+            </span>
             <input
               className="j-input j-tabular"
               type="number"
@@ -168,7 +183,11 @@ export function StrategyPanel({
         </div>
         <span className="j-muted">{selection.instrumentId}</span>
       </div>
-      <div className="j-tabs" role="tablist" aria-label="Strategy sections">
+      <div
+        className="j-tabs"
+        role="tablist"
+        aria-label={translate('Strategy sections', 'features-other')}
+      >
         {(
           [
             ['inputs', 'Inputs'],
@@ -187,7 +206,7 @@ export function StrategyPanel({
             aria-selected={tab === id}
             onClick={() => void setTab(id)}
           >
-            {label}
+            {translate(label, 'features-other')}
           </button>
         ))}
       </div>
@@ -201,9 +220,11 @@ export function StrategyPanel({
           </div>
         )}
         {!script && state.busy !== 'load' && (
-          <EmptyState title="No strategies">
-            The market engine lists its built-in and installed strategies here,
-            together with your own Strategy scripts.
+          <EmptyState title={translate('No strategies', 'features-other')}>
+            {translate(
+              'The market engine lists its built-in and installed strategies here, together with your own Strategy scripts.',
+              'features-other'
+            )}
           </EmptyState>
         )}
         {script && tab === 'inputs' && (
@@ -355,8 +376,8 @@ function InputsTab({
   const groups = [...new Set(entries.map(entry => entry.spec.group))];
   if (!entries.length) {
     return (
-      <EmptyState title="No inputs">
-        This strategy declares no inputs.
+      <EmptyState title={translate('No inputs', 'features-other')}>
+        {translate('This strategy declares no inputs.', 'features-other')}
       </EmptyState>
     );
   }
@@ -364,7 +385,9 @@ function InputsTab({
     <>
       {groups.map(group => (
         <fieldset key={group || 'general'} className={styles.section}>
-          <legend className={styles.sectionTitle}>{group || 'Settings'}</legend>
+          <legend className={styles.sectionTitle}>
+            {group || translate('Settings', 'features-other')}
+          </legend>
           {entries
             .filter(entry => entry.spec.group === group)
             .map(({name, spec}) => (
@@ -384,7 +407,7 @@ function InputsTab({
           className="j-btn j-btn--sm"
           onClick={() => void controller.resetInputs()}
         >
-          Reset to defaults
+          {translate('Reset to defaults', 'features-other')}
         </button>
       </div>
     </>
@@ -427,7 +450,7 @@ function EquityCurve({result}: {result: ScriptResult}): ReactNode {
       viewBox="0 -2 100 44"
       preserveAspectRatio="none"
       role="img"
-      aria-label="Equity curve"
+      aria-label={translate('Equity curve', 'features-other')}
     >
       <polyline points={points} vectorEffect="non-scaling-stroke" />
     </svg>
@@ -502,14 +525,20 @@ function BacktestTab({
   return (
     <>
       <p className="j-muted">
-        Simulates {instrumentId} {tf} on closed bars: orders fill at the next
-        bar&apos;s open; stops and targets close at the next open after a bar
-        trades through them.
+        {translate(
+          "Simulates {{instrument}} {{tf}} on closed bars: orders fill at the next bar's open; stops and targets close at the next open after a bar trades through them.",
+          'features-other',
+          {instrument: instrumentId, tf}
+        )}
       </p>
       <fieldset className={styles.properties}>
-        <legend className="j-label">Properties</legend>
+        <legend className="j-label">
+          {translate('Properties', 'features-other')}
+        </legend>
         <label className="j-field">
-          <span className="j-label">Initial capital</span>
+          <span className="j-label">
+            {translate('Initial capital', 'features-other')}
+          </span>
           <input
             className="j-input j-tabular"
             type="number"
@@ -524,7 +553,9 @@ function BacktestTab({
           />
         </label>
         <label className="j-field">
-          <span className="j-label">Commission (bps per fill)</span>
+          <span className="j-label">
+            {translate('Commission (bps per fill)', 'features-other')}
+          </span>
           <input
             className="j-input j-tabular"
             type="number"
@@ -540,7 +571,9 @@ function BacktestTab({
           />
         </label>
         <label className="j-field">
-          <span className="j-label">Slippage (bps per fill)</span>
+          <span className="j-label">
+            {translate('Slippage (bps per fill)', 'features-other')}
+          </span>
           <input
             className="j-input j-tabular"
             type="number"
@@ -563,7 +596,9 @@ function BacktestTab({
           disabled={busy || refusal !== null}
           onClick={() => void controller.runBacktest(instrumentId, tf)}
         >
-          {busy ? 'Running…' : 'Run backtest'}
+          {busy
+            ? translate('Running…', 'features-other')
+            : translate('Run backtest', 'features-other')}
         </button>
         {preview && result && (
           <button
@@ -572,7 +607,9 @@ function BacktestTab({
             aria-pressed={onChart}
             onClick={() => void preview.set(onChart ? null : result)}
           >
-            {onChart ? 'Hide from chart' : 'Show on chart'}
+            {onChart
+              ? translate('Hide from chart', 'features-other')
+              : translate('Show on chart', 'features-other')}
           </button>
         )}
         {runtime && result && (
@@ -581,17 +618,20 @@ function BacktestTab({
             className="j-btn j-btn--sm"
             onClick={() => void showReport()}
           >
-            Open report
+            {translate('Open report', 'features-other')}
           </button>
         )}
         {runtime && script && (
           <button
             type="button"
             className="j-btn j-btn--sm"
-            title="Adds the strategy to the active chart; its Strategy Report follows the chart."
+            title={translate(
+              'Adds the strategy to the active chart; its Strategy Report follows the chart.',
+              'features-other'
+            )}
             onClick={addToChart}
           >
-            Add to chart
+            {translate('Add to chart', 'features-other')}
           </button>
         )}
       </div>
@@ -599,30 +639,54 @@ function BacktestTab({
         <div data-testid="backtest-report" className={styles.section}>
           {result.data_source === 'DEMO' && (
             <Notice tone="warning">
-              Demo report: synthetic numbers generated in your browser. They say
-              nothing about this strategy; connect the market engine to run it.
+              {translate(
+                'Demo report: synthetic numbers generated in your browser. They say nothing about this strategy; connect the market engine to run it.',
+                'features-other'
+              )}
             </Notice>
           )}
           <div className={styles.metrics}>
-            {metric('Net profit', fixed(result.metrics.net_profit, 2))}
-            {metric('Return', `${fixed(result.metrics.return_pct, 2)}%`)}
             {metric(
-              'Max drawdown',
+              translate('Net profit', 'features-other'),
+              fixed(result.metrics.net_profit, 2)
+            )}
+            {metric(
+              translate('Return', 'features-other'),
+              `${fixed(result.metrics.return_pct, 2)}%`
+            )}
+            {metric(
+              translate('Max drawdown', 'features-other'),
               `${fixed(result.metrics.max_drawdown_pct, 2)}%`
             )}
-            {metric('Trades', fixed(result.metrics.trade_count, 0))}
-            {metric('Win rate', `${fixed(result.metrics.win_rate_pct, 1)}%`)}
-            {metric('Fees', fixed(result.metrics.fees, 2))}
+            {metric(
+              translate('Trades', 'features-other'),
+              fixed(result.metrics.trade_count, 0)
+            )}
+            {metric(
+              translate('Win rate', 'features-other'),
+              `${fixed(result.metrics.win_rate_pct, 1)}%`
+            )}
+            {metric(
+              translate('Fees', 'features-other'),
+              fixed(result.metrics.fees, 2)
+            )}
           </div>
           <EquityCurve result={result} />
-          <table className="j-table" aria-label="Backtest trades">
+          <table
+            className="j-table"
+            aria-label={translate('Backtest trades', 'features-other')}
+          >
             <thead>
               <tr>
-                <th>Entry</th>
-                <th>Side</th>
-                <th className="j-num">Entry price</th>
-                <th className="j-num">Exit price</th>
-                <th className="j-num">P&amp;L</th>
+                <th>{translate('Entry', 'features-other')}</th>
+                <th>{translate('Side', 'features-other')}</th>
+                <th className="j-num">
+                  {translate('Entry price', 'features-other')}
+                </th>
+                <th className="j-num">
+                  {translate('Exit price', 'features-other')}
+                </th>
+                <th className="j-num">{translate('P&L', 'features-other')}</th>
               </tr>
             </thead>
             <tbody>
@@ -693,25 +757,35 @@ function ActivateTab({
   return (
     <>
       <fieldset className={styles.section}>
-        <legend className={styles.sectionTitle}>New activation</legend>
+        <legend className={styles.sectionTitle}>
+          {translate('New activation', 'features-other')}
+        </legend>
         <label className="j-field">
-          <span className="j-label">Mode</span>
+          <span className="j-label">{translate('Mode', 'features-other')}</span>
           <select
             className="j-select"
-            aria-label="Activation mode"
+            aria-label={translate('Activation mode', 'features-other')}
             value={mode}
             onChange={e => void setMode(e.target.value as ActivationMode)}
           >
-            <option value="ALERT_ONLY">Alerts only</option>
-            <option value="PAPER">Paper</option>
-            <option value="SHADOW">Shadow</option>
+            <option value="ALERT_ONLY">
+              {translate('Alerts only', 'features-other')}
+            </option>
+            <option value="PAPER">
+              {translate('Paper', 'features-other')}
+            </option>
+            <option value="SHADOW">
+              {translate('Shadow', 'features-other')}
+            </option>
             <option value="AUTO_LIVE" disabled>
-              Automatic live (locked)
+              {translate('Automatic live (locked)', 'features-other')}
             </option>
           </select>
         </label>
         <fieldset className={styles.checks}>
-          <legend className="j-label">Notify</legend>
+          <legend className="j-label">
+            {translate('Notify', 'features-other')}
+          </legend>
           {CHANNELS.map(channel => (
             <label key={channel} className="j-check">
               <input
@@ -730,13 +804,19 @@ function ActivateTab({
           ))}
         </fieldset>
         <p className="j-muted">
-          Evaluates {instrumentId} {tf} on every newly closed bar; history is
-          never replayed.{' '}
-          {mode === 'ALERT_ONLY'
-            ? 'Entries are notifications only.'
-            : state.forwardingEnabled
-              ? 'Entries go to execution deployments bound to this strategy version.'
-              : 'Execution forwarding is not configured on this server.'}
+          {translate(
+            'Evaluates {{instrument}} {{tf}} on every newly closed bar; history is never replayed.',
+            'features-other',
+            {instrument: instrumentId, tf}
+          )}{' '}
+          {translate(
+            mode === 'ALERT_ONLY'
+              ? 'Entries are notifications only.'
+              : state.forwardingEnabled
+                ? 'Entries go to execution deployments bound to this strategy version.'
+                : 'Execution forwarding is not configured on this server.',
+            'features-other'
+          )}
         </p>
         <button
           type="button"
@@ -746,20 +826,30 @@ function ActivateTab({
             void controller.activate({instrumentId, tf, mode, channels})
           }
         >
-          {state.busy === 'activate' ? 'Activating…' : 'Activate'}
+          {state.busy === 'activate'
+            ? translate('Activating…', 'features-other')
+            : translate('Activate', 'features-other')}
         </button>
       </fieldset>
       <div className={styles.lock} data-testid="auto-live-lock">
         <Lock size={16} aria-hidden />
-        <p>{AUTO_LIVE_LOCK_REASON}</p>
+        <p>{translate(AUTO_LIVE_LOCK_REASON, 'features-other')}</p>
       </div>
-      <h3 className={styles.sectionTitle}>Activations</h3>
+      <h3 className={styles.sectionTitle}>
+        {translate('Activations', 'features-other')}
+      </h3>
       {state.activations.length === 0 ? (
-        <EmptyState title="No activations">
-          Activate a strategy to receive its signals.
+        <EmptyState title={translate('No activations', 'features-other')}>
+          {translate(
+            'Activate a strategy to receive its signals.',
+            'features-other'
+          )}
         </EmptyState>
       ) : (
-        <ul className={styles.list} aria-label="Activations">
+        <ul
+          className={styles.list}
+          aria-label={translate('Activations', 'features-other')}
+        >
           {state.activations.map(activation => (
             <li
               key={activation.activation_id}
@@ -779,7 +869,13 @@ function ActivateTab({
               </div>
               <span className="j-muted">
                 {activation.instrument_ids.join(', ')} · {activation.tf} ·{' '}
-                {activation.emitted ?? 0} signals
+                {translate(
+                  (activation.emitted ?? 0) === 1
+                    ? '{{count}} signal'
+                    : '{{count}} signals',
+                  'features-other',
+                  {count: activation.emitted ?? 0}
+                )}
               </span>
               <span className={styles.mono}>
                 {activation.strategy_version_id}
@@ -807,7 +903,9 @@ function ActivateTab({
                     )
                   }
                 >
-                  {activation.state === 'ACTIVE' ? 'Pause' : 'Resume'}
+                  {activation.state === 'ACTIVE'
+                    ? translate('Pause', 'features-other')
+                    : translate('Resume', 'features-other')}
                 </button>
                 <button
                   type="button"
@@ -817,7 +915,7 @@ function ActivateTab({
                     void controller.change(activation.activation_id, 'delete')
                   }
                 >
-                  Delete
+                  {translate('Delete', 'features-other')}
                 </button>
               </div>
             </li>
@@ -837,14 +935,19 @@ function SignalsTab({controller}: {controller: StrategyController}): ReactNode {
   const {signals} = useStore(controller.state);
   if (!signals.length) {
     return (
-      <EmptyState title="No signals yet">
-        Signals appear when an activation sees an entry or exit on a newly
-        closed bar.
+      <EmptyState title={translate('No signals yet', 'features-other')}>
+        {translate(
+          'Signals appear when an activation sees an entry or exit on a newly closed bar.',
+          'features-other'
+        )}
       </EmptyState>
     );
   }
   return (
-    <ul className={styles.list} aria-label="Strategy signals">
+    <ul
+      className={styles.list}
+      aria-label={translate('Strategy signals', 'features-other')}
+    >
       {signals.map(signal => (
         <li key={signal.signal_id} className={styles.row}>
           <div className={styles.rowHead}>
@@ -878,8 +981,10 @@ function SourceTab({
   if (!available) {
     return (
       <Notice tone="info">
-        This plugin strategy is installed by the operator and does not publish
-        its source.
+        {translate(
+          'This plugin strategy is installed by the operator and does not publish its source.',
+          'features-other'
+        )}
       </Notice>
     );
   }
@@ -892,18 +997,27 @@ function SourceTab({
           disabled={state.busy !== null}
           onClick={() => void controller.loadSource()}
         >
-          {state.busy === 'source' ? 'Opening…' : 'Open source'}
+          {state.busy === 'source'
+            ? translate('Opening…', 'features-other')
+            : translate('Open source', 'features-other')}
         </button>
       </div>
       {state.source !== null && (
-        <pre className={`j-input ${styles.code}`} aria-label="Strategy source">
+        <pre
+          className={`j-input ${styles.code}`}
+          aria-label={translate('Strategy source', 'features-other')}
+        >
           {state.source}
         </pre>
       )}
       <fieldset className={styles.section}>
-        <legend className={styles.sectionTitle}>Copy to my scripts</legend>
+        <legend className={styles.sectionTitle}>
+          {translate('Copy to my scripts', 'features-other')}
+        </legend>
         <label className="j-field">
-          <span className="j-label">New script id</span>
+          <span className="j-label">
+            {translate('New script id', 'features-other')}
+          </span>
           <input
             className="j-input"
             value={newId}
@@ -916,7 +1030,9 @@ function SourceTab({
           disabled={state.busy !== null || !newId}
           onClick={() => void controller.copy(newId)}
         >
-          {state.busy === 'copy' ? 'Copying…' : 'Copy to my scripts'}
+          {state.busy === 'copy'
+            ? translate('Copying…', 'features-other')
+            : translate('Copy to my scripts', 'features-other')}
         </button>
       </fieldset>
     </>

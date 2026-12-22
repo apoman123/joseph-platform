@@ -31,6 +31,7 @@ import type {
   WorkspaceDocument,
 } from '@joseph/contracts';
 import {createStore} from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import {activeChart} from '@joseph/terminal-shell';
 import {Download, Settings2} from 'lucide-react';
 import {useEffect, useMemo, useState, type ReactNode} from 'react';
@@ -178,6 +179,18 @@ function moneyTone(value: number): string {
 }
 
 /**
+ * Returns a time bucket's label for display: hours stay numeric, while
+ * weekday and month names translate.
+ * @param dimension Dimension.
+ * @param key Bucket key.
+ * @return Label text.
+ */
+function bucketLabel(dimension: TimeDimension, key: number): string {
+  const label = timeBucketLabel(dimension, key);
+  return dimension === 'hour' ? label : translate(label, 'features-other');
+}
+
+/**
  * Keeps the Strategy panel backtest's mark style in the shared view state.
  * @param runtime Terminal runtime, or null outside one.
  * @param settings Saved settings of the selected panel strategy.
@@ -290,7 +303,11 @@ export function StrategyReportPanel({
       port.setCrosshair({timeMs, price: null});
       port.invalidate();
     }
-    setStatus(`Showing the bar of ${dateTime(timeMs)} on the chart`);
+    setStatus(
+      translate('Showing the bar of {{when}} on the chart', 'features-other', {
+        when: dateTime(timeMs),
+      })
+    );
   };
   const apply = (settings: StudyStrategySettings | null) => {
     setDialog(false);
@@ -311,7 +328,9 @@ export function StrategyReportPanel({
         source.result.tf as Timeframe
       );
     }
-    setStatus('Recalculating with the new properties…');
+    setStatus(
+      translate('Recalculating with the new properties…', 'features-other')
+    );
   };
   const patchSettings = (
     properties: StrategyArgs | null,
@@ -330,16 +349,18 @@ export function StrategyReportPanel({
   return (
     <section
       className={`j-panel ${styles.panel}`}
-      aria-label="Strategy Report"
+      aria-label={translate('Strategy Report', 'features-other')}
       data-testid="strategy-report"
     >
       {tab !== 'analytics' && (
         <div className={styles.toolbar}>
           <label className="j-field">
-            <span className="j-label">Strategy</span>
+            <span className="j-label">
+              {translate('Strategy', 'features-other')}
+            </span>
             <select
               className="j-select"
-              aria-label="Report strategy"
+              aria-label={translate('Report strategy', 'features-other')}
               value={source?.id ?? ''}
               disabled={!sources.length}
               onChange={e => void setSelectedId(e.target.value)}
@@ -357,17 +378,25 @@ export function StrategyReportPanel({
             disabled={!source?.output || source?.origin === 'saved'}
             title={
               source?.origin === 'saved'
-                ? 'Stored runs are immutable'
+                ? translate('Stored runs are immutable', 'features-other')
                 : source?.output
                   ? undefined
-                  : 'Available for strategies that return a Strategy Report'
+                  : translate(
+                      'Available for strategies that return a Strategy Report',
+                      'features-other'
+                    )
             }
             onClick={() => void setDialog(true)}
           >
-            <Settings2 size={13} aria-hidden="true" /> Strategy properties
+            <Settings2 size={13} aria-hidden="true" />{' '}
+            {translate('Strategy properties', 'features-other')}
           </button>
           <span className={styles.grow} />
-          <div role="group" aria-label="Metric units" className="j-segmented">
+          <div
+            role="group"
+            aria-label={translate('Metric units', 'features-other')}
+            className="j-segmented"
+          >
             <button
               type="button"
               aria-pressed={display.currency}
@@ -378,7 +407,7 @@ export function StrategyReportPanel({
                 }))
               }
             >
-              {currency || 'Currency'}
+              {currency || translate('Currency', 'features-other')}
             </button>
             <button
               type="button"
@@ -405,7 +434,8 @@ export function StrategyReportPanel({
               )
             }
           >
-            <Download size={13} aria-hidden="true" /> Export trades CSV
+            <Download size={13} aria-hidden="true" />{' '}
+            {translate('Export trades CSV', 'features-other')}
           </button>
           <button
             type="button"
@@ -419,7 +449,8 @@ export function StrategyReportPanel({
               )
             }
           >
-            <Download size={13} aria-hidden="true" /> Export metrics CSV
+            <Download size={13} aria-hidden="true" />{' '}
+            {translate('Export metrics CSV', 'features-other')}
           </button>
           <button
             type="button"
@@ -439,18 +470,21 @@ export function StrategyReportPanel({
               )
             }
           >
-            <Download size={13} aria-hidden="true" /> Export report XLSX
+            <Download size={13} aria-hidden="true" />{' '}
+            {translate('Export report XLSX', 'features-other')}
           </button>
         </div>
       )}
       {tab !== 'analytics' && source && (
         <div className={styles.toolbar} data-testid="run-controls">
           <label className="j-field">
-            <span className="j-label">Testing period</span>
+            <span className="j-label">
+              {translate('Testing period', 'features-other')}
+            </span>
             <span className={styles.range}>
               <input
                 type="datetime-local"
-                aria-label="Testing period from"
+                aria-label={translate('Testing period from', 'features-other')}
                 value={toDateInput(settings?.from_ms ?? null)}
                 onChange={e =>
                   void patchSettings(null, {
@@ -461,7 +495,7 @@ export function StrategyReportPanel({
               <span aria-hidden="true">–</span>
               <input
                 type="datetime-local"
-                aria-label="Testing period to"
+                aria-label={translate('Testing period to', 'features-other')}
                 value={toDateInput(settings?.to_ms ?? null)}
                 onChange={e =>
                   void patchSettings(null, {
@@ -472,13 +506,15 @@ export function StrategyReportPanel({
             </span>
           </label>
           <label className="j-field">
-            <span className="j-label">Initial capital</span>
+            <span className="j-label">
+              {translate('Initial capital', 'features-other')}
+            </span>
             <input
               key={`capital-${source.id}`}
               type="number"
               min={1}
               step="any"
-              aria-label="Initial capital"
+              aria-label={translate('Initial capital', 'features-other')}
               defaultValue={String(
                 settings?.properties?.initial_capital ??
                   used?.initial_capital ??
@@ -498,10 +534,12 @@ export function StrategyReportPanel({
             />
           </label>
           <label className="j-field">
-            <span className="j-label">Account currency</span>
+            <span className="j-label">
+              {translate('Account currency', 'features-other')}
+            </span>
             <select
               className="j-select"
-              aria-label="Account currency"
+              aria-label={translate('Account currency', 'features-other')}
               value={String(
                 settings?.properties?.currency ?? used?.currency ?? ''
               )}
@@ -509,18 +547,21 @@ export function StrategyReportPanel({
             >
               {CURRENCIES.map(code => (
                 <option key={code || 'own'} value={code}>
-                  {code || "Symbol's own"}
+                  {code || translate("Symbol's own", 'features-other')}
                 </option>
               ))}
             </select>
           </label>
           <label
             className="j-check"
-            title="Replays lower-timeframe bars inside each bar"
+            title={translate(
+              'Replays lower-timeframe bars inside each bar',
+              'features-other'
+            )}
           >
             <input
               type="checkbox"
-              aria-label="Deep backtest"
+              aria-label={translate('Deep backtest', 'features-other')}
               checked={Boolean(
                 settings?.properties?.use_bar_magnifier ??
                 used?.use_bar_magnifier ??
@@ -530,20 +571,24 @@ export function StrategyReportPanel({
                 void patchSettings({use_bar_magnifier: e.target.checked})
               }
             />
-            Deep backtest
+            {translate('Deep backtest', 'features-other')}
           </label>
           <label className="j-check">
             <input
               type="checkbox"
-              aria-label="Buy and hold overlay"
+              aria-label={translate('Buy and hold overlay', 'features-other')}
               checked={overlay}
               onChange={e => void setOverlay(e.target.checked)}
             />
-            Buy &amp; hold overlay
+            {translate('Buy & hold overlay', 'features-other')}
           </label>
         </div>
       )}
-      <div className="j-tabs" role="tablist" aria-label="Strategy Report tabs">
+      <div
+        className="j-tabs"
+        role="tablist"
+        aria-label={translate('Strategy Report tabs', 'features-other')}
+      >
         {TABS.map(([id, label]) => (
           <button
             key={id}
@@ -553,7 +598,7 @@ export function StrategyReportPanel({
             aria-selected={tab === id}
             onClick={() => void setTab(id)}
           >
-            {label}
+            {translate(label, 'features-other')}
           </button>
         ))}
       </div>
@@ -568,7 +613,7 @@ export function StrategyReportPanel({
               aria-live="polite"
               data-testid="report-status"
             >
-              {waiting ? 'Recalculating…' : status}
+              {waiting ? translate('Recalculating…', 'features-other') : status}
             </p>
             <SourceNotice source={source} />
             {report && source && (
@@ -606,32 +651,40 @@ export function StrategyReportPanel({
 function SourceNotice({source}: {source: ReportSource | undefined}): ReactNode {
   if (!source) {
     return (
-      <EmptyState title="No strategy">
-        Add a strategy to the chart, or run a backtest in the Strategy panel, to
-        see its Strategy Report.
+      <EmptyState title={translate('No strategy', 'features-other')}>
+        {translate(
+          'Add a strategy to the chart, or run a backtest in the Strategy panel, to see its Strategy Report.',
+          'features-other'
+        )}
       </EmptyState>
     );
   }
   if (!source.result) {
     return (
-      <EmptyState title="Waiting for the run">
-        The report appears when the strategy has run on the chart&apos;s bars.
+      <EmptyState title={translate('Waiting for the run', 'features-other')}>
+        {translate(
+          "The report appears when the strategy has run on the chart's bars.",
+          'features-other'
+        )}
       </EmptyState>
     );
   }
   if (!source.output) {
     return (
-      <EmptyState title="No Strategy Report">
-        This strategy&apos;s run returns summary metrics only (see the Strategy
-        panel). Strategies on the shared broker, such as Pine strategies, return
-        the full report.
+      <EmptyState title={translate('No Strategy Report', 'features-other')}>
+        {translate(
+          "This strategy's run returns summary metrics only (see the Strategy panel). Strategies on the shared broker, such as Pine strategies, return the full report.",
+          'features-other'
+        )}
       </EmptyState>
     );
   }
   return source.result.data_source === 'DEMO' ? (
     <Notice tone="warning">
-      DEMO report: a sample strategy run in your browser on synthetic DEMO
-      candles.
+      {translate(
+        'DEMO report: a sample strategy run in your browser on synthetic DEMO candles.',
+        'features-other'
+      )}
     </Notice>
   ) : null;
 }
@@ -716,8 +769,14 @@ function Section({
   children: ReactNode;
 }): ReactNode {
   return (
-    <section className={styles.section} aria-label={title} data-section={title}>
-      <h3 className={styles.sectionTitle}>{title}</h3>
+    <section
+      className={styles.section}
+      aria-label={translate(title, 'features-other')}
+      data-section={title}
+    >
+      <h3 className={styles.sectionTitle}>
+        {translate(title, 'features-other')}
+      </h3>
       {children}
     </section>
   );
@@ -736,7 +795,11 @@ function SideSwitch({
   onChange: (side: MetricSide) => void;
 }): ReactNode {
   return (
-    <div className="j-segmented" role="group" aria-label="Metric side">
+    <div
+      className="j-segmented"
+      role="group"
+      aria-label={translate('Metric side', 'features-other')}
+    >
       {(['all', 'long', 'short'] as const).map((id, i) => (
         <button
           key={id}
@@ -744,7 +807,7 @@ function SideSwitch({
           aria-pressed={side === id}
           onClick={() => void onChange(id)}
         >
-          {SIDE_LABELS[i]}
+          {translate(SIDE_LABELS[i] ?? '', 'features-other')}
         </button>
       ))}
     </div>
@@ -788,7 +851,11 @@ function MetricsTab({
         />
       </Section>
       <Section title="Return details">
-        <div className="j-tabs" role="tablist" aria-label="Return details">
+        <div
+          className="j-tabs"
+          role="tablist"
+          aria-label={translate('Return details', 'features-other')}
+        >
           {DETAIL_TABS.map(([id, label]) => (
             <button
               key={id}
@@ -798,7 +865,7 @@ function MetricsTab({
               aria-selected={detail === id}
               onClick={() => void setDetail(id)}
             >
-              {label}
+              {translate(label, 'features-other')}
             </button>
           ))}
         </div>
@@ -954,7 +1021,7 @@ function KeyStats({
     <div className={styles.headline} data-testid="report-key-stats">
       {tiles.map(([label, lines, cls]) => (
         <div key={label} className={styles.tile}>
-          <span className="j-label">{label}</span>
+          <span className="j-label">{translate(label, 'features-other')}</span>
           {lines.map((line, i) => (
             <strong
               key={line}
@@ -985,7 +1052,9 @@ function ProfitStructure({
     <div className={styles.headline} data-testid="profit-structure">
       {profitStructure(report).map(bar => (
         <div key={bar.id} className={styles.tile}>
-          <span className="j-label">{bar.label}</span>
+          <span className="j-label">
+            {translate(bar.label, 'features-other')}
+          </span>
           <strong className={`j-tabular ${moneyTone(bar.value)}`}>
             {formatMoney(bar.value, currency)}
           </strong>
@@ -1018,7 +1087,7 @@ function Histogram({
   if (!buckets.length) {
     return (
       <p className="j-muted" data-testid="profit-histogram-empty">
-        No trades to distribute.
+        {translate('No trades to distribute.', 'features-other')}
       </p>
     );
   }
@@ -1043,7 +1112,7 @@ function Histogram({
         viewBox={`0 0 ${width} ${height}`}
         className={styles.histogramSvg}
         role="img"
-        aria-label="Profit distribution"
+        aria-label={translate('Profit distribution', 'features-other')}
         preserveAspectRatio="none"
       >
         {buckets.map((bucket, i) => {
@@ -1058,7 +1127,17 @@ function Histogram({
               height={h}
             >
               <title>
-                {`${formatMoney(bucket.from, currency)} – ${formatMoney(bucket.to, currency)}: ${bucket.count} trades`}
+                {translate(
+                  bucket.count === 1
+                    ? '{{from}} – {{to}}: 1 trade'
+                    : '{{from}} – {{to}}: {{count}} trades',
+                  'features-other',
+                  {
+                    from: formatMoney(bucket.from, currency),
+                    to: formatMoney(bucket.to, currency),
+                    count: bucket.count,
+                  }
+                )}
               </title>
             </rect>
           );
@@ -1114,7 +1193,7 @@ function OutcomeDonut({
       <svg
         viewBox="0 0 100 100"
         role="img"
-        aria-label="Trade outcomes"
+        aria-label={translate('Trade outcomes', 'features-other')}
         className={styles.donutSvg}
       >
         <circle
@@ -1154,19 +1233,19 @@ function OutcomeDonut({
       </svg>
       <dl className={styles.definitions}>
         <div>
-          <dt>Winners</dt>
+          <dt>{translate('Winners', 'features-other')}</dt>
           <dd className="j-tabular j-pos">{counts.winners}</dd>
         </div>
         <div>
-          <dt>Losers</dt>
+          <dt>{translate('Losers', 'features-other')}</dt>
           <dd className="j-tabular j-neg">{counts.losers}</dd>
         </div>
         <div>
-          <dt>Even</dt>
+          <dt>{translate('Even', 'features-other')}</dt>
           <dd className="j-tabular">{counts.even}</dd>
         </div>
         <div>
-          <dt>Total</dt>
+          <dt>{translate('Total', 'features-other')}</dt>
           <dd className="j-tabular">{counts.total}</dd>
         </div>
       </dl>
@@ -1191,18 +1270,48 @@ function StreakTiles({
   const tiles: Array<[string, string]> = [
     [
       'Longest win streak',
-      `${streaks.winCount} trades · ${formatMoney(streaks.winAmount, currency)}`,
+      translate(
+        streaks.winCount === 1
+          ? '{{count}} trade · {{amount}}'
+          : '{{count}} trades · {{amount}}',
+        'features-other',
+        {
+          count: streaks.winCount,
+          amount: formatMoney(streaks.winAmount, currency),
+        }
+      ),
     ],
     [
       'Longest loss streak',
-      `${streaks.lossCount} trades · ${formatMoney(streaks.lossAmount, currency)}`,
+      translate(
+        streaks.lossCount === 1
+          ? '{{count}} trade · {{amount}}'
+          : '{{count}} trades · {{amount}}',
+        'features-other',
+        {
+          count: streaks.lossCount,
+          amount: formatMoney(streaks.lossAmount, currency),
+        }
+      ),
     ],
     [
       'Current streak',
       streaks.current > 0
-        ? `${streaks.current} win${streaks.current === 1 ? '' : 's'} in a row`
+        ? translate(
+            streaks.current === 1
+              ? '{{count}} win in a row'
+              : '{{count}} wins in a row',
+            'features-other',
+            {count: streaks.current}
+          )
         : streaks.current < 0
-          ? `${-streaks.current} loss${streaks.current === -1 ? '' : 'es'} in a row`
+          ? translate(
+              -streaks.current === 1
+                ? '{{count}} loss in a row'
+                : '{{count}} losses in a row',
+              'features-other',
+              {count: -streaks.current}
+            )
           : '—',
     ],
   ];
@@ -1210,7 +1319,7 @@ function StreakTiles({
     <div className={styles.headline} data-testid="streak-tiles">
       {tiles.map(([label, value]) => (
         <div key={label} className={styles.tile}>
-          <span className="j-label">{label}</span>
+          <span className="j-label">{translate(label, 'features-other')}</span>
           <strong className="j-tabular">{value}</strong>
         </div>
       ))}
@@ -1237,7 +1346,11 @@ function TimePatterns({
   const best = bestTimeBucket(buckets);
   return (
     <div data-testid="time-patterns">
-      <div className="j-segmented" role="group" aria-label="Time dimension">
+      <div
+        className="j-segmented"
+        role="group"
+        aria-label={translate('Time dimension', 'features-other')}
+      >
         {TIME_DIMENSIONS.map(([id, label]) => (
           <button
             key={id}
@@ -1245,34 +1358,42 @@ function TimePatterns({
             aria-pressed={dimension === id}
             onClick={() => void setDimension(id)}
           >
-            {label}
+            {translate(label, 'features-other')}
           </button>
         ))}
       </div>
       {best && (
         <p className="j-muted">
-          Best bucket: {timeBucketLabel(dimension, best.key)} (
-          {formatMoney(best.net_profit, currency)})
+          {translate('Best bucket: {{bucket}} ({{amount}})', 'features-other', {
+            bucket: bucketLabel(dimension, best.key),
+            amount: formatMoney(best.net_profit, currency),
+          })}
         </p>
       )}
       {buckets.length ? (
         <table
           className={`j-table ${styles.metrics}`}
-          aria-label="Time patterns"
+          aria-label={translate('Time patterns', 'features-other')}
         >
           <thead>
             <tr>
-              <th>Bucket</th>
-              <th className="j-num">Trades</th>
-              <th className="j-num">Win rate</th>
-              <th className="j-num">Net profit</th>
-              <th className="j-num">Avg bars</th>
+              <th>{translate('Bucket', 'features-other')}</th>
+              <th className="j-num">{translate('Trades', 'features-other')}</th>
+              <th className="j-num">
+                {translate('Win rate', 'features-other')}
+              </th>
+              <th className="j-num">
+                {translate('Net profit', 'features-other')}
+              </th>
+              <th className="j-num">
+                {translate('Avg bars', 'features-other')}
+              </th>
             </tr>
           </thead>
           <tbody>
             {buckets.map(bucket => (
               <tr key={bucket.key} data-bucket={bucket.key}>
-                <th scope="row">{timeBucketLabel(dimension, bucket.key)}</th>
+                <th scope="row">{bucketLabel(dimension, bucket.key)}</th>
                 <td className="j-num">{bucket.trades}</td>
                 <td className="j-num">{formatPercent(bucket.win_rate)}</td>
                 <td className={`j-num ${moneyTone(bucket.net_profit)}`}>
@@ -1284,7 +1405,9 @@ function TimePatterns({
           </tbody>
         </table>
       ) : (
-        <p className="j-muted">No trades in this dimension.</p>
+        <p className="j-muted">
+          {translate('No trades in this dimension.', 'features-other')}
+        </p>
       )}
     </div>
   );
@@ -1306,31 +1429,35 @@ function PeriodTable({
   if (!rows.length) {
     return (
       <p className="j-muted" data-testid="period-table-empty">
-        No run-up or drawdown periods.
+        {translate('No run-up or drawdown periods.', 'features-other')}
       </p>
     );
   }
   return (
     <table
       className={`j-table ${styles.metrics}`}
-      aria-label="Run-up and drawdown periods"
+      aria-label={translate('Run-up and drawdown periods', 'features-other')}
       data-testid="period-table"
     >
       <thead>
         <tr>
-          <th>Direction</th>
-          <th className="j-num">Bars</th>
-          <th className="j-num">Amount</th>
-          <th className="j-num">% of capital</th>
-          <th>From</th>
-          <th>To</th>
+          <th>{translate('Direction', 'features-other')}</th>
+          <th className="j-num">{translate('Bars', 'features-other')}</th>
+          <th className="j-num">{translate('Amount', 'features-other')}</th>
+          <th className="j-num">
+            {translate('% of capital', 'features-other')}
+          </th>
+          <th>{translate('From', 'features-other')}</th>
+          <th>{translate('To', 'features-other')}</th>
         </tr>
       </thead>
       <tbody>
         {rows.map(row => (
           <tr key={row.id}>
             <td className={row.up ? 'j-pos' : 'j-neg'}>
-              {row.up ? 'Run-up' : 'Drawdown'}
+              {row.up
+                ? translate('Run-up', 'features-other')
+                : translate('Drawdown', 'features-other')}
             </td>
             <td className="j-num">{row.bars}</td>
             <td className={`j-num ${moneyTone(row.amount)}`}>
@@ -1378,13 +1505,16 @@ function MetricTable({
 }): ReactNode {
   const columns = sideColumns(side);
   return (
-    <table className={`j-table ${styles.metrics}`} aria-label={label}>
+    <table
+      className={`j-table ${styles.metrics}`}
+      aria-label={translate(label, 'features-other')}
+    >
       <thead>
         <tr>
-          <th>Metric</th>
+          <th>{translate('Metric', 'features-other')}</th>
           {columns.map(i => (
             <th key={i} className="j-num">
-              {SIDE_LABELS[i]}
+              {translate(SIDE_LABELS[i] ?? '', 'features-other')}
             </th>
           ))}
         </tr>
@@ -1392,7 +1522,7 @@ function MetricTable({
       <tbody>
         {rows.map(row => (
           <tr key={row.id} data-metric={row.id}>
-            <th scope="row">{row.label}</th>
+            <th scope="row">{translate(row.label, 'features-other')}</th>
             {columns.map(i => {
               const cell = row.cells[i];
               return (
@@ -1437,7 +1567,9 @@ function TradesTab({
   const [shown, setShown] = useState(PAGE);
   if (!trades.length) {
     return (
-      <EmptyState title="No trades">The strategy made no trades.</EmptyState>
+      <EmptyState title={translate('No trades', 'features-other')}>
+        {translate('The strategy made no trades.', 'features-other')}
+      </EmptyState>
     );
   }
   const columns = visibleColumns(hidden);
@@ -1459,7 +1591,7 @@ function TradesTab({
   return (
     <>
       <details className={styles.columnSetup} data-testid="column-setup">
-        <summary>Column setup</summary>
+        <summary>{translate('Column setup', 'features-other')}</summary>
         <div className={styles.columnChecks}>
           {TRADE_COLUMNS.map(column => (
             <label key={column.id} className="j-check">
@@ -1468,12 +1600,15 @@ function TradesTab({
                 checked={!hidden.has(column.id)}
                 onChange={() => void toggle(column.id)}
               />
-              {column.label}
+              {translate(column.label, 'features-other')}
             </label>
           ))}
         </div>
       </details>
-      <table className={`j-table ${styles.trades}`} aria-label="List of trades">
+      <table
+        className={`j-table ${styles.trades}`}
+        aria-label={translate('List of trades', 'features-other')}
+      >
         <thead>
           <tr>
             {columns.map(column => (
@@ -1499,10 +1634,10 @@ function TradesTab({
                       }))
                     }
                   >
-                    {column.label}
+                    {translate(column.label, 'features-other')}
                   </button>
                 ) : (
-                  column.label
+                  translate(column.label, 'features-other')
                 )}
               </th>
             ))}
@@ -1526,7 +1661,7 @@ function TradesTab({
           className="j-btn j-btn--sm"
           onClick={() => void setShown(n => n + PAGE)}
         >
-          Show more trades
+          {translate('Show more trades', 'features-other')}
         </button>
       )}
     </>
@@ -1580,7 +1715,11 @@ function TradeRowView({
                   <button
                     type="button"
                     className={styles.jump}
-                    aria-label={`Show trade ${trade.number} ${row.kind} on the chart`}
+                    aria-label={translate(
+                      'Show trade {{number}} {{kind}} on the chart',
+                      'features-other',
+                      {number: trade.number, kind: row.kind}
+                    )}
                     onClick={onJump}
                   >
                     {trade.number}
@@ -1589,7 +1728,11 @@ function TradeRowView({
                   <button
                     type="button"
                     className={styles.jump}
-                    aria-label={`Show trade ${trade.number} entry on the chart`}
+                    aria-label={translate(
+                      'Show trade {{number}} entry on the chart',
+                      'features-other',
+                      {number: trade.number}
+                    )}
                     onClick={onJump}
                   >
                     <span className="j-muted">{trade.number}</span>
@@ -1631,7 +1774,11 @@ function TradeRowView({
             return (
               <td key={column.id} className="j-num">
                 {first && duration !== null
-                  ? `${formatPlain(duration, 0)} bars`
+                  ? translate(
+                      duration === 1 ? '{{count}} bar' : '{{count}} bars',
+                      'features-other',
+                      {count: duration}
+                    )
                   : ''}
               </td>
             );
@@ -1665,18 +1812,20 @@ function PropertiesTab({
     <div className={styles.properties} data-testid="report-properties">
       {sections.map(([title, rows]) => (
         <section key={title}>
-          <h3 className={styles.sectionTitle}>{title}</h3>
+          <h3 className={styles.sectionTitle}>
+            {translate(title, 'features-other')}
+          </h3>
           {rows.length ? (
             <dl className={styles.definitions}>
               {rows.map(([term, value]) => (
                 <div key={term}>
-                  <dt>{term}</dt>
+                  <dt>{translate(term, 'features-other')}</dt>
                   <dd className="j-tabular">{value}</dd>
                 </div>
               ))}
             </dl>
           ) : (
-            <p className="j-muted">None</p>
+            <p className="j-muted">{translate('None', 'features-other')}</p>
           )}
         </section>
       ))}
