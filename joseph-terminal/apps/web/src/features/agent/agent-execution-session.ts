@@ -10,9 +10,11 @@
  * follows the ACP events (turn streams, approval cards, their
  * resolutions, info updates, session snapshots and the server
  * lifecycle), runs the lifecycle and mode commands through the wired
- * client, and carries the honest error sentences. An approval decision
- * travels to the host only through the wired client: without one, no
- * card is ever rendered.
+ * client, and carries the honest error sentences. A card still
+ * waiting when the session closes, the turn stops or the server goes
+ * away is cleared locally with an honest note — clearing is not
+ * answering. An approval decision travels to the host only through
+ * the wired client: without one, no card is ever rendered.
  */
 
 import {createStore, type ReadableStore} from '@joseph/feature-registry';
@@ -40,6 +42,7 @@ import {
   stateErrorSentence,
   stopErrorSentence,
   EMPTY_EXECUTION_THREAD,
+  type CardsClearedReason,
   type ExecutionThreadState,
 } from './agent-execution';
 
@@ -101,12 +104,16 @@ export interface AgentExecutionSession {
    */
   send(prompt: string): Promise<void>;
   /**
-   * Stops the chat's running turn, best effort; the protocol's cancel
-   * resolves a pending approval card too.
+   * Stops the chat's running turn, best effort. A card still waiting
+   * when the turn stops is closed locally with an honest note — the
+   * cancelled turn can never be answered, and closing is not
+   * answering.
    */
   stop(): Promise<void>;
   /**
-   * Closes the chat's ACP session and forgets it.
+   * Closes the chat's ACP session and forgets it. A card still
+   * waiting is closed locally with an honest note: the host denies
+   * the open asks on the wire but emits no resolution event for them.
    */
   close(): Promise<void>;
   /**
@@ -159,6 +166,22 @@ export function createAgentExecutionSession(
   let disposed = false;
   let unsubscribe: (() => void) | null = null;
 
+  // Clearing is not answering: when the session closes, the turn
+  // stops or the server goes away, every card still waiting stops
+  // pending with an honest note. The host denies the open asks on
+  // the wire, but the contract has no "closed" resolution variant.
+  const clearWaitingCards = (reason: CardsClearedReason): void => {
+    store.update(current => {
+      const thread = executionThreadReducer(current.thread, {
+        type: 'cards-cleared',
+        reason,
+      });
+      // Nothing waiting: keep the state identity so no listener
+      // re-renders for a clear that changed nothing.
+      return thread === current.thread ? current : {...current, thread};
+    });
+  };
+
   const refreshState = async (): Promise<void> => {
     const client = input.agentAcp;
     if (disposed || client?.readAcpState === undefined) return;
@@ -174,6 +197,10 @@ export function createAgentExecutionSession(
             ? {current: session.mode, available: current.mode?.available ?? []}
             : current.mode,
       }));
+      // A null state read means the chat is gone: a card still
+      // waiting can never be answered, so it stops pending with the
+      // honest note of why.
+      if (session === null) clearWaitingCards('closed');
     } catch (error: unknown) {
       if (disposed) return;
       store.update(current => ({
@@ -292,9 +319,12 @@ export function createAgentExecutionSession(
     }
     // Server lifecycle: the payload carries no chat id. A gone server
     // lands as the honest notice; a started server clears it and
-    // refreshes the read-only facts.
+    // refreshes the read-only facts. The host usually resolves every
+    // card with a ServerGone event before this one; clearing here is
+    // the safety net for any card whose resolution never arrived.
     if (message.event.event === 'gone') {
       store.update(current => ({...current, serverGone: message.event}));
+      clearWaitingCards('server-gone');
       return;
     }
     store.update(current => ({...current, serverGone: null}));
@@ -401,6 +431,11 @@ export function createAgentExecutionSession(
       try {
         const stopped = await client.stopAcp(AGENT_EXECUTION_CHAT_ID);
         if (disposed) return;
+        // The cancelled turn's cards can never be meaningfully
+        // answered again: the host's cancel ends the turn, and the
+        // cards stop waiting locally with the honest note. Clearing
+        // is not answering — the request was never answered.
+        clearWaitingCards('stopped');
         if (!stopped) {
           input.notify?.(nothingToStopSentence(), 'info');
         }
@@ -418,6 +453,11 @@ export function createAgentExecutionSession(
       try {
         const closed = await client.closeAcp(AGENT_EXECUTION_CHAT_ID);
         if (disposed) return;
+        // The host denies the chat's open asks on the wire when it
+        // closes, but emits no resolution event for them: the cards
+        // stop waiting locally with the honest note. Clearing is not
+        // answering — the contract has no "closed" resolution variant.
+        clearWaitingCards('closed');
         input.notify?.(
           closed ? closedNotice() : closeNothingNotice(),
           closed ? 'success' : 'info'

@@ -12,9 +12,10 @@
  * approval cards. A pending card shows the FULL command, the agent's
  * description and exactly the option set the request offered; its
  * decision travels to the host through the wired client, the
- * resolution renders back on the card, and the turn deadline's pause
- * while the card waits is surfaced honestly. Availability comes from
- * the wired client, the DEMO refusal and the desktop states.
+ * resolution renders back on the card, a card cleared while still
+ * waiting carries the honest note of why, and the turn deadline's
+ * pause while the card waits is surfaced honestly. Availability comes
+ * from the wired client, the DEMO refusal and the desktop states.
  */
 
 'use client';
@@ -79,9 +80,11 @@ function noteClass(note: ExecutionNote): string {
  * Renders one approval card: the agent's ask with the FULL command,
  * its description and exactly the options the request offered; the
  * pending notes (the deadline pauses, no answer is a deny); the
- * resolution once the card stopped pending; and the refusal when the
- * host rejected an answer. There is no auto-approve path: every
- * decision is an explicit click on an offered option.
+ * resolution once the card stopped pending; the honest note when the
+ * card was cleared while still waiting; and the refusal when the host
+ * rejected an answer. There is no auto-approve path: every decision
+ * is an explicit click on an offered option, and clearing a card is
+ * never an answer.
  * @param props Entry and the decision callback.
  * @return Card element.
  */
@@ -92,7 +95,7 @@ function ApprovalCardView({
   entry: ExecutionApprovalEntry;
   onRespond: (requestId: number, optionId: string) => void;
 }): ReactElement {
-  const {request, resolution, responding, respondError} = entry;
+  const {request, resolution, clearedNote, responding, respondError} = entry;
   const title =
     request.title ??
     request.command ??
@@ -101,7 +104,13 @@ function ApprovalCardView({
     <div
       className={styles.approvalCard}
       data-testid="agent-exec-card"
-      data-status={resolution === null ? 'pending' : 'resolved'}
+      data-status={
+        resolution !== null
+          ? 'resolved'
+          : clearedNote !== null
+            ? 'cleared'
+            : 'pending'
+      }
     >
       <p className={styles.approvalTitle} data-testid="agent-exec-card-title">
         {translate('Permission request', 'agent')}
@@ -126,7 +135,15 @@ function ApprovalCardView({
           <pre>{JSON.stringify(request.raw_input, null, 2)}</pre>
         </details>
       )}
-      {resolution === null ? (
+      {resolution !== null ? (
+        <p className="j-muted" data-testid="agent-exec-card-resolution">
+          {resolutionSentence(resolution, request)}
+        </p>
+      ) : clearedNote !== null ? (
+        <p className="j-muted" data-testid="agent-exec-card-cleared">
+          {clearedNote}
+        </p>
+      ) : (
         <>
           <div
             className={styles.approvalOptions}
@@ -171,10 +188,6 @@ function ApprovalCardView({
             </p>
           )}
         </>
-      ) : (
-        <p className="j-muted" data-testid="agent-exec-card-resolution">
-          {resolutionSentence(resolution, request)}
-        </p>
       )}
       {respondError !== null && (
         <p

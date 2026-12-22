@@ -368,6 +368,74 @@ describe('agent execution approval cards', () => {
       'offered no deny option'
     );
   });
+
+  it('clears the waiting card with an honest note when the session closes', async () => {
+    const fixture = acpFixture();
+    await renderAgent({clients: {agentAcp: fixture.client}});
+    await sendPromptExec('run it');
+    fixture.subscribers[0]?.({
+      kind: 'permission-request',
+      request: {...REQUEST},
+    });
+    const card = await screen.findByTestId('agent-exec-card');
+    expect(card).toHaveAttribute('data-status', 'pending');
+    const close = await screen.findByTestId('agent-exec-close');
+    await waitFor(() => void expect(close).toBeEnabled());
+    await userEvent.setup().click(close);
+    // The card stops pending with the honest note: the session
+    // closed, the request was never answered, no decision was sent.
+    const note = await screen.findByTestId('agent-exec-card-cleared');
+    expect(note).toHaveTextContent(
+      'The session closed while this card was waiting; the request was never answered.'
+    );
+    expect(card).toHaveAttribute('data-status', 'cleared');
+    expect(
+      screen.queryByTestId('agent-exec-card-resolution')
+    ).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId('agent-exec-card-option')).toHaveLength(0);
+    expect(fixture.client.respondAcp).not.toHaveBeenCalled();
+  });
+
+  it('clears the waiting card when the turn is stopped', async () => {
+    const fixture = acpFixture({state: {...STATE, phase: 'running'}});
+    await renderAgent({clients: {agentAcp: fixture.client}});
+    await sendPromptExec('run it');
+    fixture.subscribers[0]?.({
+      kind: 'permission-request',
+      request: {...REQUEST},
+    });
+    const card = await screen.findByTestId('agent-exec-card');
+    const stop = await screen.findByTestId('agent-exec-stop');
+    await waitFor(() => void expect(stop).toBeEnabled());
+    await userEvent.setup().click(stop);
+    const note = await screen.findByTestId('agent-exec-card-cleared');
+    expect(note).toHaveTextContent(
+      'The turn stopped while this card was waiting; the request was never answered.'
+    );
+    expect(card).toHaveAttribute('data-status', 'cleared');
+    expect(screen.queryAllByTestId('agent-exec-card-option')).toHaveLength(0);
+  });
+
+  it('clears the waiting card when the server goes away', async () => {
+    const fixture = acpFixture();
+    await renderAgent({clients: {agentAcp: fixture.client}});
+    await sendPromptExec('run it');
+    fixture.subscribers[0]?.({
+      kind: 'permission-request',
+      request: {...REQUEST},
+    });
+    const card = await screen.findByTestId('agent-exec-card');
+    fixture.subscribers[0]?.({
+      kind: 'server',
+      event: {event: 'gone', generation: 2, stderr: 'boom'},
+    });
+    const note = await screen.findByTestId('agent-exec-card-cleared');
+    expect(note).toHaveTextContent(
+      'The agent server went away while this card was waiting; the request was never answered.'
+    );
+    expect(card).toHaveAttribute('data-status', 'cleared');
+    expect(screen.queryAllByTestId('agent-exec-card-option')).toHaveLength(0);
+  });
 });
 
 describe('agent execution lifecycle', () => {

@@ -32,6 +32,7 @@ import {
 import {
   AGENT_EXECUTION_CHAT_ID,
   availableModeIds,
+  clearedCardNote,
   EMPTY_EXECUTION_THREAD,
   executionStateSentence,
   executionThreadReducer,
@@ -415,6 +416,104 @@ describe('executionThreadReducer', () => {
     );
   });
 
+  it('keeps a late refusal off a card that already resolved', () => {
+    const card = executionThreadReducer(withPrompt(), {
+      type: 'permission-request',
+      request: {...REQUEST},
+    });
+    const starting = executionThreadReducer(card, {
+      type: 'respond-start',
+      requestId: 7,
+    });
+    const resolved = executionThreadReducer(starting, {
+      type: 'permission-resolved',
+      requestId: 7,
+      resolution: {by: 'server_gone'},
+    });
+    // The refusal races the resolution (the host's write-failure path
+    // emits ServerGone): the outcome stands and no error is appended.
+    expect(
+      executionThreadReducer(resolved, {
+        type: 'respond-failed',
+        requestId: 7,
+        error: 'the request is no longer pending',
+      })
+    ).toEqual(resolved);
+    // The same holds once the card was cleared instead of resolved:
+    // clearing is not answering, and a late refusal never rewrites it.
+    const cleared = executionThreadReducer(card, {
+      type: 'cards-cleared',
+      reason: 'closed',
+    });
+    expect(
+      executionThreadReducer(cleared, {
+        type: 'respond-failed',
+        requestId: 7,
+        error: 'the request is no longer pending',
+      })
+    ).toEqual(cleared);
+    // A refusal on a card still waiting does land.
+    const refused = executionThreadReducer(starting, {
+      type: 'respond-failed',
+      requestId: 7,
+      error: 'the request is no longer pending',
+    });
+    expect(refused).not.toEqual(starting);
+  });
+
+  it('clears every waiting card with an honest note', () => {
+    let state = executionThreadReducer(withPrompt(), {
+      type: 'permission-request',
+      request: {...REQUEST},
+    });
+    // A second card resolves before the clearing: its resolution
+    // stands and the clear never touches it.
+    state = executionThreadReducer(state, {
+      type: 'permission-request',
+      request: {...REQUEST, request_id: 8, tool_call_id: 'perm-check-2'},
+    });
+    state = executionThreadReducer(state, {
+      type: 'permission-resolved',
+      requestId: 8,
+      resolution: {by: 'timeout'},
+    });
+    const cleared = executionThreadReducer(state, {
+      type: 'cards-cleared',
+      reason: 'stopped',
+    });
+    // The waiting card stopped pending with the honest note — never
+    // with a fabricated resolution.
+    const waiting = cleared.entries[2];
+    expect(waiting?.kind === 'approval' ? waiting.clearedNote : '').toBe(
+      clearedCardNote('stopped')
+    );
+    expect(
+      waiting?.kind === 'approval' ? waiting.resolution : 'invented'
+    ).toBeNull();
+    // The resolved card keeps its resolution; the clear skipped it.
+    const resolved = cleared.entries[3];
+    expect(resolved?.kind === 'approval' ? resolved.clearedNote : 'x').toBe(
+      null
+    );
+    expect(resolved?.kind === 'approval' ? resolved.resolution : null).toEqual({
+      by: 'timeout',
+    });
+    // The first clearing wins: a second clear changes nothing.
+    expect(
+      executionThreadReducer(cleared, {
+        type: 'cards-cleared',
+        reason: 'closed',
+      })
+    ).toEqual(cleared);
+    // Clearing with no waiting cards is a no-op, never an invention.
+    expect(
+      executionThreadReducer(EMPTY_EXECUTION_THREAD, {
+        type: 'cards-cleared',
+        reason: 'closed',
+      })
+    ).toEqual(EMPTY_EXECUTION_THREAD);
+  });
+
   it('annotates the latest turn with usage and plan updates', () => {
     let state = executionThreadReducer(withPrompt(), {
       type: 'info',
@@ -471,6 +570,26 @@ describe('execution sentences', () => {
     expect(
       resolutionSentence({by: 'unmapped_session'}, {...REQUEST})
     ).toContain('maps to no chat');
+  });
+
+  it('states every clearing reason honestly', () => {
+    // The notes say the card stopped waiting and the request was
+    // never answered — they never pose as a resolution variant.
+    expect(clearedCardNote('closed')).toBe(
+      'The session closed while this card was waiting; the request was never answered.'
+    );
+    expect(clearedCardNote('stopped')).toBe(
+      'The turn stopped while this card was waiting; the request was never answered.'
+    );
+    expect(clearedCardNote('server-gone')).toBe(
+      'The agent server went away while this card was waiting; the request was never answered.'
+    );
+    // Clearing is not answering: no note claims a decision.
+    for (const reason of ['closed', 'stopped', 'server-gone'] as const) {
+      expect(clearedCardNote(reason)).toContain('never answered');
+      expect(clearedCardNote(reason)).not.toContain('chose');
+      expect(clearedCardNote(reason)).not.toContain('denied');
+    }
   });
 
   it('labels stop reasons and keeps unknown ones visible', () => {
@@ -770,6 +889,76 @@ describe('agent execution session', () => {
     expect(card?.kind === 'approval' ? card.resolution : null).toEqual({
       by: 'server_gone',
     });
+    session.dispose();
+  });
+
+  it('clears the waiting card when the session closes', async () => {
+    const fixture = acpFixture();
+    const session = createAgentExecutionSession({agentAcp: fixture.client});
+    fixture.subscribers[0]?.({
+      kind: 'permission-request',
+      request: {...REQUEST},
+    });
+    await session.close();
+    const card = session.store.get().thread.entries.at(-1);
+    // Clearing is not answering: the card stopped pending with the
+    // honest note, and no decision ever traveled to the host.
+    expect(card?.kind === 'approval' ? card.clearedNote : '').toBe(
+      clearedCardNote('closed')
+    );
+    expect(card?.kind === 'approval' ? card.resolution : 'invented').toBeNull();
+    expect(fixture.client.respondAcp).not.toHaveBeenCalled();
+    session.dispose();
+  });
+
+  it('clears the waiting card when the turn is stopped', async () => {
+    const fixture = acpFixture();
+    const session = createAgentExecutionSession({agentAcp: fixture.client});
+    fixture.subscribers[0]?.({
+      kind: 'permission-request',
+      request: {...REQUEST},
+    });
+    await session.stop();
+    const card = session.store.get().thread.entries.at(-1);
+    expect(card?.kind === 'approval' ? card.clearedNote : '').toBe(
+      clearedCardNote('stopped')
+    );
+    expect(card?.kind === 'approval' ? card.resolution : 'invented').toBeNull();
+    session.dispose();
+  });
+
+  it('clears the waiting card when the server goes away', () => {
+    const fixture = acpFixture();
+    const session = createAgentExecutionSession({agentAcp: fixture.client});
+    fixture.subscribers[0]?.({
+      kind: 'permission-request',
+      request: {...REQUEST},
+    });
+    // No resolution event arrives for this card: the lifecycle event
+    // alone must clear it, never leave it waiting on a dead server.
+    fixture.subscribers[0]?.({
+      kind: 'server',
+      event: {event: 'gone', generation: 2, stderr: 'boom'},
+    });
+    const card = session.store.get().thread.entries.at(-1);
+    expect(card?.kind === 'approval' ? card.clearedNote : '').toBe(
+      clearedCardNote('server-gone')
+    );
+    session.dispose();
+  });
+
+  it('clears the waiting card when a state read reports no session', async () => {
+    const fixture = acpFixture({stateRead: null});
+    const session = createAgentExecutionSession({agentAcp: fixture.client});
+    fixture.subscribers[0]?.({
+      kind: 'permission-request',
+      request: {...REQUEST},
+    });
+    await session.refresh();
+    const card = session.store.get().thread.entries.at(-1);
+    expect(card?.kind === 'approval' ? card.clearedNote : '').toBe(
+      clearedCardNote('closed')
+    );
     session.dispose();
   });
 

@@ -10,7 +10,8 @@
  * availability resolution (a wired client first, then the honest DEMO
  * refusal, then the desktop-required and bridge-disabled states), the
  * thread reducer that folds the turn stream, the approval cards and
- * their resolutions into entries, and the honest sentences — the
+ * their resolutions into entries, the honest clearing of cards that
+ * outlived their session or turn, and the honest sentences — the
  * session state line, the resolution sentences, the turn receipt, the
  * usage and plan annotations, the mode labels and the read-only
  * approvals-policy notes.
@@ -172,6 +173,14 @@ export interface ExecutionAgentEntry {
   plan: readonly AgentAcpPlanEntry[] | null;
 }
 
+/**
+ * Why waiting approval cards were cleared without an answer: the
+ * execution session closed, the turn was cancelled, or the agent
+ * server went away. The contract has no "closed" resolution variant —
+ * clearing is not answering.
+ */
+export type CardsClearedReason = 'closed' | 'stopped' | 'server-gone';
+
 /** One approval card in the execution thread. */
 export interface ExecutionApprovalEntry {
   /** Entry kind. */
@@ -182,6 +191,11 @@ export interface ExecutionApprovalEntry {
   request: AgentAcpPermissionRequest;
   /** How the card stopped pending, or null while it waits. */
   resolution: AgentAcpResolution | null;
+  /**
+   * The honest note when the session or the turn ended with the card
+   * still waiting, or null while it waits or resolved.
+   */
+  clearedNote: string | null;
   /** Whether a decision call is in flight. */
   responding: boolean;
   /** The refusal's sentence, when the host rejected the answer. */
@@ -270,6 +284,17 @@ export type ExecutionThreadAction =
       requestId: number;
       /** The error the host reported. */
       error: string;
+    }
+  | {
+      /**
+       * The session closed, the turn was stopped, or the server went
+       * away while cards were still waiting: every waiting card stops
+       * pending with an honest note, never with a fabricated
+       * resolution.
+       */
+      type: 'cards-cleared';
+      /** Why the waiting cards were cleared. */
+      reason: CardsClearedReason;
     }
   | {
       /** An info update: usage and plan annotate the latest turn. */
@@ -424,6 +449,7 @@ export function executionThreadReducer(
             id: state.nextId,
             request: action.request,
             resolution: null,
+            clearedNote: null,
             responding: false,
             respondError: null,
           },
@@ -464,7 +490,16 @@ export function executionThreadReducer(
     }
     case 'respond-failed': {
       const target = findApproval(state, action.requestId);
-      if (target === undefined) return state;
+      // A refusal lands only on a card still waiting: once the card
+      // resolved or was cleared, its outcome stands and a late
+      // refusal must not append an error to it.
+      if (
+        target === undefined ||
+        target.resolution !== null ||
+        target.clearedNote !== null
+      ) {
+        return state;
+      }
       return {
         ...state,
         entries: state.entries.map(entry =>
@@ -478,6 +513,34 @@ export function executionThreadReducer(
                   'agent',
                   {error: action.error}
                 ),
+              }
+            : entry
+        ),
+      };
+    }
+    case 'cards-cleared': {
+      // Clearing is not answering: the host denies the open asks on
+      // the wire, but the contract has no "closed" resolution variant,
+      // so every card still waiting stops pending with the honest
+      // note of why — never with a fabricated resolution. The first
+      // clearing wins, and resolved cards keep their resolution.
+      const note = clearedCardNote(action.reason);
+      const waiting = (
+        entry: ExecutionThreadEntry
+      ): entry is ExecutionApprovalEntry =>
+        entry.kind === 'approval' &&
+        entry.resolution === null &&
+        entry.clearedNote === null;
+      if (!state.entries.some(waiting)) return state;
+      return {
+        ...state,
+        entries: state.entries.map(entry =>
+          waiting(entry)
+            ? {
+                ...entry,
+                clearedNote: note,
+                responding: false,
+                respondError: null,
               }
             : entry
         ),
@@ -727,6 +790,34 @@ export function resolutionSentence(
   }
   return translate(
     'The host denied the request without asking: its session maps to no chat.',
+    'agent'
+  );
+}
+
+/**
+ * Returns the honest note a cleared card carries. Clearing is not
+ * answering: the note says the card stopped pending because the
+ * session closed, the turn stopped or the server went away, and the
+ * request was never answered — it never poses as one of the
+ * contract's resolution variants.
+ * @param reason Why waiting cards were cleared.
+ * @return A complete sentence.
+ */
+export function clearedCardNote(reason: CardsClearedReason): string {
+  if (reason === 'stopped') {
+    return translate(
+      'The turn stopped while this card was waiting; the request was never answered.',
+      'agent'
+    );
+  }
+  if (reason === 'server-gone') {
+    return translate(
+      'The agent server went away while this card was waiting; the request was never answered.',
+      'agent'
+    );
+  }
+  return translate(
+    'The session closed while this card was waiting; the request was never answered.',
     'agent'
   );
 }
