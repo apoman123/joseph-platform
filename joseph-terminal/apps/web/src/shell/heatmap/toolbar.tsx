@@ -19,7 +19,9 @@ import type {
   HeatmapMetric,
 } from '@joseph/contracts';
 import {Camera, Maximize2, Minimize2, RefreshCw, Settings2} from 'lucide-react';
+import {translate} from '@joseph/i18n';
 import {useId, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {Popover} from '../popover';
 import {SCHEMES} from './colors';
 import type {HeatmapSettings, HeatmapType} from './model';
@@ -82,7 +84,9 @@ function optionLabel(row: {
   available: boolean;
   reason?: string | null;
 }): string {
-  return row.available ? row.label : `${row.label} — unavailable`;
+  return row.available
+    ? row.label
+    : translate('{{label}} — unavailable', 'shell', {label: row.label});
 }
 
 /**
@@ -101,18 +105,19 @@ function DatasetSelect({
   datasetLabel: string;
   onPick: (row: HeatmapDataset) => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const id = useId();
   const rows = catalog?.datasets ?? [];
   const sections = FAMILIES.flatMap(([type, family]) => {
     const own = rows.filter(row => row.type === type);
     return [...new Set(own.map(row => row.section))].map(section => ({
-      label: type === 'crypto' ? family : `${family} · ${section}`,
+      label: type === 'crypto' ? t(family) : `${t(family)} · ${section}`,
       rows: own.filter(row => row.section === section),
     }));
   });
   return (
     <label className={styles.control} htmlFor={id}>
-      <span>Data set</span>
+      <span>{t('Data set')}</span>
       <select
         id={id}
         className="j-select"
@@ -165,11 +170,12 @@ function OptionSelect({
   value: string;
   onPick: (id: string) => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const id = useId();
   const current = options.find(row => row.id === value);
   return (
     <label className={styles.control} htmlFor={id}>
-      <span>{label}</span>
+      <span>{t(label)}</span>
       <select
         id={id}
         className="j-select"
@@ -208,10 +214,11 @@ function RadioGroup<T extends string>({
   value: T;
   onPick: (value: T) => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const name = useId();
   return (
     <fieldset className={styles.fieldset}>
-      <legend>{legend}</legend>
+      <legend>{t(legend)}</legend>
       {options.map(([id, label]) => (
         <label key={id} className={styles.radio}>
           <input
@@ -221,7 +228,7 @@ function RadioGroup<T extends string>({
             checked={value === id}
             onChange={() => void onPick(id)}
           />
-          {label}
+          {t(label)}
         </label>
       ))}
     </fieldset>
@@ -234,13 +241,18 @@ function RadioGroup<T extends string>({
  * @return Toolbar element.
  */
 export function HeatmapToolbar(props: ToolbarProps): ReactElement {
+  const {t} = useTranslation('shell');
   const {settings, onChange} = props;
   const colorLabel =
     props.colors.find(row => row.id === props.color)?.label ?? 'Colour value';
   const sizeLabel =
     props.sizes.find(row => row.id === props.size)?.label ?? 'Size value';
   return (
-    <div className={styles.toolbar} role="toolbar" aria-label="Heatmap options">
+    <div
+      className={styles.toolbar}
+      role="toolbar"
+      aria-label={t('Heatmap options')}
+    >
       <DatasetSelect
         catalog={props.catalog}
         dataset={props.dataset}
@@ -289,8 +301,8 @@ export function HeatmapToolbar(props: ToolbarProps): ReactElement {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon"
-        aria-label="Refresh heatmap"
-        title="Refresh now"
+        aria-label={t('Refresh heatmap')}
+        title={t('Refresh now')}
         disabled={props.loading}
         onClick={props.onRefresh}
       >
@@ -298,8 +310,8 @@ export function HeatmapToolbar(props: ToolbarProps): ReactElement {
       </button>
       <Popover
         label={<Settings2 size={16} aria-hidden="true" />}
-        triggerLabel="Display settings"
-        ariaLabel="Display settings"
+        triggerLabel={t('Display settings')}
+        ariaLabel={t('Display settings')}
         className="j-btn j-btn--ghost j-btn--icon"
         alignRight
       >
@@ -321,7 +333,7 @@ export function HeatmapToolbar(props: ToolbarProps): ReactElement {
                 checked={settings.logo}
                 onChange={event => void onChange({logo: event.target.checked})}
               />
-              Logo (letter badge)
+              {t('Logo (letter badge)')}
             </label>
             <RadioGroup
               legend="Display value"
@@ -345,8 +357,8 @@ export function HeatmapToolbar(props: ToolbarProps): ReactElement {
       </Popover>
       <Popover
         label={<Camera size={16} aria-hidden="true" />}
-        triggerLabel="Share and export"
-        ariaLabel="Share and export"
+        triggerLabel={t('Share and export')}
+        ariaLabel={t('Share and export')}
         className="j-btn j-btn--ghost j-btn--icon"
         alignRight
       >
@@ -368,7 +380,7 @@ export function HeatmapToolbar(props: ToolbarProps): ReactElement {
                   run();
                 }}
               >
-                {label}
+                {t(label)}
               </button>
             ))}
           </>
@@ -377,7 +389,7 @@ export function HeatmapToolbar(props: ToolbarProps): ReactElement {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon"
-        aria-label={props.fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+        aria-label={props.fullscreen ? t('Exit fullscreen') : t('Fullscreen')}
         aria-pressed={props.fullscreen}
         onClick={props.onFullscreen}
       >

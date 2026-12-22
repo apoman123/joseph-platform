@@ -12,6 +12,7 @@
 
 'use client';
 import type {ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {textColor, type Legend} from './colors';
 import styles from './heatmap.module.css';
 
@@ -36,6 +37,7 @@ export function HeatmapLegend({
   metricLabel: string;
   onToggle: (segment: number) => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const chips = [
     ...legend.segments.map(segment => ({
       id: segment.index,
@@ -48,7 +50,10 @@ export function HeatmapLegend({
     <div
       className={styles.legend}
       role="group"
-      aria-label={`Colour legend, ${metricLabel}. Press a segment to hide or show its tiles.`}
+      aria-label={t(
+        'Colour legend, {{metric}}. Press a segment to hide or show its tiles.',
+        {metric: metricLabel}
+      )}
     >
       {chips.map(chip => (
         <button
@@ -58,8 +63,8 @@ export function HeatmapLegend({
           aria-pressed={!hidden.has(chip.id)}
           title={
             hidden.has(chip.id)
-              ? `Show ${chip.label} tiles`
-              : `Hide ${chip.label} tiles`
+              ? t('Show {{label}} tiles', {label: t(chip.label)})
+              : t('Hide {{label}} tiles', {label: t(chip.label)})
           }
           style={
             hidden.has(chip.id)
@@ -72,7 +77,7 @@ export function HeatmapLegend({
           }
           onClick={() => void onToggle(chip.id)}
         >
-          {chip.label}
+          {t(chip.label)}
         </button>
       ))}
     </div>

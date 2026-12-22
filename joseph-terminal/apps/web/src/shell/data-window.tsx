@@ -24,6 +24,7 @@ import type {
 } from '@joseph/contracts';
 import {seriesAsOf} from '@joseph/drawing-core';
 import type {ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 import type {CompareEntry} from './chart-pane-hooks';
 import {
@@ -158,6 +159,7 @@ export function DataWindow({
   studyRows = [],
   drawingRows = [],
 }: DataWindowProps): ReactElement {
+  const {t} = useTranslation('shell');
   const price = (value: number | undefined) =>
     value === undefined
       ? '—'
@@ -206,7 +208,7 @@ export function DataWindow({
     rows.push([
       label(entry.instrumentId),
       entry.error
-        ? 'unavailable'
+        ? t('unavailable')
         : value === undefined
           ? '—'
           : formatNumber(value, 4),
@@ -218,11 +220,11 @@ export function DataWindow({
   return (
     <aside
       className="data-window j-tabular"
-      aria-label="Data window"
+      aria-label={t('Data window')}
       data-testid="data-window"
     >
       <p className="data-window__time">
-        {bar ? formatBarTime(timeframe, bar.timeMs, calendar) : 'No bar'}
+        {bar ? formatBarTime(timeframe, bar.timeMs, calendar) : t('No bar')}
       </p>
       <dl>
         {rows.map(([name, value, tone, key, title]) => (

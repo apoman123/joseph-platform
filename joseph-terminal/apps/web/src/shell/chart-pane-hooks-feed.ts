@@ -36,6 +36,7 @@ import {
   type StreamStatus,
   type Timeframe,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {type ReplayState, replayVisibleBars} from '@joseph/terminal-shell';
 import {
   type Dispatch,
@@ -490,7 +491,10 @@ export function useCandleHistory(
             ...previous,
             phase: barsRef.current.length ? 'ready' : 'error',
             feedState: liveState ?? 'UNAVAILABLE',
-            error: error instanceof Error ? error.message : 'Request failed',
+            error:
+              error instanceof Error
+                ? error.message
+                : translate('Request failed'),
           }));
         })
         .finally(() => {

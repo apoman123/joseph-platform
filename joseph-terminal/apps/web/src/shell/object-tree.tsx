@@ -22,6 +22,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {createElement, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 import {ObjectsPanel} from '../features/drawing/objects-panel';
 import {shellManifest} from '../features/shell/manifest';
@@ -39,6 +40,7 @@ export function ObjectTree({
 }: {
   runtime: TerminalRuntime;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const workspace = useStore(runtime.workspace);
   const catalog = useStudyCatalog();
   const chart = activeChart(workspace);
@@ -46,18 +48,18 @@ export function ObjectTree({
   return (
     <section
       className="j-panel object-tree"
-      aria-label="Object tree"
+      aria-label={t('Object tree')}
       data-testid="object-tree"
     >
       <header className="j-panel__header">
-        <h2>Indicators</h2>
+        <h2>{t('Indicators')}</h2>
         <span className="j-muted objects__count">{chart.studies.length}</span>
       </header>
       <div className="j-panel__body">
         {chart.studies.length === 0 ? (
-          <p className="j-muted">No indicators on this chart.</p>
+          <p className="j-muted">{t('No indicators on this chart.')}</p>
         ) : (
-          <ul className="objects" aria-label="Indicators, legend order">
+          <ul className="objects" aria-label={t('Indicators, legend order')}>
             {chart.studies.map((study, index) => {
               const name = studyName(catalog, study);
               return (
@@ -70,7 +72,7 @@ export function ObjectTree({
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={`Move ${name} up`}
+                    aria-label={t('Move {{name}} up', {name})}
                     disabled={index === 0}
                     onClick={() =>
                       void runtime.dispatch({
@@ -86,7 +88,7 @@ export function ObjectTree({
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={`Move ${name} down`}
+                    aria-label={t('Move {{name}} down', {name})}
                     disabled={index === chart.studies.length - 1}
                     onClick={() =>
                       void runtime.dispatch({
@@ -102,7 +104,11 @@ export function ObjectTree({
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={study.visible ? `Hide ${name}` : `Show ${name}`}
+                    aria-label={
+                      study.visible
+                        ? t('Hide {{name}}', {name})
+                        : t('Show {{name}}', {name})
+                    }
                     aria-pressed={!study.visible}
                     onClick={() =>
                       void runtime.dispatch({
@@ -122,7 +128,7 @@ export function ObjectTree({
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={`${name} settings`}
+                    aria-label={t('{{name}} settings', {name})}
                     onClick={() =>
                       void runtime.indicatorSettings.set({
                         chartId,
@@ -135,7 +141,7 @@ export function ObjectTree({
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={`Remove ${name}`}
+                    aria-label={t('Remove {{name}}', {name})}
                     onClick={() =>
                       void runtime.dispatch({
                         type: 'removeStudy',

@@ -26,6 +26,7 @@ import {
   type ChartState,
   type InstrumentId,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useEffect, useState, type MutableRefObject} from 'react';
 import type {SyncedPoint, TerminalRuntime} from '../composition/runtime';
 import {toChartBar} from './chart-bars';
@@ -116,7 +117,7 @@ export function useCompare(
               error:
                 result.reason instanceof Error
                   ? result.reason.message
-                  : 'Candles unavailable',
+                  : translate('Candles unavailable'),
             };
           }
           const bars: ChartBar[] = result.value.candles.map(toChartBar);
@@ -193,8 +194,10 @@ export function sessionBreakTimeZone(calendarId: CalendarId): string {
  */
 export function sessionBreakLabel(calendarId: CalendarId): string {
   return isExchangeCalendar(calendarId)
-    ? `Session breaks (exchange time, ${sessionBreakTimeZone(calendarId)})`
-    : 'Session breaks (UTC)';
+    ? translate('Session breaks (exchange time, {{zone}})', 'shell', {
+        zone: sessionBreakTimeZone(calendarId),
+      })
+    : translate('Session breaks (UTC)');
 }
 
 /**

@@ -18,6 +18,7 @@ import {
   type FeedMode,
   type FeedState,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 
 /** Workspace panel key holding the saved pane shares of each chart. */
 export const PANE_SHARES_PANEL_KEY = 'shell.pane-shares';
@@ -90,7 +91,17 @@ export function chartCanvasCaption(
   timeframe: ChartState['timeframe'],
   last: ChartBar | null
 ): string {
-  const label = `Chart ${symbol} ${timeframe}`;
-  if (last === null) return label;
-  return `${label}, last bar ${last.final ? 'closed' : 'forming'}`;
+  if (last === null) {
+    return translate('Chart {{symbol}} {{timeframe}}', 'shell', {
+      symbol,
+      timeframe,
+    });
+  }
+  return translate(
+    last.final
+      ? 'Chart {{symbol}} {{timeframe}}, last bar closed'
+      : 'Chart {{symbol}} {{timeframe}}, last bar forming',
+    'shell',
+    {symbol, timeframe}
+  );
 }

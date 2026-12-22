@@ -54,6 +54,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 import {toChartBar as candleToBar} from './chart-bars';
 import {
@@ -147,6 +148,7 @@ export function ChartPane({
   const shownRef = useRef<readonly ChartBar[]>([]);
   const chartRef = useRef(chart);
   chartRef.current = chart;
+  const {t} = useTranslation('shell');
   const workspace = useStore(runtime.workspace);
   const theme = useStore(runtime.theme);
   const largeNumbers = useStore(runtime.largeNumbers);
@@ -564,7 +566,10 @@ export function ChartPane({
   return (
     <section
       className={`pane ${active ? 'pane--active' : ''}`}
-      aria-label={`Chart ${instrument?.display_symbol ?? venueMarketId} ${timeframe}`}
+      aria-label={t('Chart {{symbol}} {{timeframe}}', {
+        symbol: instrument?.display_symbol ?? venueMarketId,
+        timeframe,
+      })}
       data-testid={`chart-pane-${chartId}`}
       data-active={active}
       onPointerDownCapture={() => {

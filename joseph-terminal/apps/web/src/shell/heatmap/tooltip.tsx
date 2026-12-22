@@ -13,7 +13,9 @@
 
 'use client';
 import type {HeatmapMetric} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useEffect, useRef, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {
   formatMetric,
   formatPrice,
@@ -97,7 +99,11 @@ export function ClosingSparkline({
       width={480}
       height={64}
       role="img"
-      aria-label={`Recent daily closes, oldest first: ${values.join(', ')}`}
+      aria-label={translate(
+        'Recent daily closes, oldest first: {{values}}',
+        'shell',
+        {values: values.join(', ')}
+      )}
     />
   );
 }
@@ -120,6 +126,7 @@ export function HeatmapTooltip({
   width,
   height,
 }: TooltipProps): ReactElement {
+  const {t} = useTranslation('shell');
   const tile = target.tile;
   const spark = tile.spark && tile.spark.length >= 2 ? tile.spark : null;
   const estimated = 150 + peers.length * 22 + (spark ? 38 : 0);
@@ -154,7 +161,7 @@ export function HeatmapTooltip({
         <strong className={styles.tooltipChange}>{colorText}</strong>
       </div>
       <dl className={styles.tooltipFacts}>
-        <dt>Price</dt>
+        <dt>{t('Price')}</dt>
         <dd>{formatPrice(tile.price, currency)}</dd>
         {sizeText !== null && size && (
           <>
@@ -170,14 +177,14 @@ export function HeatmapTooltip({
         )}
         {tile.exchange && (
           <>
-            <dt>Exchange</dt>
+            <dt>{t('Exchange')}</dt>
             <dd>{tile.exchange}</dd>
           </>
         )}
       </dl>
       {spark && <ClosingSparkline values={spark} />}
       {peers.length > 0 && (
-        <ul className={styles.tooltipPeers} aria-label="Related symbols">
+        <ul className={styles.tooltipPeers} aria-label={t('Related symbols')}>
           {peers.map(peer => (
             <li key={peer.tile.key}>
               <span
@@ -199,8 +206,9 @@ export function HeatmapTooltip({
       <div className={styles.tooltipFoot}>
         {tile.error ? `${tile.error} · ` : ''}
         {tile.instrument_id
-          ? 'Click to open the chart · right-click for more'
-          : (tile.chart_unavailable_reason ?? 'No chart on configured venues')}
+          ? t('Click to open the chart · right-click for more')
+          : (tile.chart_unavailable_reason ??
+            t('No chart on configured venues'))}
       </div>
     </div>
   );

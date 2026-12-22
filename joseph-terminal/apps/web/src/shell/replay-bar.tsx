@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import type {ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {formatUtcTime} from './format';
 
 /** Replay bar props. */
@@ -61,20 +62,21 @@ export function ReplayBar({
   onStartDefault,
   onExit,
 }: ReplayBarProps): ReactElement {
+  const {t} = useTranslation('shell');
   const playing = state.phase === 'playing';
   return (
     <div
       className="replay-bar"
       role="toolbar"
-      aria-label="Bar replay"
+      aria-label={t('Bar replay')}
       data-testid="replay-bar"
       data-phase={state.phase}
     >
-      <span className="replay-bar__badge">Replay</span>
+      <span className="replay-bar__badge">{t('Replay')}</span>
       {state.phase === 'select' ? (
         <>
           <span className="replay-bar__hint">
-            Click a bar to replay from it, or
+            {t('Click a bar to replay from it, or')}
           </span>
           <button
             type="button"
@@ -82,7 +84,7 @@ export function ReplayBar({
             data-testid="replay-start-default"
             onClick={onStartDefault}
           >
-            Start 100 bars back
+            {t('Start 100 bars back')}
           </button>
         </>
       ) : (
@@ -90,7 +92,7 @@ export function ReplayBar({
           <button
             type="button"
             className="j-btn j-btn--sm j-btn--ghost j-btn--icon"
-            aria-label="Step back one bar"
+            aria-label={t('Step back one bar')}
             disabled={playing}
             onClick={() => void onStep(-1)}
           >
@@ -99,7 +101,7 @@ export function ReplayBar({
           <button
             type="button"
             className="j-btn j-btn--sm j-btn--icon"
-            aria-label={playing ? 'Pause replay' : 'Play replay'}
+            aria-label={playing ? t('Pause replay') : t('Play replay')}
             data-testid="replay-play"
             disabled={atEnd && !playing}
             onClick={onPlayPause}
@@ -113,7 +115,7 @@ export function ReplayBar({
           <button
             type="button"
             className="j-btn j-btn--sm j-btn--ghost j-btn--icon"
-            aria-label="Step forward one bar"
+            aria-label={t('Step forward one bar')}
             data-testid="replay-step"
             disabled={atEnd || playing}
             onClick={() => void onStep(1)}
@@ -123,7 +125,9 @@ export function ReplayBar({
           <button
             type="button"
             className="j-btn j-btn--sm j-btn--ghost"
-            aria-label={`${state.speed}× speed (bars per second): change speed`}
+            aria-label={t('{{speed}}× speed (bars per second): change speed', {
+              speed: state.speed,
+            })}
             data-testid="replay-speed"
             onClick={onSpeed}
           >
@@ -131,12 +135,14 @@ export function ReplayBar({
             {state.speed}×
           </button>
           <span className="replay-bar__pos j-tabular" data-testid="replay-pos">
-            {state.cursorMs !== null && formatUtcTime(state.cursorMs, false)} ·
-            bar {shown} of {total}
+            {state.cursorMs !== null && formatUtcTime(state.cursorMs, false)} ·{' '}
+            {t('bar {{shown}} of {{total}}', {shown, total})}
           </span>
         </>
       )}
-      <span className="replay-bar__note">Trading is off while replaying</span>
+      <span className="replay-bar__note">
+        {t('Trading is off while replaying')}
+      </span>
       <button
         type="button"
         className="j-btn j-btn--sm j-btn--ghost"
@@ -144,7 +150,7 @@ export function ReplayBar({
         onClick={onExit}
       >
         <X size={14} aria-hidden="true" />
-        Back to live
+        {t('Back to live')}
       </button>
     </div>
   );

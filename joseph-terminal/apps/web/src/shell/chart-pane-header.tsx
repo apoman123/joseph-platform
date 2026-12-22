@@ -31,6 +31,7 @@ import {
 } from '@joseph/terminal-shell';
 import {X} from 'lucide-react';
 import {type ReactElement, type ReactNode} from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 import {type LargeNumberStyle} from './chart-appearance';
 import {type CompareEntry} from './chart-pane-hooks';
@@ -129,6 +130,7 @@ export function ChartPaneHeader({
   symbolOf,
   timeframe,
 }: ChartPaneHeaderProps): ReactElement {
+  const {t} = useTranslation('shell');
   const {venue, venueMarketId} = parseInstrumentId(instrumentId);
   const currency = rate ? null : (instrument?.key.quote ?? null);
   const direction = shown && shown.close >= shown.open ? 'j-pos' : 'j-neg';
@@ -150,23 +152,38 @@ export function ChartPaneHeader({
             data-testid="price-adjustment"
             title={
               priceAdjustment === 'ALL'
-                ? 'Provider-adjusted historical OHLC for splits, dividends and other corporate actions. Volume stays as reported. History can change after later actions; this is not point-in-time data.'
+                ? t(
+                    'Provider-adjusted historical OHLC for splits, dividends and other corporate actions. Volume stays as reported. History can change after later actions; this is not point-in-time data.'
+                  )
                 : priceAdjustment === 'SPLIT'
-                  ? 'Historical OHLC normalized for stock splits using provider data. Current quotes and order prices remain native.'
-                  : 'Unadjusted prices. Corporate actions may create visible price gaps.'
+                  ? t(
+                      'Historical OHLC normalized for stock splits using provider data. Current quotes and order prices remain native.'
+                    )
+                  : t(
+                      'Unadjusted prices. Corporate actions may create visible price gaps.'
+                    )
             }
           >
             {priceAdjustment === 'ALL'
-              ? 'Adjusted · splits & dividends'
+              ? t('Adjusted · splits & dividends')
               : priceAdjustment === 'SPLIT'
-                ? 'Split adjusted'
-                : 'Raw prices'}
+                ? t('Split adjusted')
+                : t('Raw prices')}
           </span>
         )}
         {instrument?.listing_exchange && (
           <span
             className="pane__chip"
-            title={`Listed on ${instrument.listing_exchange}${currency ? `, quoted in ${currency}` : ''}`}
+            title={
+              currency
+                ? t('Listed on {{exchange}}, quoted in {{currency}}', {
+                    exchange: instrument.listing_exchange,
+                    currency,
+                  })
+                : t('Listed on {{exchange}}', {
+                    exchange: instrument.listing_exchange,
+                  })
+            }
             data-testid="listing-exchange"
           >
             {instrument.listing_exchange}
@@ -177,7 +194,12 @@ export function ChartPaneHeader({
           <span
             className="pane__chip pane__chip--warning"
             data-testid="data-delay"
-            title={`${access.delay}: this deployment receives delayed data for this venue`}
+            title={t(
+              '{{delay}}: this deployment receives delayed data for this venue',
+              {
+                delay: access.delay,
+              }
+            )}
           >
             {access.delay}
           </span>
@@ -188,12 +210,12 @@ export function ChartPaneHeader({
             data-testid="missing-credentials"
             title={access.missingCredentials}
           >
-            No API key
+            {t('No API key')}
           </span>
         )}
         {rate && (
-          <span className="pane__chip" title="Published yield in percent">
-            Yield %
+          <span className="pane__chip" title={t('Published yield in percent')}>
+            {t('Yield %')}
           </span>
         )}
         <span className="pane__chip" title={timeframeTitle(timeframe)}>
@@ -204,8 +226,13 @@ export function ChartPaneHeader({
             className="pane__chip pane__countdown j-tabular"
             title={
               calendar.continuous
-                ? 'Time until this bar closes (UTC calendar)'
-                : `Time until this bar closes (${market} session calendar)`
+                ? t('Time until this bar closes (UTC calendar)')
+                : t(
+                    'Time until this bar closes ({{market}} session calendar)',
+                    {
+                      market,
+                    }
+                  )
             }
             data-testid="bar-countdown"
           >
@@ -219,8 +246,14 @@ export function ChartPaneHeader({
           type="button"
           className="pane__chip pane__chip--button"
           data-testid="link-group"
-          title="Link group: linked charts follow each other when sync is on"
-          aria-label={`${chart.link_group ? `Link ${chart.link_group}` : 'Unlinked'}: change link group`}
+          title={t(
+            'Link group: linked charts follow each other when sync is on'
+          )}
+          aria-label={t('{{state}}: change link group', {
+            state: chart.link_group
+              ? t('Link {{group}}', {group: chart.link_group})
+              : t('Unlinked'),
+          })}
           onClick={() =>
             void runtime.dispatch({
               type: 'setLinkGroup',
@@ -229,16 +262,18 @@ export function ChartPaneHeader({
             })
           }
         >
-          {chart.link_group ? `Link ${chart.link_group}` : 'Unlinked'}
+          {chart.link_group
+            ? t('Link {{group}}', {group: chart.link_group})
+            : t('Unlinked')}
         </button>
         <label className="sr-only" htmlFor={`feed-mode-${chartId}`}>
-          Feed mode
+          {t('Feed mode')}
         </label>
         <select
           id={`feed-mode-${chartId}`}
           className="pane__feed"
           value={chart.feed_mode === 'REPLAY' ? 'AUTO' : chart.feed_mode}
-          title="Requested market-data transport"
+          title={t('Requested market-data transport')}
           // The options are exactly `FEED_MODES`.
           onChange={event =>
             void runtime.dispatch({
@@ -250,7 +285,7 @@ export function ChartPaneHeader({
         >
           {FEED_MODES.map(([mode, label]) => (
             <option key={mode} value={mode}>
-              {label}
+              {t(label)}
             </option>
           ))}
         </select>
@@ -260,13 +295,15 @@ export function ChartPaneHeader({
             className="pane__compare"
             style={{borderColor: entry.color, color: entry.color}}
             data-testid={`compare-chip-${entry.instrumentId}`}
-            title={entry.error ?? `Compared on the left % axis`}
+            title={entry.error ?? t('Compared on the left % axis')}
           >
             {symbolOf(entry.instrumentId)}
-            {entry.error ? ' (unavailable)' : ''}
+            {entry.error ? t(' (unavailable)') : ''}
             <button
               type="button"
-              aria-label={`Stop comparing ${symbolOf(entry.instrumentId)}`}
+              aria-label={t('Stop comparing {{symbol}}', {
+                symbol: symbolOf(entry.instrumentId),
+              })}
               onClick={() =>
                 void runtime.dispatch({
                   type: 'setCompare',
@@ -286,7 +323,9 @@ export function ChartPaneHeader({
         className="pane__ohlc j-tabular"
         data-testid="status-line"
         aria-label={
-          rate ? 'Open, high, low, close' : 'Open, high, low, close and volume'
+          rate
+            ? t('Open, high, low, close')
+            : t('Open, high, low, close and volume')
         }
       >
         {(statusLine.ohlc
@@ -305,9 +344,9 @@ export function ChartPaneHeader({
         {statusLine.change && (
           <div
             data-testid="bar-change"
-            title="Change of the selected bar against the previous close"
+            title={t('Change of the selected bar against the previous close')}
           >
-            <dt className="sr-only">Change</dt>
+            <dt className="sr-only">{t('Change')}</dt>
             <dd className={direction}>
               {barChangeText(shown, previousClose, instrument)}
             </dd>
@@ -316,10 +355,12 @@ export function ChartPaneHeader({
         {!rate && statusLine.volume && (
           <div
             data-testid="bar-volume"
-            title="Volume of the selected bar; follows the crosshair and replay cursor"
+            title={t(
+              'Volume of the selected bar; follows the crosshair and replay cursor'
+            )}
           >
             <dt>V</dt>
-            <dd aria-label="Bar volume">
+            <dd aria-label={t('Bar volume')}>
               {formatVolume(shown?.volume, instrument, numberStyle)}
             </dd>
           </div>
@@ -330,7 +371,7 @@ export function ChartPaneHeader({
         <ProvenanceBadge state={effectiveState} ageMs={ageMs} />
         {status.lastUpdateMs !== null && (
           <span className="pane__asof j-tabular">
-            as of {formatUtcTime(status.lastUpdateMs, true)}
+            {`${t('as of')} ${formatUtcTime(status.lastUpdateMs, true)}`}
           </span>
         )}
       </div>

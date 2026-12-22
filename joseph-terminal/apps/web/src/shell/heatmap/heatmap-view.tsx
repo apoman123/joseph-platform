@@ -19,7 +19,7 @@
 'use client';
 import type {ChartState} from '@joseph/contracts';
 import {encodeShareLink} from '@joseph/terminal-shell';
-import {getActiveIntlTag} from '@joseph/i18n';
+import {getActiveIntlTag, translate} from '@joseph/i18n';
 import {
   useCallback,
   useEffect,
@@ -31,6 +31,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactElement,
 } from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../../composition/runtime';
 import {ids} from '../ids';
 import {useStore} from '../react-bindings';
@@ -138,6 +139,7 @@ export function Heatmap({
   runtime: TerminalRuntime;
   onDismiss?: () => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const workspace = useStore(runtime.workspace);
   // Re-render the footer clock when the language preference changes.
   useStore(runtime.locale);
@@ -342,7 +344,7 @@ export function Heatmap({
         .catch(
           () =>
             void runtime.notifier.notify(
-              'The watchlist is not available.',
+              translate('The watchlist is not available.'),
               'error'
             )
         );
@@ -365,7 +367,7 @@ export function Heatmap({
             visible.startsWith(active.tile.symbol) ? null : active.tile.symbol,
             active.tile.name,
             `${colorMetric?.label ?? ''} ${formatMetric(colorMetric, active.color, currency)}`,
-            active.tile.instrument_id ? null : 'no chart available',
+            active.tile.instrument_id ? null : translate('no chart available'),
           ]
             .filter(Boolean)
             .join(', ')
@@ -575,7 +577,9 @@ export function Heatmap({
       URL.revokeObjectURL(url);
     } catch (failure) {
       runtime.notifier.notify(
-        failure instanceof Error ? failure.message : 'Image export failed',
+        failure instanceof Error
+          ? failure.message
+          : translate('Image export failed'),
         'error'
       );
     }
@@ -584,16 +588,16 @@ export function Heatmap({
     try {
       if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
         throw new Error(
-          'This browser cannot copy images; download it instead.'
+          translate('This browser cannot copy images; download it instead.')
         );
       }
       await navigator.clipboard.write([
         new ClipboardItem({'image/png': scenePng(scene())}),
       ]);
-      runtime.notifier.notify('Heatmap image copied.', 'success');
+      runtime.notifier.notify(translate('Heatmap image copied.'), 'success');
     } catch (failure) {
       runtime.notifier.notify(
-        failure instanceof Error ? failure.message : 'Copy failed',
+        failure instanceof Error ? failure.message : translate('Copy failed'),
         'error'
       );
     }
@@ -604,12 +608,12 @@ export function Heatmap({
     try {
       await navigator.clipboard.writeText(url);
       runtime.notifier.notify(
-        'Link copied. It opens this heatmap with the same settings.',
+        translate('Link copied. It opens this heatmap with the same settings.'),
         'success'
       );
     } catch {
       runtime.notifier.notify(
-        'Copy failed. Allow clipboard access and try again.',
+        translate('Copy failed. Allow clipboard access and try again.'),
         'error'
       );
     }
@@ -626,13 +630,13 @@ export function Heatmap({
   const hoverBox = hoverRow
     ? layout.tiles.find(row => row.index === hover?.index)?.box
     : undefined;
-  const groupWord = grouping === 'asset_class' ? 'asset classes' : 'sectors';
+  const groupWord = t(grouping === 'asset_class' ? 'asset classes' : 'sectors');
   const asOf = snapshot ? new Date(snapshot.generated_at_ms) : null;
   return (
     <section
       ref={section}
       className={styles.heatmap}
-      aria-label="Heatmap"
+      aria-label={t('Heatmap')}
       data-layout-engine={geometry ? 'rust' : 'typescript'}
       onPointerDown={() => {
         if (!active) {
@@ -644,7 +648,7 @@ export function Heatmap({
         catalog={data.catalog}
         settings={settings}
         dataset={snapshot?.dataset ?? settings.dataset ?? ''}
-        datasetLabel={snapshot?.dataset_label ?? 'Loading…'}
+        datasetLabel={snapshot?.dataset_label ?? t('Loading…')}
         sizes={snapshot?.size_metrics ?? []}
         colors={snapshot?.color_metrics ?? []}
         groupings={snapshot?.groupings ?? []}
@@ -662,13 +666,13 @@ export function Heatmap({
       />
       <div className={styles.subbar}>
         {settings.zoom !== null && view && grouping !== 'none' ? (
-          <nav className={styles.breadcrumb} aria-label="Heatmap zoom">
+          <nav className={styles.breadcrumb} aria-label={t('Heatmap zoom')}>
             <button
               type="button"
               className="j-btn j-btn--sm"
               onClick={() => void save({zoom: null})}
             >
-              All {groupWord}
+              {t('All {{group}}', {group: groupWord})}
             </button>
             <span aria-hidden="true">›</span>
             <strong aria-current="page">{settings.zoom}</strong>
@@ -676,7 +680,11 @@ export function Heatmap({
         ) : (
           <span className={styles.hint}>
             {grouping !== 'none'
-              ? `Click a ${grouping === 'asset_class' ? 'asset class' : 'sector'} title to zoom in`
+              ? t('Click a {{what}} title to zoom in', {
+                  what: t(
+                    grouping === 'asset_class' ? 'asset class' : 'sector'
+                  ),
+                })
               : ''}
           </span>
         )}
@@ -701,7 +709,9 @@ export function Heatmap({
           className={styles.map}
           data-scrollable={overview ? 'true' : undefined}
           role="group"
-          aria-label={`${snapshot?.dataset_label ?? 'Heatmap'} tiles`}
+          aria-label={t('{{label}} tiles', {
+            label: snapshot?.dataset_label ?? t('Heatmap'),
+          })}
           onPointerMove={onPointerMove}
           onPointerLeave={() => void setHover(null)}
           onScroll={() => void setHover(null)}
@@ -724,13 +734,16 @@ export function Heatmap({
         >
           {!snapshot ? (
             <p className={styles.status} role={data.error ? 'alert' : 'status'}>
-              {data.error ?? 'Loading heatmap…'}
+              {data.error ?? t('Loading heatmap…')}
             </p>
           ) : !view?.tiles.length ? (
             <p className={styles.status} role="status">
               {snapshot.tiles.length
-                ? `No symbol has a value for ${sizeMetric?.label ?? 'this size'}; choose another Size by.`
-                : 'No symbols available in this data set.'}
+                ? t(
+                    'No symbol has a value for {{metric}}; choose another Size by.',
+                    {metric: sizeMetric?.label ?? t('this size')}
+                  )
+                : t('No symbols available in this data set.')}
             </p>
           ) : null}
           {layout.groups.map(group => {
@@ -754,8 +767,8 @@ export function Heatmap({
                 }}
                 title={
                   settings.zoom === null
-                    ? `Zoom into ${group.name}`
-                    : `Back to all ${groupWord}`
+                    ? t('Zoom into {{name}}', {name: group.name})
+                    : t('Back to all {{group}}', {group: groupWord})
                 }
                 onClick={event => {
                   event.stopPropagation();
@@ -800,7 +813,9 @@ export function Heatmap({
           <div
             className={`${styles.contextMenu} j-menu`}
             role="menu"
-            aria-label={`${menuRow.tile.symbol} actions`}
+            aria-label={t('{{symbol}} actions', {
+              symbol: menuRow.tile.symbol,
+            })}
             data-heatmap-menu=""
             style={{
               left: Math.min(menu.x, Math.max(0, size.w - 220)),
@@ -818,7 +833,7 @@ export function Heatmap({
                 setMenu(null);
               }}
             >
-              Open chart
+              {t('Open chart')}
             </button>
             <button
               type="button"
@@ -830,7 +845,7 @@ export function Heatmap({
                 setMenu(null);
               }}
             >
-              Add to watchlist
+              {t('Add to watchlist')}
             </button>
             {menuRow.group !== null && (
               <button
@@ -843,14 +858,14 @@ export function Heatmap({
                 }}
               >
                 {settings.zoom === null
-                  ? `Zoom into ${menuRow.group}`
-                  : `Back to all ${groupWord}`}
+                  ? t('Zoom into {{name}}', {name: menuRow.group})
+                  : t('Back to all {{group}}', {group: groupWord})}
               </button>
             )}
             {!menuRow.tile.instrument_id && (
               <p className={styles.menuNote}>
                 {menuRow.tile.chart_unavailable_reason ??
-                  'No chart on configured venues'}
+                  t('No chart on configured venues')}
               </p>
             )}
           </div>
@@ -862,27 +877,38 @@ export function Heatmap({
             <span className="j-badge j-badge--demo">DEMO</span>
           )}{' '}
           {snapshot && view
-            ? `${view.tiles.length} of ${snapshot.universe_count} symbols · ${snapshot.priced_count} priced`
+            ? t('{{shown}} of {{total}} symbols · {{priced}} priced', {
+                shown: view.tiles.length,
+                total: snapshot.universe_count,
+                priced: snapshot.priced_count,
+              })
             : ''}
           {view && view.withoutSize > 0
-            ? ` · ${view.withoutSize} without ${sizeMetric?.label ?? 'a size value'} not shown`
+            ? t(' · {{count}} without {{metric}} not shown', {
+                count: view.withoutSize,
+                metric: sizeMetric?.label ?? t('a size value'),
+              })
             : ''}
           {snapshot ? ` · ${snapshot.currency}` : ''}
           {asOf ? (
             <>
-              {' · as of '}
+              {` · ${t('as of')} `}
               <time dateTime={asOf.toISOString()}>
                 {asOf.toLocaleTimeString(getActiveIntlTag())}
               </time>
             </>
           ) : null}
           {snapshot?.pending
-            ? ' · loading more data…'
+            ? t(' · loading more data…')
             : snapshot &&
-              ` · auto refresh ${heatmapRefreshMs(data.error ? null : snapshot) / 1000} s`}
+              t(' · auto refresh {{seconds}} s', {
+                seconds: heatmapRefreshMs(data.error ? null : snapshot) / 1000,
+              })}
         </p>
         {data.error && snapshot && (
-          <p role="alert">Showing the last available snapshot. {data.error}</p>
+          <p role="alert">
+            {t('Showing the last available snapshot.')} {data.error}
+          </p>
         )}
         {(snapshot?.provenance ?? []).map(row => (
           <p key={`${row.field}-${row.source}`}>
