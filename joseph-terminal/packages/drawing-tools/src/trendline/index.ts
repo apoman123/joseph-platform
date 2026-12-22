@@ -25,6 +25,7 @@ import {
   type RenderState,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Paints the line's stats (TradingView's info line): the price change with
@@ -77,7 +78,9 @@ export const trendlineTool: ToolPlugin = {
   manifest: {
     id: 'trendline',
     version: 1,
-    displayName: 'Trendline',
+    get displayName() {
+      return translate('Trendline', 'packages');
+    },
     group: 'lines',
     icon: 'trending-up',
     anchorCount: 2,
@@ -134,7 +137,9 @@ export const infoLineTool: ToolPlugin = {
   manifest: {
     id: 'info-line',
     version: 1,
-    displayName: 'Info line',
+    get displayName() {
+      return translate('Info line', 'packages');
+    },
     group: 'lines',
     icon: 'ruler',
     anchorCount: 2,

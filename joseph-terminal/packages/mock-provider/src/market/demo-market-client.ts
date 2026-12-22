@@ -42,6 +42,7 @@ import {
   type StreamStatus,
   type VenueStatusList,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {demoCalendar, demoSessionList} from './demo-sessions';
 import {
   DEMO_INSTRUMENT_SPECS,
@@ -65,7 +66,11 @@ export function demoSpec(instrumentId: string): DemoInstrumentSpec {
   const spec = DEMO_INSTRUMENT_SPECS.find(s => s.instrumentId === instrumentId);
   if (!spec) {
     throw new Error(
-      `Demo data exists only for the demo venue; ${instrumentId} needs a connected market engine`
+      translate(
+        'Demo data exists only for the demo venue; {{instrumentId}} needs a connected market engine',
+        'packages',
+        {instrumentId}
+      )
     );
   }
   return spec;
@@ -268,9 +273,18 @@ export class DemoMarketDataClient implements MarketDataClient {
             requires_credentials: false,
             credentials_configured: true,
             notes: [
-              'Synthetic data generated in the browser. Not a real market.',
-              'Seconds bars stand in for bars the engine builds from public trades.',
-              'Demo stocks, the bond ETFs and the Treasury yield follow their exchange session calendars (XNYS, XTAI, USBOND).',
+              translate(
+                'Synthetic data generated in the browser. Not a real market.',
+                'packages'
+              ),
+              translate(
+                'Seconds bars stand in for bars the engine builds from public trades.',
+                'packages'
+              ),
+              translate(
+                'Demo stocks, the bond ETFs and the Treasury yield follow their exchange session calendars (XNYS, XTAI, USBOND).',
+                'packages'
+              ),
             ],
             docs_url: '',
             verified_at_ms: null,
@@ -364,7 +378,7 @@ export class DemoMarketDataClient implements MarketDataClient {
         message:
           result.reason instanceof Error
             ? result.reason.message
-            : 'Unknown instrument',
+            : translate('Unknown instrument', 'packages'),
       });
     });
     return list;
@@ -555,7 +569,13 @@ export class DemoMarketDataClient implements MarketDataClient {
    */
   async getNews(query?: NewsQuery): Promise<NewsSummary> {
     throw new Error(
-      `Licensed news for ${query?.symbol ?? 'the category feed'} comes from the market engine's Marketaux feed; connect the market engine (with JOSEPH_MARKETAUX_API_KEY set) to read news. DEMO mode does not fabricate headlines.`
+      translate(
+        "Licensed news for {{symbol}} comes from the market engine's Marketaux feed; connect the market engine (with JOSEPH_MARKETAUX_API_KEY set) to read news. DEMO mode does not fabricate headlines.",
+        'packages',
+        {
+          symbol: query?.symbol ?? translate('the category feed', 'packages'),
+        }
+      )
     );
   }
 
@@ -569,7 +589,11 @@ export class DemoMarketDataClient implements MarketDataClient {
    */
   async getSentiment(symbol: string): Promise<SentimentReport> {
     throw new Error(
-      `News sentiment for ${symbol} comes from the market engine's Marketaux feed; connect the market engine (with JOSEPH_MARKETAUX_API_KEY set) to read sentiment. DEMO mode does not fabricate scores.`
+      translate(
+        "News sentiment for {{symbol}} comes from the market engine's Marketaux feed; connect the market engine (with JOSEPH_MARKETAUX_API_KEY set) to read sentiment. DEMO mode does not fabricate scores.",
+        'packages',
+        {symbol}
+      )
     );
   }
 }

@@ -35,6 +35,7 @@ import {
   type Point,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Division ratios of the box. */
 export const GANN_BOX_LEVELS = [
@@ -113,7 +114,9 @@ export const gannBoxTool: ToolPlugin = {
   manifest: {
     id: 'gann-box',
     version: 1,
-    displayName: 'Gann box',
+    get displayName() {
+      return translate('Gann box', 'packages');
+    },
     group: 'gann',
     icon: 'grid-3x3',
     anchorCount: 2,

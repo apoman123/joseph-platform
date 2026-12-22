@@ -29,6 +29,7 @@ import {
   type Point,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Pixel geometry of a flat top/bottom. */
 export interface FlatGeometry {
@@ -72,7 +73,9 @@ export const flatTopBottomTool: ToolPlugin = {
   manifest: {
     id: 'flat-top-bottom',
     version: 1,
-    displayName: 'Flat top/bottom',
+    get displayName() {
+      return translate('Flat top/bottom', 'packages');
+    },
     group: 'lines',
     icon: 'trending-up-down',
     anchorCount: 3,

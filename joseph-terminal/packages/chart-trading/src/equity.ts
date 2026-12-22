@@ -48,7 +48,7 @@ import {
   type TradingVenue,
   type Venue,
 } from '@joseph/contracts';
-import {getActiveIntlTag} from '@joseph/i18n';
+import {getActiveIntlTag, translate} from '@joseph/i18n';
 import {groupThousands} from './format';
 
 /**
@@ -109,13 +109,32 @@ export const EQUITY_TIME_IN_FORCE: readonly TimeInForce[] = [
   'FOK',
 ];
 
-/** Plain-language names of time-in-force values. */
+/**
+ * Plain-language names of time-in-force values. Each name translates on
+ * property access, so the record always renders the active locale; the
+ * English source text is the key.
+ */
 export const TIME_IN_FORCE_NAMES: Readonly<Record<TimeInForce, string>> = {
-  DAY: 'Day (this session)',
-  GTC: 'Good till canceled',
-  IOC: 'Immediate or cancel',
-  FOK: 'Fill or kill',
-  POST_ONLY: 'Post only',
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- The keys mirror the TimeInForce wire values.
+  get DAY(): string {
+    return translate('Day (this session)', 'packages');
+  },
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- The keys mirror the TimeInForce wire values.
+  get GTC(): string {
+    return translate('Good till canceled', 'packages');
+  },
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- The keys mirror the TimeInForce wire values.
+  get IOC(): string {
+    return translate('Immediate or cancel', 'packages');
+  },
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- The keys mirror the TimeInForce wire values.
+  get FOK(): string {
+    return translate('Fill or kill', 'packages');
+  },
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- The keys mirror the TimeInForce wire values.
+  get POST_ONLY(): string {
+    return translate('Post only', 'packages');
+  },
 };
 
 /**
@@ -197,7 +216,11 @@ export function rateNotice(instrumentId: string, name?: string | null): string {
       label = instrumentId;
     }
   }
-  return `${label} is a published rate, not a tradable instrument, so there is no order ticket. Trade a bond ETF to take a position on rates.`;
+  return translate(
+    '{{label}} is a published rate, not a tradable instrument, so there is no order ticket. Trade a bond ETF to take a position on rates.',
+    'packages',
+    {label}
+  );
 }
 
 // Tick ladder and price limits ---------------------------------------------
@@ -426,13 +449,17 @@ export function parseEquityQuantity(
 ): EquityQuantity {
   const trimmed = text.trim().replace(/,/g, '');
   if (trimmed === '') {
-    return {shares: null, lots: null, error: 'Enter a quantity.'};
+    return {
+      shares: null,
+      lots: null,
+      error: translate('Enter a quantity.', 'packages'),
+    };
   }
   if (!Decimal.isValid(trimmed) || Decimal.parse(trimmed).isNegative()) {
     return {
       shares: null,
       lots: null,
-      error: 'Quantity must be a positive number.',
+      error: translate('Quantity must be a positive number.', 'packages'),
     };
   }
   const value = Decimal.parse(trimmed);
@@ -444,8 +471,8 @@ export function parseEquityQuantity(
       lots: null,
       error:
         lot && mode === 'board'
-          ? 'Board-lot orders are whole 張 (lots).'
-          : 'Orders are in whole shares.',
+          ? translate('Board-lot orders are whole 張 (lots).', 'packages')
+          : translate('Orders are in whole shares.', 'packages'),
     };
   }
   if (lot && mode === 'board') {
@@ -455,7 +482,14 @@ export function parseEquityQuantity(
     return {
       shares: null,
       lots: null,
-      error: `An odd-lot order is 1 to ${groupThousands(lot.sub(one).toString())} shares; use board lots for ${groupThousands(lot.toString())} shares or more.`,
+      error: translate(
+        'An odd-lot order is 1 to {{max}} shares; use board lots for {{lot}} shares or more.',
+        'packages',
+        {
+          max: groupThousands(lot.sub(one).toString()),
+          lot: groupThousands(lot.toString()),
+        }
+      ),
     };
   }
   return {shares: value, lots: null, error: null};
@@ -473,12 +507,18 @@ export function formatShares(
   shares: Decimal
 ): string {
   const lot = boardLotOf(instrument);
-  const text = `${groupThousands(shares.normalize().toString())} shares`;
+  const count = groupThousands(shares.normalize().toString());
+  const text = translate('{{count}} shares', 'packages', {count});
   if (!lot) return text;
   if (shares.isMultipleOf(lot)) {
-    return `${groupThousands(shares.div(lot).normalize().toString())} 張 (${text})`;
+    return translate('{{lots}} 張 ({{count}} shares)', 'packages', {
+      lots: groupThousands(shares.div(lot).normalize().toString()),
+      count,
+    });
   }
-  return shares.cmp(lot) < 0 ? `${text} (odd lot)` : text;
+  return shares.cmp(lot) < 0
+    ? translate('{{count}} shares (odd lot)', 'packages', {count})
+    : text;
 }
 
 // Accounts and brokers ------------------------------------------------------
@@ -511,7 +551,9 @@ function exchangeList(venues: readonly Venue[]): string {
   const names = venues.map(exchangeName);
   const last = names.pop();
   if (last === undefined) return '';
-  return names.length > 0 ? `${names.join(', ')} and ${last}` : last;
+  return names.length > 0
+    ? `${names.join(', ')} ${translate('and', 'packages')} ${last}`
+    : last;
 }
 
 /** Connection state shown for an account. */
@@ -582,22 +624,24 @@ export function accountStatusView(account: AccountSummary): AccountStatusView {
   let connectionText: string;
   if (awaitingSdk) {
     connection = 'unavailable';
-    connectionText = 'Awaiting API SDK';
+    connectionText = translate('Awaiting API SDK', 'packages');
   } else if (account.status === 'CONNECTED' && available) {
     connection = 'connected';
-    connectionText = account.stale ? 'Connected (stale)' : 'Connected';
+    connectionText = account.stale
+      ? translate('Connected (stale)', 'packages')
+      : translate('Connected', 'packages');
   } else if (account.status === 'CONNECTED' || account.status === 'READ_ONLY') {
     connection = 'read-only';
-    connectionText = 'Read only';
+    connectionText = translate('Read only', 'packages');
   } else if (account.status === 'PENDING_VERIFICATION') {
     connection = 'verifying';
-    connectionText = 'Verifying permissions';
+    connectionText = translate('Verifying permissions', 'packages');
   } else if (account.status === 'DISCONNECTED') {
     connection = 'disconnected';
-    connectionText = 'Disconnected';
+    connectionText = translate('Disconnected', 'packages');
   } else {
     connection = 'unavailable';
-    connectionText = 'Trading unavailable';
+    connectionText = translate('Trading unavailable', 'packages');
   }
   const canTrade = connection === 'connected' && account.modes.length > 0;
   return {
@@ -608,10 +652,10 @@ export function accountStatusView(account: AccountSummary): AccountStatusView {
     credentials,
     credentialsText:
       credentials === 'configured'
-        ? 'Credentials configured on the server'
+        ? translate('Credentials configured on the server', 'packages')
         : credentials === 'missing'
-          ? 'Credentials not configured on the server'
-          : 'Credentials not reported',
+          ? translate('Credentials not configured on the server', 'packages')
+          : translate('Credentials not reported', 'packages'),
     awaitingSdk,
     canTrade,
     simulation: account.capabilities.simulation === true,
@@ -688,10 +732,13 @@ export function accountInstrumentMismatch(
   try {
     parts = parseInstrumentId(instrumentId);
   } catch {
-    return 'The instrument id is not valid.';
+    return translate('The instrument id is not valid.', 'packages');
   }
   if (parts.marketType === 'rate') {
-    return 'Rates are published values and cannot be traded.';
+    return translate(
+      'Rates are published values and cannot be traded.',
+      'packages'
+    );
   }
   const equity = parts.marketType === 'stock' || parts.marketType === 'etf';
   const venue = account.venue;
@@ -705,22 +752,42 @@ export function accountInstrumentMismatch(
       return null;
     }
     if (served.length === 0) {
-      return 'Stocks and ETFs trade through a broker or securities paper account.';
+      return translate(
+        'Stocks and ETFs trade through a broker or securities paper account.',
+        'packages'
+      );
     }
     const name = isBroker(venue) ? BROKER_NAMES[venue] : account.label;
-    return `${name} ${isBroker(venue) ? 'accounts route' : 'routes'} ${exchangeList(served)} listings only.`;
+    return translate(
+      isBroker(venue)
+        ? '{{name}} accounts route {{exchanges}} listings only.'
+        : '{{name}} routes {{exchanges}} listings only.',
+      'packages',
+      {name, exchanges: exchangeList(served)}
+    );
   }
   if (isBroker(venue)) {
-    return `${BROKER_NAMES[venue]} accounts trade exchange-listed securities only.`;
+    return translate(
+      '{{broker}} accounts trade exchange-listed securities only.',
+      'packages',
+      {broker: BROKER_NAMES[venue]}
+    );
   }
   if (venue === 'mock') {
-    return currenciesOf(account).includes('USD')
+    const currencies = currenciesOf(account);
+    return currencies.includes('USD')
       ? null
-      : `The ${currenciesOf(account).join('/')} paper account trades ${exchangeList(served)} securities only.`;
+      : translate(
+          'The {{currencies}} paper account trades {{exchanges}} securities only.',
+          'packages',
+          {currencies: currencies.join('/'), exchanges: exchangeList(served)}
+        );
   }
   return parts.venue === venue
     ? null
-    : `This account trades on ${VENUE_NAMES[venue]} only.`;
+    : translate('This account trades on {{venue}} only.', 'packages', {
+        venue: VENUE_NAMES[venue],
+      });
 }
 
 /**
@@ -779,20 +846,32 @@ export function equityTimeInForce(
   const options = EQUITY_TIME_IN_FORCE.filter(tif => listed.has(tif));
   if (lotMode === 'odd') {
     return listed.has('DAY')
-      ? {options: ['DAY'], note: 'Odd-lot orders are DAY (ROD) only.'}
-      : {options: [], note: 'This account lists no DAY time in force.'};
+      ? {
+          options: ['DAY'],
+          note: translate('Odd-lot orders are DAY (ROD) only.', 'packages'),
+        }
+      : {
+          options: [],
+          note: translate(
+            'This account lists no DAY time in force.',
+            'packages'
+          ),
+        };
   }
   if (options.length === 0) {
     return {
       options: [],
-      note: 'This account lists no time in force for stocks and ETFs.',
+      note: translate(
+        'This account lists no time in force for stocks and ETFs.',
+        'packages'
+      ),
     };
   }
   return {
     options,
     note: listed.has('DAY')
       ? null
-      : 'DAY orders are not offered by this account.',
+      : translate('DAY orders are not offered by this account.', 'packages'),
   };
 }
 
@@ -832,7 +911,12 @@ export function outsideRthSupport(account: AccountSummary | null): {
   return {
     shown: true,
     enabled,
-    reason: enabled ? null : 'This account does not accept outside-RTH orders.',
+    reason: enabled
+      ? null
+      : translate(
+          'This account does not accept outside-RTH orders.',
+          'packages'
+        ),
   };
 }
 
@@ -888,13 +972,17 @@ export function cashSummary(account: AccountSummary): string | null {
     `${groupThousands(Decimal.parse(value).toFixed(2)).replace('-', '−')} ${account.currency}`;
   const settled =
     account.settled_cash && Decimal.isValid(account.settled_cash)
-      ? `Settled cash ${money(account.settled_cash)}`
+      ? translate('Settled cash {{amount}}', 'packages', {
+          amount: money(account.settled_cash),
+        })
       : null;
   const unsettled =
     account.unsettled_cash &&
     Decimal.isValid(account.unsettled_cash) &&
     !Decimal.parse(account.unsettled_cash).isZero()
-      ? `unsettled ${money(account.unsettled_cash)}`
+      ? translate('unsettled {{amount}}', 'packages', {
+          amount: money(account.unsettled_cash),
+        })
       : null;
   if (!settled && !unsettled) return null;
   return [settled, unsettled].filter(Boolean).join(' · ');
@@ -1013,17 +1101,29 @@ export function closedMarketProblem(
   order: {orderType: OrderType; timeInForce: TimeInForce}
 ): string | null {
   if (calendar.continuous || calendar.isOpen(nowMs)) return null;
-  const when = `the next open${nextOpenText(calendar, nowMs)}`;
+  const when = `${translate('the next open', 'packages')}${nextOpenText(calendar, nowMs)}`;
   if (order.orderType === 'market') {
     if (account?.capabilities.queue_market_when_closed !== true) {
-      return `The market is closed: market orders are rejected until ${when}. Use a limit order.`;
+      return translate(
+        'The market is closed: market orders are rejected until {{when}}. Use a limit order.',
+        'packages',
+        {when}
+      );
     }
     return order.timeInForce === 'DAY'
       ? null
-      : `The market is closed: send the market order as DAY to queue it for ${when}.`;
+      : translate(
+          'The market is closed: send the market order as DAY to queue it for {{when}}.',
+          'packages',
+          {when}
+        );
   }
   if (order.timeInForce === 'IOC' || order.timeInForce === 'FOK') {
-    return `The market is closed: ${order.timeInForce} orders need an open session (${when}).`;
+    return translate(
+      'The market is closed: {{timeInForce}} orders need an open session ({{when}}).',
+      'packages',
+      {timeInForce: order.timeInForce, when}
+    );
   }
   return null;
 }
@@ -1049,29 +1149,53 @@ export function marketHoursNotice(
     if (!status.earlyClose) return null;
     return {
       tone: 'warning',
-      text: `Early close today: ${market} closes at ${formatExchangeTime(status.session.close_ms, zone)}.`,
+      text: translate(
+        'Early close today: {{market}} closes at {{close}}.',
+        'packages',
+        {market, close: formatExchangeTime(status.session.close_ms, zone)}
+      ),
     };
   }
   const opens = status.next
-    ? ` The next session opens ${formatExchangeTime(status.next.open_ms, zone)}.`
+    ? translate('The next session opens {{open}}.', 'packages', {
+        open: formatExchangeTime(status.next.open_ms, zone),
+      })
     : '';
-  const why = status.holiday
-    ? `${market} is closed today for a holiday.`
-    : `${market} is closed now.`;
+  const why = translate(
+    status.holiday
+      ? '{{market}} is closed today for a holiday.'
+      : '{{market}} is closed now.',
+    'packages',
+    {market}
+  );
   let effect: string;
   if (order.outsideRth && order.orderType !== 'market') {
-    effect =
-      ' Outside RTH is on: the broker may fill this order in extended hours.';
+    effect = translate(
+      'Outside RTH is on: the broker may fill this order in extended hours.',
+      'packages'
+    );
   } else if (order.orderType === 'market') {
     effect = order.queueMarket
-      ? ' A DAY market order placed now queues for the next open.'
-      : ' Market orders are rejected until the open; use a limit order.';
+      ? translate(
+          'A DAY market order placed now queues for the next open.',
+          'packages'
+        )
+      : translate(
+          'Market orders are rejected until the open; use a limit order.',
+          'packages'
+        );
   } else if (order.timeInForce === 'DAY') {
-    effect = ' A DAY order placed now is good for the next session only.';
+    effect = translate(
+      'A DAY order placed now is good for the next session only.',
+      'packages'
+    );
   } else {
-    effect = ' The order waits for the next session.';
+    effect = translate('The order waits for the next session.', 'packages');
   }
-  return {tone: 'warning', text: `${why}${opens}${effect}`};
+  return {
+    tone: 'warning',
+    text: [why, opens, effect].filter(Boolean).join(' '),
+  };
 }
 
 // LIVE confirmation --------------------------------------------------------
@@ -1129,30 +1253,54 @@ export function liveConfirmation(
   const trigger = priceText(request.trigger_price);
   const type = request.order_type.replace('_', '-');
   const rows: Array<[string, string]> = [
-    ['Mode', 'LIVE money'],
-    ['Broker', venue],
-    ['Account', account.label],
-    ['Action', `${request.side === 'buy' ? 'Buy' : 'Sell'} ${type}`],
+    [translate('Mode', 'packages'), translate('LIVE money', 'packages')],
+    [translate('Broker', 'packages'), venue],
+    [translate('Account', 'packages'), account.label],
     [
-      'Instrument',
+      translate('Action', 'packages'),
+      translate('{{side}} {{orderType}}', 'packages', {
+        side: translate(request.side === 'buy' ? 'Buy' : 'Sell', 'packages'),
+        orderType: type,
+      }),
+    ],
+    [
+      translate('Instrument', 'packages'),
       `${symbol}${instrument.name ? ` (${instrument.name})` : ''}`,
     ],
-    ['Quantity', quantity],
+    [translate('Quantity', 'packages'), quantity],
   ];
-  if (trigger) rows.push(['Trigger', trigger]);
-  rows.push(['Price', limit ?? 'Market (best available price)']);
-  rows.push(['Time in force', request.time_in_force]);
+  if (trigger) rows.push([translate('Trigger', 'packages'), trigger]);
+  rows.push([
+    translate('Price', 'packages'),
+    limit ?? translate('Market (best available price)', 'packages'),
+  ]);
+  rows.push([translate('Time in force', 'packages'), request.time_in_force]);
   if (notional && Decimal.isValid(notional)) {
     rows.push([
-      'Estimated value',
+      translate('Estimated value', 'packages'),
       `${groupThousands(Decimal.parse(notional).toFixed(2))} ${currency}`,
     ]);
   }
   return {
-    title: 'Send a LIVE order',
-    warning: `LIVE money: this order goes to ${venue} for account ${account.label} and may fill at once. The execution engine re-checks every risk limit before it is sent.`,
+    title: translate('Send a LIVE order', 'packages'),
+    warning: translate(
+      'LIVE money: this order goes to {{venue}} for account {{label}} and may fill at once. The execution engine re-checks every risk limit before it is sent.',
+      'packages',
+      {venue, label: account.label}
+    ),
     rows,
-    confirmLabel: `Send LIVE ${request.side} ${quantity} ${symbol}${limit ? ` at ${limit}` : ' at market'}`,
+    confirmLabel: translate(
+      limit
+        ? 'Send LIVE {{side}} {{quantity}} {{symbol}} at {{price}}'
+        : 'Send LIVE {{side}} {{quantity}} {{symbol}} at market',
+      'packages',
+      {
+        side: request.side,
+        quantity,
+        symbol,
+        price: limit ?? '',
+      }
+    ),
   };
 }
 
@@ -1172,10 +1320,30 @@ export interface LiveArmDuration {
  * refuses anything longer than its configured maximum.
  */
 export const LIVE_ARM_DURATIONS: readonly LiveArmDuration[] = [
-  {ms: 15 * 60_000, label: '15 minutes'},
-  {ms: 60 * 60_000, label: '1 hour'},
-  {ms: 4 * 60 * 60_000, label: '4 hours'},
-  {ms: 8 * 60 * 60_000, label: '8 hours'},
+  {
+    ms: 15 * 60_000,
+    get label(): string {
+      return translate('15 minutes', 'packages');
+    },
+  },
+  {
+    ms: 60 * 60_000,
+    get label(): string {
+      return translate('1 hour', 'packages');
+    },
+  },
+  {
+    ms: 4 * 60 * 60_000,
+    get label(): string {
+      return translate('4 hours', 'packages');
+    },
+  },
+  {
+    ms: 8 * 60 * 60_000,
+    get label(): string {
+      return translate('8 hours', 'packages');
+    },
+  },
 ];
 
 /** Default arming lifetime (1 hour). */
@@ -1190,7 +1358,9 @@ export function liveArmDurationLabel(durationMs: number): string {
   const known = LIVE_ARM_DURATIONS.find(d => d.ms === durationMs);
   if (known) return known.label;
   const minutes = Math.round(durationMs / 60_000);
-  return minutes % 60 === 0 ? `${minutes / 60} hours` : `${minutes} minutes`;
+  return minutes % 60 === 0
+    ? translate('{{count}} hours', 'packages', {count: minutes / 60})
+    : translate('{{count}} minutes', 'packages', {count: minutes});
 }
 
 /**
@@ -1249,7 +1419,11 @@ export function liveNotArmed(risk: RiskDecision | null | undefined): boolean {
  * @return Consent text.
  */
 export function liveArmText(account: AccountSummary): string {
-  return `Live orders from this ticket go to ${tradingVenueName(account.venue)} account "${account.label}" with real money. The execution engine arms this account until the time shown after you confirm and still checks every LIVE order (account permissions, risk limits, kill switch). You can disarm at any time.`;
+  return translate(
+    'Live orders from this ticket go to {{venue}} account "{{label}}" with real money. The execution engine arms this account until the time shown after you confirm and still checks every LIVE order (account permissions, risk limits, kill switch). You can disarm at any time.',
+    'packages',
+    {venue: tradingVenueName(account.venue), label: account.label}
+  );
 }
 
 /**

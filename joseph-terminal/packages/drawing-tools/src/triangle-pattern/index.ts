@@ -27,6 +27,7 @@ import {
   type PatternSpec,
   type Point,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Furthest the apex may lie beyond the right-most anchor, in pattern widths.
@@ -95,7 +96,9 @@ export const trianglePatternTool = createPatternTool(
   {
     id: 'triangle-pattern',
     version: 1,
-    displayName: 'Triangle pattern',
+    get displayName() {
+      return translate('Triangle pattern', 'packages');
+    },
     group: 'patterns',
     icon: 'triangle-right',
     anchorCount: 4,

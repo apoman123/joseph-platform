@@ -24,6 +24,7 @@ import {
   type RenderState,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Base arrowhead barb length in CSS pixels; each unit of line width adds
@@ -109,7 +110,9 @@ export const arrowTool: ToolPlugin = {
   manifest: {
     id: 'arrow',
     version: 1,
-    displayName: 'Arrow',
+    get displayName() {
+      return translate('Arrow', 'packages');
+    },
     group: 'annotation',
     icon: 'arrow-right',
     anchorCount: 2,

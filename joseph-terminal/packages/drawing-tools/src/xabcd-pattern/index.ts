@@ -22,6 +22,7 @@
  */
 
 import {createPatternTool, type PatternSpec} from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Pattern geometry: labels, ratio connectors and filled triangles. */
 export const XABCD_SPEC: PatternSpec = {
@@ -43,7 +44,9 @@ export const xabcdPatternTool = createPatternTool(
   {
     id: 'xabcd-pattern',
     version: 1,
-    displayName: 'XABCD pattern',
+    get displayName() {
+      return translate('XABCD pattern', 'packages');
+    },
     group: 'patterns',
     icon: 'chart-network',
     anchorCount: 5,

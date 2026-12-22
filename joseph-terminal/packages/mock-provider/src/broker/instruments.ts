@@ -31,6 +31,7 @@ import type {
   TradingVenue,
   Venue,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {demoInstrument} from '../market/demo-market-client';
 import {DEMO_INSTRUMENT_SPECS} from '../market/prices';
 
@@ -472,12 +473,29 @@ export function demoRoutingProblem(
   if (equity) {
     return listingExchanges(instrument).some(v => served.includes(v))
       ? null
-      : `${account.label} does not route ${listingExchanges(instrument).join('/') || instrument.instrument_id} listings.`;
+      : translate(
+          '{{label}} does not route {{exchanges}} listings.',
+          'packages',
+          {
+            label: account.label,
+            exchanges:
+              listingExchanges(instrument).join('/') ||
+              instrument.instrument_id,
+          }
+        );
   }
   if (account.venue !== 'mock') {
-    return `${account.label} trades exchange-listed securities only.`;
+    return translate(
+      '{{label}} trades exchange-listed securities only.',
+      'packages',
+      {label: account.label}
+    );
   }
   return account.currency === 'USD'
     ? null
-    : `The ${account.currency} paper account trades ${account.currency} securities only.`;
+    : translate(
+        'The {{currency}} paper account trades {{currency}} securities only.',
+        'packages',
+        {currency: account.currency}
+      );
 }

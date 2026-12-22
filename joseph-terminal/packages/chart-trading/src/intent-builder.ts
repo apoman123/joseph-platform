@@ -40,6 +40,7 @@ import {
   type TimeInForce,
   type BarCalendar,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {
   accountInstrumentMismatch,
   boardLotOf,
@@ -268,7 +269,10 @@ export function buildIntentRequest(
         {
           field: 'instrumentId',
           severity: 'error',
-          message: 'Rates are published values and cannot be traded.',
+          message: translate(
+            'Rates are published values and cannot be traded.',
+            'packages'
+          ),
         },
       ],
       quantity: null,
@@ -292,17 +296,24 @@ export function buildIntentRequest(
     triggerPrice: null,
   };
   if (!instrument) {
-    error('instrumentId', 'Instrument details are still loading.');
+    error(
+      'instrumentId',
+      translate('Instrument details are still loading.', 'packages')
+    );
     return empty;
   }
   if (instrument.status !== 'TRADING') {
     error(
       'instrumentId',
-      `This instrument is ${instrument.status.toLowerCase()} at the venue; new orders are blocked.`
+      translate(
+        'This instrument is {{status}} at the venue; new orders are blocked.',
+        'packages',
+        {status: instrument.status.toLowerCase()}
+      )
     );
   }
   if (!inputs.accountId) {
-    error('accountId', 'Choose a trading account.');
+    error('accountId', translate('Choose a trading account.', 'packages'));
   }
   const tick = Decimal.parse(instrument.tick_size);
   const lot = Decimal.parse(instrument.lot_size);
@@ -310,31 +321,57 @@ export function buildIntentRequest(
   const rawQty = parseOptional(inputs.quantity);
   let quantity: Decimal | null = null;
   if (rawQty === null) {
-    error('quantity', 'Enter a quantity.');
+    error('quantity', translate('Enter a quantity.', 'packages'));
   } else if (rawQty === undefined || rawQty.isNegative()) {
-    error('quantity', 'Quantity must be a positive number.');
+    error(
+      'quantity',
+      translate('Quantity must be a positive number.', 'packages')
+    );
   } else {
     // Flooring, not rounding: the sent quantity never exceeds the typed one.
     quantity = rawQty.floorToStep(lot);
     if (!quantity.eq(rawQty)) {
       warn(
         'quantity',
-        `Rounded down to the lot size ${instrument.lot_size}: ${formatStep(quantity.toString(), instrument.lot_size)}.`
+        translate(
+          'Rounded down to the lot size {{lot}}: {{quantity}}.',
+          'packages',
+          {
+            lot: instrument.lot_size,
+            quantity: formatStep(quantity.toString(), instrument.lot_size),
+          }
+        )
       );
     }
     if (quantity.isZero()) {
       error(
         'quantity',
-        `Quantity rounds to zero. The lot size is ${instrument.lot_size}.`
+        translate(
+          'Quantity rounds to zero. The lot size is {{lot}}.',
+          'packages',
+          {
+            lot: instrument.lot_size,
+          }
+        )
       );
     } else if (quantity.cmp(Decimal.parse(instrument.min_qty)) < 0) {
-      error('quantity', `Minimum quantity is ${instrument.min_qty}.`);
+      error(
+        'quantity',
+        translate('Minimum quantity is {{min}}.', 'packages', {
+          min: instrument.min_qty,
+        })
+      );
     }
     if (
       instrument.max_qty &&
       quantity.cmp(Decimal.parse(instrument.max_qty)) > 0
     ) {
-      error('quantity', `Maximum quantity is ${instrument.max_qty}.`);
+      error(
+        'quantity',
+        translate('Maximum quantity is {{max}}.', 'packages', {
+          max: instrument.max_qty,
+        })
+      );
     }
   }
 
@@ -345,18 +382,31 @@ export function buildIntentRequest(
   ): Decimal | null => {
     const parsed = parseOptional(text);
     if (parsed === null) {
-      error(field, `Enter a ${label}.`);
+      error(
+        field,
+        translate('Enter a {{label}}.', 'packages', {
+          label: translate(label, 'packages'),
+        })
+      );
       return null;
     }
     if (parsed === undefined || parsed.isNegative() || parsed.isZero()) {
-      error(field, `${capitalize(label)} must be a positive number.`);
+      error(
+        field,
+        translate('{{label}} must be a positive number.', 'packages', {
+          label: capitalize(translate(label, 'packages')),
+        })
+      );
       return null;
     }
     const rounded = parsed.roundToStep(tick);
     if (!rounded.eq(parsed)) {
       warn(
         field,
-        `Rounded to the tick size ${instrument.tick_size}: ${formatStep(rounded.toString(), instrument.tick_size)}.`
+        translate('Rounded to the tick size {{tick}}: {{price}}.', 'packages', {
+          tick: instrument.tick_size,
+          price: formatStep(rounded.toString(), instrument.tick_size),
+        })
       );
     }
     return rounded;
@@ -370,13 +420,21 @@ export function buildIntentRequest(
 
   const leverage = parseOptional(inputs.leverage);
   if (leverage === undefined || (leverage !== null && leverage.isZero())) {
-    error('leverage', 'Leverage must be a positive number.');
+    error(
+      'leverage',
+      translate('Leverage must be a positive number.', 'packages')
+    );
   } else if (
     leverage &&
     instrument.max_leverage &&
     leverage.cmp(Decimal.parse(instrument.max_leverage)) > 0
   ) {
-    error('leverage', `Maximum leverage is ${instrument.max_leverage}x.`);
+    error(
+      'leverage',
+      translate('Maximum leverage is {{max}}x.', 'packages', {
+        max: instrument.max_leverage,
+      })
+    );
   }
 
   // The expected fill price: the limit, else the trigger, else the mark (for
@@ -387,7 +445,15 @@ export function buildIntentRequest(
     if (notional.cmp(Decimal.parse(instrument.min_notional)) < 0) {
       error(
         'notional',
-        `Order value ${notional.toFixed(2)} is below the venue minimum of ${instrument.min_notional} ${instrument.key.quote}.`
+        translate(
+          'Order value {{value}} is below the venue minimum of {{min}} {{quote}}.',
+          'packages',
+          {
+            value: notional.toFixed(2),
+            min: instrument.min_notional,
+            quote: instrument.key.quote,
+          }
+        )
       );
     }
   }
@@ -395,9 +461,11 @@ export function buildIntentRequest(
   const stopLoss = parseOptional(inputs.stopLoss);
   const takeProfit = parseOptional(inputs.takeProfit);
   const entry = reference;
-  if (stopLoss === undefined) error('stopLoss', 'Stop-loss must be a number.');
+  if (stopLoss === undefined) {
+    error('stopLoss', translate('Stop-loss must be a number.', 'packages'));
+  }
   if (takeProfit === undefined) {
-    error('takeProfit', 'Take-profit must be a number.');
+    error('takeProfit', translate('Take-profit must be a number.', 'packages'));
   }
   const roundedStop = stopLoss ? stopLoss.roundToStep(tick) : null;
   const roundedTarget = takeProfit ? takeProfit.roundToStep(tick) : null;
@@ -410,8 +478,14 @@ export function buildIntentRequest(
       error(
         'stopLoss',
         inputs.side === 'buy'
-          ? 'A buy stop-loss must be below the entry price.'
-          : 'A sell stop-loss must be above the entry price.'
+          ? translate(
+              'A buy stop-loss must be below the entry price.',
+              'packages'
+            )
+          : translate(
+              'A sell stop-loss must be above the entry price.',
+              'packages'
+            )
       );
     }
   }
@@ -424,15 +498,24 @@ export function buildIntentRequest(
       error(
         'takeProfit',
         inputs.side === 'buy'
-          ? 'A buy take-profit must be above the entry price.'
-          : 'A sell take-profit must be below the entry price.'
+          ? translate(
+              'A buy take-profit must be above the entry price.',
+              'packages'
+            )
+          : translate(
+              'A sell take-profit must be below the entry price.',
+              'packages'
+            )
       );
     }
   }
   if (inputs.reduceOnly && (roundedStop || roundedTarget)) {
     warn(
       'reduceOnly',
-      'Reduce-only orders ignore attached stop-loss and take-profit.'
+      translate(
+        'Reduce-only orders ignore attached stop-loss and take-profit.',
+        'packages'
+      )
     );
   }
 
@@ -511,17 +594,26 @@ export function buildEquityIntentRequest(
     triggerPrice: null,
   };
   if (!instrument) {
-    error('instrumentId', 'Instrument details are still loading.');
+    error(
+      'instrumentId',
+      translate('Instrument details are still loading.', 'packages')
+    );
     return empty;
   }
   if (instrument.status !== 'TRADING') {
     error(
       'instrumentId',
-      `This instrument is ${instrument.status.toLowerCase()} at the exchange; new orders are blocked.`
+      translate(
+        'This instrument is {{status}} at the exchange; new orders are blocked.',
+        'packages',
+        {status: instrument.status.toLowerCase()}
+      )
     );
   }
   const account = context.account ?? null;
-  if (!inputs.accountId) error('accountId', 'Choose a broker account.');
+  if (!inputs.accountId) {
+    error('accountId', translate('Choose a broker account.', 'packages'));
+  }
   if (account) {
     const mismatch = accountInstrumentMismatch(
       account,
@@ -541,13 +633,23 @@ export function buildEquityIntentRequest(
   if (parsed.error) error('quantity', parsed.error);
   if (quantity) {
     if (quantity.cmp(Decimal.parse(instrument.min_qty)) < 0) {
-      error('quantity', `Minimum quantity is ${instrument.min_qty} shares.`);
+      error(
+        'quantity',
+        translate('Minimum quantity is {{min}} shares.', 'packages', {
+          min: instrument.min_qty,
+        })
+      );
     }
     if (
       instrument.max_qty &&
       quantity.cmp(Decimal.parse(instrument.max_qty)) > 0
     ) {
-      error('quantity', `Maximum quantity is ${instrument.max_qty} shares.`);
+      error(
+        'quantity',
+        translate('Maximum quantity is {{max}} shares.', 'packages', {
+          max: instrument.max_qty,
+        })
+      );
     }
     if (
       account &&
@@ -558,23 +660,46 @@ export function buildEquityIntentRequest(
       if (quantity.cmp(held) > 0) {
         error(
           'quantity',
-          `This cash account cannot sell short: it holds ${held.isZero() ? 'no shares' : formatShares(instrument, held)}.`
+          translate(
+            'This cash account cannot sell short: it holds {{held}}.',
+            'packages',
+            {
+              held: held.isZero()
+                ? translate('no shares', 'packages')
+                : formatShares(instrument, held),
+            }
+          )
         );
       }
     }
   }
   if (oddLot) {
     if (account && account.capabilities.odd_lot !== true) {
-      error('lotMode', 'This account cannot send intraday odd-lot orders.');
+      error(
+        'lotMode',
+        translate(
+          'This account cannot send intraday odd-lot orders.',
+          'packages'
+        )
+      );
     }
     if (inputs.orderType !== 'limit') {
-      error('orderType', 'Intraday odd-lot orders are limit orders only.');
+      error(
+        'orderType',
+        translate('Intraday odd-lot orders are limit orders only.', 'packages')
+      );
     }
   }
   if (account && !account.capabilities.order_types.includes(inputs.orderType)) {
     error(
       'orderType',
-      `This account does not offer ${ORDER_TYPE_NAMES[inputs.orderType]} orders.`
+      translate(
+        'This account does not offer {{orderType}} orders.',
+        'packages',
+        {
+          orderType: ORDER_TYPE_NAMES[inputs.orderType],
+        }
+      )
     );
   }
   const band = priceLimitBand(instrument, context.reference ?? null);
@@ -585,11 +710,21 @@ export function buildEquityIntentRequest(
   ): Decimal | null => {
     const raw = text.trim().replace(/,/g, '');
     if (raw === '') {
-      error(field, `Enter a ${label}.`);
+      error(
+        field,
+        translate('Enter a {{label}}.', 'packages', {
+          label: translate(label, 'packages'),
+        })
+      );
       return null;
     }
     if (!Decimal.isValid(raw) || Decimal.parse(raw).cmp(Decimal.zero()) <= 0) {
-      error(field, `${capitalize(label)} must be a positive number.`);
+      error(
+        field,
+        translate('{{label}} must be a positive number.', 'packages', {
+          label: capitalize(translate(label, 'packages')),
+        })
+      );
       return null;
     }
     const parsedPrice = Decimal.parse(raw);
@@ -599,13 +734,33 @@ export function buildEquityIntentRequest(
       const ladder = (instrument.tick_ladder ?? []).length > 0;
       warn(
         field,
-        `Rounded to the ${ladder ? 'tick ladder' : 'tick size'} (${tickAt(instrument, rounded).toString()} at this price): ${formatEquityPrice(instrument, rounded)}.`
+        translate(
+          ladder
+            ? 'Rounded to the tick ladder ({{tick}} at this price): {{price}}.'
+            : 'Rounded to the tick size ({{tick}} at this price): {{price}}.',
+          'packages',
+          {
+            tick: tickAt(instrument, rounded).toString(),
+            price: formatEquityPrice(instrument, rounded),
+          }
+        )
       );
     }
     if (band && !withinPriceLimit(band, rounded)) {
       error(
         field,
-        `${capitalize(label)} ${formatEquityPrice(instrument, rounded)} is outside today's price limit ${formatEquityPrice(instrument, band.lower)} – ${formatEquityPrice(instrument, band.upper)} (±${band.pct.toString()}% of the ${formatEquityPrice(instrument, band.reference)} reference close).`
+        translate(
+          "{{label}} {{price}} is outside today's price limit {{lower}} – {{upper}} (±{{pct}}% of the {{reference}} reference close).",
+          'packages',
+          {
+            label: capitalize(translate(label, 'packages')),
+            price: formatEquityPrice(instrument, rounded),
+            lower: formatEquityPrice(instrument, band.lower),
+            upper: formatEquityPrice(instrument, band.upper),
+            pct: band.pct.toString(),
+            reference: formatEquityPrice(instrument, band.reference),
+          }
+        )
       );
     }
     return rounded;
@@ -619,13 +774,23 @@ export function buildEquityIntentRequest(
 
   const tif = equityTimeInForce(account, oddLot ? 'odd' : 'board');
   if (oddLot && inputs.timeInForce !== 'DAY') {
-    error('timeInForce', 'Intraday odd-lot orders are DAY (ROD) only.');
+    error(
+      'timeInForce',
+      translate('Intraday odd-lot orders are DAY (ROD) only.', 'packages')
+    );
   } else if (account && !tif.options.includes(inputs.timeInForce)) {
     error(
       'timeInForce',
       tif.options.length > 0
-        ? `This account accepts ${tif.options.join(', ')} for stocks and ETFs.`
-        : (tif.note ?? 'This account lists no time in force.')
+        ? translate(
+            'This account accepts {{options}} for stocks and ETFs.',
+            'packages',
+            {
+              options: tif.options.join(', '),
+            }
+          )
+        : (tif.note ??
+            translate('This account lists no time in force.', 'packages'))
     );
   }
   const rth = outsideRthSupport(account);
@@ -639,7 +804,10 @@ export function buildEquityIntentRequest(
   ) {
     error(
       'outsideRth',
-      'Outside regular hours applies to limit and stop-limit orders.'
+      translate(
+        'Outside regular hours applies to limit and stop-limit orders.',
+        'packages'
+      )
     );
   }
   if (context.calendar) {
@@ -658,7 +826,15 @@ export function buildEquityIntentRequest(
     if (notional.cmp(Decimal.parse(instrument.min_notional)) < 0) {
       error(
         'notional',
-        `Order value ${notional.toFixed(2)} is below the minimum of ${instrument.min_notional} ${instrument.key.quote}.`
+        translate(
+          'Order value {{value}} is below the minimum of {{min}} {{quote}}.',
+          'packages',
+          {
+            value: notional.toFixed(2),
+            min: instrument.min_notional,
+            quote: instrument.key.quote,
+          }
+        )
       );
     }
   }
@@ -737,15 +913,36 @@ export function describeAction(
   const mode = request.mode.toLowerCase();
   const qty = formatStep(request.quantity_base, instrument.lot_size);
   const base = instrument.key.canonical_base;
-  const verb = request.reduce_only ? `${request.side} to reduce` : request.side;
-  let text = `Place ${mode} ${ORDER_TYPE_NAMES[request.order_type]} ${verb} ${qty} ${base}`;
+  const parts = [
+    translate(
+      request.reduce_only
+        ? 'Place {{mode}} {{orderType}} {{side}} to reduce {{quantity}} {{base}}'
+        : 'Place {{mode}} {{orderType}} {{side}} {{quantity}} {{base}}',
+      'packages',
+      {
+        mode,
+        orderType: ORDER_TYPE_NAMES[request.order_type],
+        side: request.side,
+        quantity: qty,
+        base,
+      }
+    ),
+  ];
   if (request.trigger_price) {
-    text += ` triggered at ${formatStep(request.trigger_price, instrument.tick_size)}`;
+    parts.push(
+      translate('triggered at {{price}}', 'packages', {
+        price: formatStep(request.trigger_price, instrument.tick_size),
+      })
+    );
   }
   if (request.limit_price) {
-    text += ` at ${formatStep(request.limit_price, instrument.tick_size)}`;
+    parts.push(
+      translate('at {{price}}', 'packages', {
+        price: formatStep(request.limit_price, instrument.tick_size),
+      })
+    );
   }
-  return text;
+  return parts.join(' ');
 }
 
 /**
@@ -764,12 +961,38 @@ export function describeEquityAction(
     instrument.display_symbol ||
     parseInstrumentId(request.instrument_id).venueMarketId;
   const qty = formatShares(instrument, Decimal.parse(request.quantity_base));
-  let text = `Place ${mode} ${ORDER_TYPE_NAMES[request.order_type]} ${request.side} ${qty} ${symbol}`;
+  const parts = [
+    translate(
+      'Place {{mode}} {{orderType}} {{side}} {{quantity}} {{symbol}}',
+      'packages',
+      {
+        mode,
+        orderType: ORDER_TYPE_NAMES[request.order_type],
+        side: request.side,
+        quantity: qty,
+        symbol,
+      }
+    ),
+  ];
   if (request.trigger_price) {
-    text += ` triggered at ${formatEquityPrice(instrument, Decimal.parse(request.trigger_price))}`;
+    parts.push(
+      translate('triggered at {{price}}', 'packages', {
+        price: formatEquityPrice(
+          instrument,
+          Decimal.parse(request.trigger_price)
+        ),
+      })
+    );
   }
   if (request.limit_price) {
-    text += ` at ${formatEquityPrice(instrument, Decimal.parse(request.limit_price))}`;
+    parts.push(
+      translate('at {{price}}', 'packages', {
+        price: formatEquityPrice(
+          instrument,
+          Decimal.parse(request.limit_price)
+        ),
+      })
+    );
   }
-  return text;
+  return parts.join(' ');
 }

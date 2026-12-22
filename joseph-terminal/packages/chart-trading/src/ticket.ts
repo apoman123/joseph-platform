@@ -27,6 +27,7 @@ import {
   type OrderPreview,
   type SubmitIntentResponse,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {accountStatusView} from './equity';
 import {
   buildIntentRequest,
@@ -222,8 +223,10 @@ export function ticketReducer(
           previewRevision: null,
           error: {
             code: 'PREVIEW_EXPIRED',
-            message:
+            message: translate(
               'The preview expired. Preview the order again before confirming.',
+              'packages'
+            ),
             retryable: true,
           },
         };
@@ -283,7 +286,11 @@ export function modeAvailability(
   const modes: OrderMode[] = ['PAPER', 'SHADOW', 'LIVE'];
   return modes.map(mode => {
     if (!account) {
-      return {mode, available: false, reason: 'Choose an account first.'};
+      return {
+        mode,
+        available: false,
+        reason: translate('Choose an account first.', 'packages'),
+      };
     }
     const status = accountStatusView(account);
     if (status.connection !== 'connected' && !account.modes.includes(mode)) {
@@ -291,7 +298,11 @@ export function modeAvailability(
         mode,
         available: false,
         reason: status.awaitingSdk
-          ? `${status.venueName} is awaiting its broker API SDK; orders cannot be placed yet.`
+          ? translate(
+              '{{venue}} is awaiting its broker API SDK; orders cannot be placed yet.',
+              'packages',
+              {venue: status.venueName}
+            )
           : `${status.venueName}: ${status.connectionText.toLowerCase()}. ${status.credentialsText}.`,
       };
     }
@@ -301,15 +312,26 @@ export function modeAvailability(
         available: false,
         reason:
           mode === 'LIVE'
-            ? 'Live trading is not enabled for this account. It needs server-side approval, verified venue permissions and explicit consent.'
-            : `${mode.toLowerCase()} mode is not available for this account.`,
+            ? translate(
+                'Live trading is not enabled for this account. It needs server-side approval, verified venue permissions and explicit consent.',
+                'packages'
+              )
+            : translate(
+                '{{mode}} mode is not available for this account.',
+                'packages',
+                {
+                  mode: mode.toLowerCase(),
+                }
+              ),
       };
     }
     if (mode === 'LIVE' && account.capabilities.status !== 'AVAILABLE') {
       return {
         mode,
         available: false,
-        reason: `The venue adapter reports ${account.capabilities.status.replace(/_/g, ' ').toLowerCase()}.`,
+        reason: translate('The venue adapter reports {{status}}.', 'packages', {
+          status: account.capabilities.status.replace(/_/g, ' ').toLowerCase(),
+        }),
       };
     }
     return {mode, available: true, reason: null};
@@ -332,8 +354,10 @@ export function toTicketError(err: unknown): TicketError {
   }
   return {
     code: 'NETWORK',
-    message:
+    message: translate(
       'The request did not complete. The order may or may not have been received; retrying reuses the same key so it cannot be duplicated.',
+      'packages'
+    ),
     retryable: true,
   };
 }

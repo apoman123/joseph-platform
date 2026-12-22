@@ -27,6 +27,7 @@ import {
   type Rect,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Font size of a new price label, in CSS pixels. */
 const DEFAULT_SIZE = 12;
@@ -65,7 +66,9 @@ export const priceLabelTool: ToolPlugin = {
   manifest: {
     id: 'price-label',
     version: 1,
-    displayName: 'Price label',
+    get displayName() {
+      return translate('Price label', 'packages');
+    },
     group: 'annotation',
     icon: 'arrow-right-from-line',
     anchorCount: 1,

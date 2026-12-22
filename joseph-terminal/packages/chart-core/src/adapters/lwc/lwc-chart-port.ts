@@ -52,7 +52,7 @@ import {
   type TickMarkType,
   type Time,
 } from 'lightweight-charts';
-import {getActiveIntlTag, onActiveLocaleChange} from '@joseph/i18n';
+import {getActiveIntlTag, onActiveLocaleChange, translate} from '@joseph/i18n';
 import {barRises, defaultAppearance, labelTimeZone} from '../../appearance';
 import type {
   CanvasLayer,
@@ -873,7 +873,12 @@ export class LwcChartPort implements ChartPort {
         borderColor: this.look().colors.border,
       });
       this.volumePrimitive = new HostPrimitive(
-        ctx => void this.paintPaneTitle(ctx, 'Volume', undefined)
+        ctx =>
+          void this.paintPaneTitle(
+            ctx,
+            translate('Volume', 'packages'),
+            undefined
+          )
       );
       this.volume.attachPrimitive(this.volumePrimitive);
     }

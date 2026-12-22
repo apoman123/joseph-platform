@@ -28,6 +28,7 @@ import {
   strokePath,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Default extension levels. */
 export const FIB_EXTENSION_LEVELS = [
@@ -85,7 +86,9 @@ export const fibExtensionTool: ToolPlugin = {
   manifest: {
     id: 'fib-extension',
     version: 1,
-    displayName: 'Fib extension',
+    get displayName() {
+      return translate('Fib extension', 'packages');
+    },
     group: 'fibonacci',
     icon: 'git-branch',
     anchorCount: 3,
@@ -147,5 +150,5 @@ export const fibExtensionTool: ToolPlugin = {
     }
     return null;
   },
-  describe: () => 'Fib extension',
+  describe: () => translate('Fib extension', 'packages'),
 };

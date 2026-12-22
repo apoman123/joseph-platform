@@ -10,12 +10,15 @@
  */
 
 import {createPositionTool} from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Short position tool. */
 export const shortPositionTool = createPositionTool('short', {
   id: 'short-position',
   version: 1,
-  displayName: 'Short position',
+  get displayName() {
+    return translate('Short position', 'packages');
+  },
   group: 'trading',
   icon: 'arrow-down-right',
   anchorCount: 1,

@@ -26,6 +26,7 @@ import {
   type OrderType,
   type Position,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {formatStep} from './format';
 import {defaultTicketInputs, type TicketInputs} from './intent-builder';
 import {isOpenOrder} from './overlays';
@@ -75,17 +76,29 @@ export function buildContextMenu(
     if (above === null) return null;
     if (type === 'limit') {
       if (side === 'buy' && above) {
-        return 'Above the mark: fills immediately as a taker.';
+        return translate(
+          'Above the mark: fills immediately as a taker.',
+          'packages'
+        );
       }
       if (side === 'sell' && !above) {
-        return 'Below the mark: fills immediately as a taker.';
+        return translate(
+          'Below the mark: fills immediately as a taker.',
+          'packages'
+        );
       }
     } else {
       if (side === 'buy' && !above) {
-        return 'Below the mark: would trigger immediately.';
+        return translate(
+          'Below the mark: would trigger immediately.',
+          'packages'
+        );
       }
       if (side === 'sell' && above) {
-        return 'Above the mark: would trigger immediately.';
+        return translate(
+          'Above the mark: would trigger immediately.',
+          'packages'
+        );
       }
     }
     return null;
@@ -93,7 +106,7 @@ export function buildContextMenu(
   return [
     {
       id: 'buy-limit',
-      label: `Buy limit at ${shown}`,
+      label: translate('Buy limit at {{price}}', 'packages', {price: shown}),
       side: 'buy',
       orderType: 'limit',
       price: text,
@@ -101,7 +114,7 @@ export function buildContextMenu(
     },
     {
       id: 'sell-limit',
-      label: `Sell limit at ${shown}`,
+      label: translate('Sell limit at {{price}}', 'packages', {price: shown}),
       side: 'sell',
       orderType: 'limit',
       price: text,
@@ -109,7 +122,7 @@ export function buildContextMenu(
     },
     {
       id: 'buy-stop',
-      label: `Buy stop at ${shown}`,
+      label: translate('Buy stop at {{price}}', 'packages', {price: shown}),
       side: 'buy',
       orderType: 'stop_market',
       price: text,
@@ -117,7 +130,7 @@ export function buildContextMenu(
     },
     {
       id: 'sell-stop',
-      label: `Sell stop at ${shown}`,
+      label: translate('Sell stop at {{price}}', 'packages', {price: shown}),
       side: 'sell',
       orderType: 'stop_market',
       price: text,
@@ -163,19 +176,27 @@ export interface CancelGuard {
  */
 export function cancelGuard(order: Order): CancelGuard {
   if (!isOpenOrder(order)) {
-    return {allowed: false, reason: 'The order is already final.'};
+    return {
+      allowed: false,
+      reason: translate('The order is already final.', 'packages'),
+    };
   }
   if (order.state === 'UNKNOWN_RECONCILING') {
     return {
       allowed: false,
-      reason:
+      reason: translate(
         'The venue has not confirmed this order yet. Joseph is reconciling by client order id; cancel becomes available once the real state is known. It has not been canceled.',
+        'packages'
+      ),
     };
   }
   if (order.state === 'CANCEL_PENDING') {
     return {
       allowed: false,
-      reason: 'A cancel request is already pending at the venue.',
+      reason: translate(
+        'A cancel request is already pending at the venue.',
+        'packages'
+      ),
     };
   }
   if (
@@ -185,7 +206,10 @@ export function cancelGuard(order: Order): CancelGuard {
   ) {
     return {
       allowed: false,
-      reason: 'Wait for the venue to acknowledge the order before canceling.',
+      reason: translate(
+        'Wait for the venue to acknowledge the order before canceling.',
+        'packages'
+      ),
     };
   }
   return {allowed: true, reason: null};
@@ -224,23 +248,42 @@ export function planClose(
   limitPrice: string | null = null
 ): ClosePlan | {error: string} {
   if (position.side === 'flat') {
-    return {error: 'There is no open position to close.'};
+    return {
+      error: translate('There is no open position to close.', 'packages'),
+    };
   }
   if (!Decimal.isValid(fraction)) {
-    return {error: 'Choose how much of the position to close.'};
+    return {
+      error: translate('Choose how much of the position to close.', 'packages'),
+    };
   }
   const part = Decimal.parse(fraction);
   if (part.isZero() || part.isNegative() || part.cmp(Decimal.parse('1')) > 0) {
-    return {error: 'The close fraction must be between 0 and 100%.'};
+    return {
+      error: translate(
+        'The close fraction must be between 0 and 100%.',
+        'packages'
+      ),
+    };
   }
   const quantity = Decimal.parse(position.quantity_base)
     .mul(part)
     .floorToStep(Decimal.parse(lotSize));
   if (quantity.isZero()) {
-    return {error: `That fraction is smaller than one lot (${lotSize}).`};
+    return {
+      error: translate(
+        'That fraction is smaller than one lot ({{lot}}).',
+        'packages',
+        {
+          lot: lotSize,
+        }
+      ),
+    };
   }
   if (orderType === 'limit' && (!limitPrice || !Decimal.isValid(limitPrice))) {
-    return {error: 'Enter a limit price for a limit close.'};
+    return {
+      error: translate('Enter a limit price for a limit close.', 'packages'),
+    };
   }
   const pct = part.mul(Decimal.parse('100')).toFixed(0);
   const side = position.side === 'long' ? 'sell' : 'buy';
@@ -252,7 +295,18 @@ export function planClose(
       preview_token: null,
     },
     quantity,
-    summary: `Close ${pct}% of ${position.side} ${formatStep(position.quantity_base, lotSize)} ${base} with a reduce-only ${orderType} ${side}`,
+    summary: translate(
+      'Close {{pct}}% of {{positionSide}} {{quantity}} {{base}} with a reduce-only {{orderType}} {{closingSide}}',
+      'packages',
+      {
+        pct,
+        positionSide: position.side,
+        quantity: formatStep(position.quantity_base, lotSize),
+        base,
+        orderType,
+        closingSide: side,
+      }
+    ),
   };
 }
 
@@ -285,7 +339,7 @@ export function startReverse(
   position: Position
 ): ReversePlan | {error: string} {
   if (position.side === 'flat') {
-    return {error: 'There is no position to reverse.'};
+    return {error: translate('There is no position to reverse.', 'packages')};
   }
   return {
     positionId: position.position_id,
@@ -293,8 +347,10 @@ export function startReverse(
     fromSide: position.side,
     quantity: position.quantity_base,
     step: 'CLOSE',
-    message:
+    message: translate(
       'Step 1 of 2: close the current position with a reduce-only order.',
+      'packages'
+    ),
   };
 }
 
@@ -308,7 +364,10 @@ export function reverseCloseSubmitted(plan: ReversePlan): ReversePlan {
   return {
     ...plan,
     step: 'AWAITING_FLAT',
-    message: 'Waiting for the venue to confirm the position is flat.',
+    message: translate(
+      'Waiting for the venue to confirm the position is flat.',
+      'packages'
+    ),
   };
 }
 
@@ -331,8 +390,10 @@ export function reversePositionUpdated(
   return {
     ...plan,
     step: 'OPEN',
-    message:
+    message: translate(
       'Step 2 of 2: the position is flat. Preview and confirm the opposite order.',
+      'packages'
+    ),
   };
 }
 
@@ -389,36 +450,67 @@ export function planKillSwitch(
 ): KillSwitchPlan | {error: string} {
   const reason = form.reason.trim();
   if (!reason) {
-    return {error: 'Enter a reason; it is recorded in the audit log.'};
+    return {
+      error: translate(
+        'Enter a reason; it is recorded in the audit log.',
+        'packages'
+      ),
+    };
   }
   if (form.scope !== 'GLOBAL' && !form.targetId) {
     return {
-      error: `Choose the ${form.scope.toLowerCase()} this switch applies to.`,
+      error: translate(
+        'Choose the {{scope}} this switch applies to.',
+        'packages',
+        {
+          scope: form.scope.toLowerCase(),
+        }
+      ),
     };
   }
   const target =
     form.scope === 'GLOBAL'
-      ? 'all accounts and strategies'
+      ? translate('all accounts and strategies', 'packages')
       : `${form.scope.toLowerCase()} ${form.targetId ?? ''}`;
   const consequences: string[] = [];
   if (form.engage) {
-    consequences.push(`New opening orders are blocked for ${target}.`);
     consequences.push(
-      'Risk-reducing orders (reduce-only closes) stay allowed.'
+      translate('New opening orders are blocked for {{target}}.', 'packages', {
+        target,
+      })
+    );
+    consequences.push(
+      translate(
+        'Risk-reducing orders (reduce-only closes) stay allowed.',
+        'packages'
+      )
     );
     consequences.push(
       form.cancelOpenOrders
-        ? 'Open orders will be canceled.'
-        : 'Open orders stay working.'
+        ? translate('Open orders will be canceled.', 'packages')
+        : translate('Open orders stay working.', 'packages')
     );
     consequences.push(
       form.flattenPositions
-        ? 'Positions will be closed with reduce-only market orders.'
-        : 'Positions stay open.'
+        ? translate(
+            'Positions will be closed with reduce-only market orders.',
+            'packages'
+          )
+        : translate('Positions stay open.', 'packages')
     );
   } else {
-    consequences.push(`New opening orders are allowed again for ${target}.`);
-    consequences.push('Strategies stay paused until you resume them.');
+    consequences.push(
+      translate(
+        'New opening orders are allowed again for {{target}}.',
+        'packages',
+        {
+          target,
+        }
+      )
+    );
+    consequences.push(
+      translate('Strategies stay paused until you resume them.', 'packages')
+    );
   }
   return {
     request: {

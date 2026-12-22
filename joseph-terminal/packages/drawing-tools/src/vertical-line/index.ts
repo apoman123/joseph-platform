@@ -17,6 +17,7 @@ import {
   strokePath,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Formats a UTC time for the label.
@@ -32,7 +33,9 @@ export const verticalLineTool: ToolPlugin = {
   manifest: {
     id: 'vertical-line',
     version: 1,
-    displayName: 'Vertical line',
+    get displayName() {
+      return translate('Vertical line', 'packages');
+    },
     group: 'lines',
     icon: 'separator-vertical',
     anchorCount: 1,

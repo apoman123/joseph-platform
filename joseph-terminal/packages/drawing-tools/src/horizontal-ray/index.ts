@@ -19,13 +19,16 @@ import {
   strokePath,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Horizontal ray tool. */
 export const horizontalRayTool: ToolPlugin = {
   manifest: {
     id: 'horizontal-ray',
     version: 1,
-    displayName: 'Horizontal ray',
+    get displayName() {
+      return translate('Horizontal ray', 'packages');
+    },
     group: 'lines',
     icon: 'arrow-right-from-line',
     anchorCount: 1,

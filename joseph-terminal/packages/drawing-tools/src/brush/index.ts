@@ -20,6 +20,7 @@ import {
   type Point,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Strokes a smooth curve through points (quadratic curves via midpoints).
@@ -52,7 +53,9 @@ export const brushTool: ToolPlugin = {
   manifest: {
     id: 'brush',
     version: 1,
-    displayName: 'Brush',
+    get displayName() {
+      return translate('Brush', 'packages');
+    },
     group: 'annotation',
     icon: 'brush',
     anchorCount: 2,

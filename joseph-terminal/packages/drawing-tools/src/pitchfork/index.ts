@@ -38,6 +38,7 @@ import {
   type Point,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Where the median line starts (`props.fork`). */
 export type PitchforkVariant = 'original' | 'schiff' | 'modified-schiff';
@@ -224,7 +225,9 @@ export const pitchforkTool: ToolPlugin = pitchforkPlugin(
   {
     id: 'pitchfork',
     version: 1,
-    displayName: 'Andrews pitchfork',
+    get displayName() {
+      return translate('Andrews pitchfork', 'packages');
+    },
     group: 'lines',
     icon: 'git-fork',
     anchorCount: 3,
@@ -238,7 +241,9 @@ export const schiffPitchforkTool: ToolPlugin = pitchforkPlugin(
   {
     id: 'schiff-pitchfork',
     version: 1,
-    displayName: 'Schiff pitchfork',
+    get displayName() {
+      return translate('Schiff pitchfork', 'packages');
+    },
     group: 'lines',
     icon: 'git-fork',
     anchorCount: 3,
@@ -252,7 +257,9 @@ export const modifiedSchiffPitchforkTool: ToolPlugin = pitchforkPlugin(
   {
     id: 'modified-schiff-pitchfork',
     version: 1,
-    displayName: 'Modified Schiff pitchfork',
+    get displayName() {
+      return translate('Modified Schiff pitchfork', 'packages');
+    },
     group: 'lines',
     icon: 'git-fork',
     anchorCount: 3,

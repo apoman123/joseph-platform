@@ -26,6 +26,7 @@ import {
   type Rect,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Arrow width in CSS pixels. */
 const WIDTH = 14;
@@ -139,7 +140,9 @@ export const arrowMarkUpTool: ToolPlugin = markPlugin(
   {
     id: 'arrow-mark-up',
     version: 1,
-    displayName: 'Arrow mark up',
+    get displayName() {
+      return translate('Arrow mark up', 'packages');
+    },
     group: 'annotation',
     icon: 'arrow-up-right',
     anchorCount: 1,
@@ -152,7 +155,9 @@ export const arrowMarkDownTool: ToolPlugin = markPlugin(
   {
     id: 'arrow-mark-down',
     version: 1,
-    displayName: 'Arrow mark down',
+    get displayName() {
+      return translate('Arrow mark down', 'packages');
+    },
     group: 'annotation',
     icon: 'arrow-down-right',
     anchorCount: 1,

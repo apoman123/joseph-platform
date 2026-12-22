@@ -40,6 +40,7 @@ import {
   type ToolPalette,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Strokes an arrow from one point to another with a small head.
@@ -175,7 +176,9 @@ export const dateRangeTool: ToolPlugin = rangePlugin(
   {
     id: 'date-range',
     version: 1,
-    displayName: 'Date range',
+    get displayName() {
+      return translate('Date range', 'packages');
+    },
     group: 'measure',
     icon: 'columns-2',
     anchorCount: 2,
@@ -188,7 +191,9 @@ export const datePriceRangeTool: ToolPlugin = rangePlugin(
   {
     id: 'date-price-range',
     version: 1,
-    displayName: 'Date and price range',
+    get displayName() {
+      return translate('Date and price range', 'packages');
+    },
     group: 'measure',
     icon: 'ruler',
     anchorCount: 2,

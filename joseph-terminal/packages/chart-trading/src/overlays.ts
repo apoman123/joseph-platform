@@ -21,6 +21,7 @@ import {
   type OrderState,
   type Position,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {formatStep, groupThousands} from './format';
 import {
   needsLimitPrice,
@@ -55,7 +56,7 @@ export function isOpenOrder(order: Order): boolean {
   return OPEN_ORDER_STATES.has(order.state);
 }
 
-/** Human labels for order states. */
+/** Human labels for order states; the English source text is the key. */
 const STATE_LABELS: Readonly<Record<OrderState, string>> = {
   DRAFT: 'Draft',
   VALIDATED: 'Validated',
@@ -78,7 +79,7 @@ const STATE_LABELS: Readonly<Record<OrderState, string>> = {
  * @return Label such as `Unknown, reconciling`.
  */
 export function orderStateLabel(state: OrderState): string {
-  return STATE_LABELS[state];
+  return translate(STATE_LABELS[state], 'packages');
 }
 
 /** Precision needed to label lines. */
@@ -137,13 +138,13 @@ export function buildOrderLayer(
         ? 'SL'
         : order.role === 'TAKE_PROFIT'
           ? 'TP'
-          : order.side === 'buy'
-            ? 'Buy'
-            : 'Sell';
+          : translate(order.side === 'buy' ? 'Buy' : 'Sell', 'packages');
     const qty = formatStep(order.quantity_base, precision.lotSize);
     const filled =
       order.state === 'PARTIALLY_FILLED'
-        ? ` (${formatStep(order.filled_base, precision.lotSize)} filled)`
+        ? ` (${translate('{{count}} filled', 'packages', {
+            count: formatStep(order.filled_base, precision.lotSize),
+          })})`
         : '';
     const tone = unknown
       ? 'warning'
@@ -171,7 +172,14 @@ export function buildOrderLayer(
               {
                 id: CANCEL_ACTION,
                 glyph: '×',
-                title: `Cancel ${role.toLowerCase()} order ${qty}`,
+                title: translate(
+                  'Cancel {{role}} order {{quantity}}',
+                  'packages',
+                  {
+                    role: role.toLowerCase(),
+                    quantity: qty,
+                  }
+                ),
               },
             ],
           }
@@ -243,7 +251,10 @@ export function buildPositionLayer(
     if (position.instrument_id !== instrumentId || position.side === 'flat') {
       continue;
     }
-    const side = position.side === 'long' ? 'Long' : 'Short';
+    const side = translate(
+      position.side === 'long' ? 'Long' : 'Short',
+      'packages'
+    );
     const qty = formatStep(position.quantity_base, precision.lotSize);
     if (position.entry_price) {
       const tagged = 'mark' in options || options.closable === true;
@@ -254,7 +265,7 @@ export function buildPositionLayer(
         price: position.entry_price,
         tone: position.side === 'long' ? 'bid' : 'ask',
         lineStyle: 'solid',
-        label: `${side} ${qty}${pnl ? ` · P&L ${formatPnl(pnl)}` : ''}${position.stale ? ' · stale' : ''}`,
+        label: `${side} ${qty}${pnl ? ` · P&L ${formatPnl(pnl)}` : ''}${position.stale ? ` · ${translate('stale', 'packages')}` : ''}`,
         ...(tagged ? {tag: true} : {}),
         ...(options.closable
           ? {
@@ -262,7 +273,14 @@ export function buildPositionLayer(
                 {
                   id: CLOSE_ACTION,
                   glyph: '×',
-                  title: `Close ${side.toLowerCase()} position ${qty}`,
+                  title: translate(
+                    'Close {{side}} position {{quantity}}',
+                    'packages',
+                    {
+                      side: side.toLowerCase(),
+                      quantity: qty,
+                    }
+                  ),
                 },
               ],
             }
@@ -276,7 +294,7 @@ export function buildPositionLayer(
         price: position.liquidation_price,
         tone: 'danger',
         lineStyle: 'dotted',
-        label: 'Liquidation (estimate)',
+        label: translate('Liquidation (estimate)', 'packages'),
       });
     }
   }
@@ -319,19 +337,31 @@ export function buildDraftLayer(inputs: TicketInputs): OverlayLayer {
       draggable: true,
     });
   };
-  const side = inputs.side === 'buy' ? 'Buy' : 'Sell';
+  const side = translate(inputs.side === 'buy' ? 'Buy' : 'Sell', 'packages');
   if (needsLimitPrice(inputs.orderType)) {
-    add('draft-limit', inputs.limitPrice, `Draft ${side.toLowerCase()} limit`);
+    add(
+      'draft-limit',
+      inputs.limitPrice,
+      translate('Draft {{side}} limit', 'packages', {
+        side: side.toLowerCase(),
+      })
+    );
   }
   if (needsTriggerPrice(inputs.orderType)) {
     add(
       'draft-trigger',
       inputs.triggerPrice,
-      `Draft ${side.toLowerCase()} trigger`
+      translate('Draft {{side}} trigger', 'packages', {
+        side: side.toLowerCase(),
+      })
     );
   }
-  add('draft-sl', inputs.stopLoss, 'Draft stop-loss');
-  add('draft-tp', inputs.takeProfit, 'Draft take-profit');
+  add('draft-sl', inputs.stopLoss, translate('Draft stop-loss', 'packages'));
+  add(
+    'draft-tp',
+    inputs.takeProfit,
+    translate('Draft take-profit', 'packages')
+  );
   return {layerId: DRAFT_LAYER_ID, zIndex: 45, visible: true, models};
 }
 

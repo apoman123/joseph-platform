@@ -30,6 +30,7 @@ import {
   type Point,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Returns the sampled curve path for the anchor pixels placed so far.
@@ -50,7 +51,9 @@ export const curveTool: ToolPlugin = {
   manifest: {
     id: 'curve',
     version: 1,
-    displayName: 'Curve',
+    get displayName() {
+      return translate('Curve', 'packages');
+    },
     group: 'shapes',
     icon: 'spline-pointer',
     anchorCount: 3,

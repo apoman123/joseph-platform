@@ -27,6 +27,7 @@ import {
   type Point,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Axis-aligned ellipse in CSS pixels. */
 export interface EllipseGeometry {
@@ -83,7 +84,9 @@ export const ellipseTool: ToolPlugin = {
   manifest: {
     id: 'ellipse',
     version: 1,
-    displayName: 'Ellipse',
+    get displayName() {
+      return translate('Ellipse', 'packages');
+    },
     group: 'shapes',
     icon: 'ellipse',
     anchorCount: 2,

@@ -26,6 +26,7 @@ import {
   type RenderState,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Paints the line's stats (TradingView's info line): the price change with
@@ -78,7 +79,9 @@ export const rayTool: ToolPlugin = {
   manifest: {
     id: 'ray',
     version: 1,
-    displayName: 'Ray',
+    get displayName() {
+      return translate('Ray', 'packages');
+    },
     group: 'lines',
     icon: 'move-up-right',
     anchorCount: 2,

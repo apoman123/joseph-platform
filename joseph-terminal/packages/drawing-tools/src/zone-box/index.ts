@@ -29,6 +29,7 @@ import {
   type Rect,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 import {Decimal} from '@joseph/contracts';
 
 /**
@@ -70,7 +71,9 @@ export const zoneBoxTool: ToolPlugin = {
   manifest: {
     id: 'zone-box',
     version: 1,
-    displayName: 'Zone box',
+    get displayName() {
+      return translate('Zone box', 'packages');
+    },
     group: 'shapes',
     icon: 'rectangle-horizontal',
     anchorCount: 2,
@@ -111,7 +114,9 @@ export const zoneBoxTool: ToolPlugin = {
         first && second
           ? formatPrice(midPrice(first.price, second.price), state.tickSize)
           : '';
-      const name = doc.text?.trim() ? doc.text.trim() : 'Zone';
+      const name = doc.text?.trim()
+        ? doc.text.trim()
+        : translate('Zone', 'packages');
       drawLabel(
         ctx,
         `${name} · 50% ${midText}`,

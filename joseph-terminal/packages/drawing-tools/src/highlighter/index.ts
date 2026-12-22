@@ -26,6 +26,7 @@ import {
   type Point,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Opacity of a highlighter stroke whose colour has no alpha. */
 export const HIGHLIGHT_ALPHA = 0.35;
@@ -35,7 +36,9 @@ export const highlighterTool: ToolPlugin = {
   manifest: {
     id: 'highlighter',
     version: 1,
-    displayName: 'Highlighter',
+    get displayName() {
+      return translate('Highlighter', 'packages');
+    },
     group: 'annotation',
     icon: 'brush',
     anchorCount: 2,

@@ -25,6 +25,7 @@ import {
   strokePath,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Default retracement levels. */
 export const FIB_RETRACEMENT_LEVELS = [
@@ -81,7 +82,9 @@ export const fibRetracementTool: ToolPlugin = {
   manifest: {
     id: 'fib-retracement',
     version: 1,
-    displayName: 'Fib retracement',
+    get displayName() {
+      return translate('Fib retracement', 'packages');
+    },
     group: 'fibonacci',
     icon: 'align-justify',
     anchorCount: 2,

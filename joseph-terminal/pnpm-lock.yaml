@@ -214,6 +214,9 @@ importers:
       '@joseph/drawing-core':
         specifier: workspace:*
         version: link:../drawing-core
+      '@joseph/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       lightweight-charts-drawing:
         specifier: 0.12.1
         version: 0.12.1(lightweight-charts@5.4.0)
@@ -238,6 +241,9 @@ importers:
       '@joseph/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@joseph/i18n':
+        specifier: workspace:*
+        version: link:../i18n
 
   packages/terminal-shell:
     dependencies:

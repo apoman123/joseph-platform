@@ -25,13 +25,16 @@ import {
   pointInPolygon,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Triangle tool. */
 export const triangleTool: ToolPlugin = {
   manifest: {
     id: 'triangle',
     version: 1,
-    displayName: 'Triangle',
+    get displayName() {
+      return translate('Triangle', 'packages');
+    },
     group: 'shapes',
     icon: 'triangle',
     anchorCount: 3,

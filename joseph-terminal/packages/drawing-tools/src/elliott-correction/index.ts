@@ -18,6 +18,7 @@
  */
 
 import {createPatternTool, type PatternSpec} from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Pattern geometry: wave labels. */
 export const ELLIOTT_CORRECTION_SPEC: PatternSpec = {
@@ -31,7 +32,9 @@ export const elliottCorrectionTool = createPatternTool(
   {
     id: 'elliott-correction',
     version: 1,
-    displayName: 'Elliott correction wave',
+    get displayName() {
+      return translate('Elliott correction wave', 'packages');
+    },
     group: 'patterns',
     icon: 'waves',
     anchorCount: 4,

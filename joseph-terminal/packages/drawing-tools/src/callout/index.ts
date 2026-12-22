@@ -28,6 +28,7 @@ import {
   type RenderState,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Font size of a new callout, in CSS pixels. */
 const DEFAULT_SIZE = 14;
@@ -82,7 +83,9 @@ export const calloutTool: ToolPlugin = {
   manifest: {
     id: 'callout',
     version: 1,
-    displayName: 'Callout',
+    get displayName() {
+      return translate('Callout', 'packages');
+    },
     group: 'annotation',
     icon: 'info',
     anchorCount: 2,

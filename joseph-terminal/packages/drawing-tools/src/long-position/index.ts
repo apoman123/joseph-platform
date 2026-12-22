@@ -10,12 +10,15 @@
  */
 
 import {createPositionTool} from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Long position tool. */
 export const longPositionTool = createPositionTool('long', {
   id: 'long-position',
   version: 1,
-  displayName: 'Long position',
+  get displayName() {
+    return translate('Long position', 'packages');
+  },
   group: 'trading',
   icon: 'arrow-up-right',
   anchorCount: 1,

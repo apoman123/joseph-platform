@@ -18,13 +18,16 @@ import {
   strokePath,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Horizontal line tool. */
 export const horizontalLineTool: ToolPlugin = {
   manifest: {
     id: 'horizontal-line',
     version: 1,
-    displayName: 'Horizontal line',
+    get displayName() {
+      return translate('Horizontal line', 'packages');
+    },
     group: 'lines',
     icon: 'minus',
     anchorCount: 1,

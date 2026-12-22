@@ -21,6 +21,7 @@ import {
   type RiskCheckResult,
   type RiskDecision,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {demoCalendar} from '../market/demo-sessions';
 import {
   DEMO_ACCOUNT_ID,
@@ -127,7 +128,10 @@ export function securityChecks(
     fail(
       'size.order_type',
       'SIZE',
-      `${account.label} does not offer ${request.order_type.replace('_', '-')} orders.`,
+      translate('{{label}} does not offer {{orderType}} orders.', 'packages', {
+        label: account.label,
+        orderType: request.order_type.replace('_', '-'),
+      }),
       'UNSUPPORTED_ORDER_TYPE'
     );
   }
@@ -137,7 +141,10 @@ export function securityChecks(
       fail(
         'market.time_in_force',
         'MARKET_STATUS',
-        'DAY applies to exchange sessions; 24x7 markets use GTC, IOC or FOK.',
+        translate(
+          'DAY applies to exchange sessions; 24x7 markets use GTC, IOC or FOK.',
+          'packages'
+        ),
         'UNSUPPORTED_ORDER_TYPE'
       );
     }
@@ -156,21 +163,24 @@ export function securityChecks(
       fail(
         'size.board_lot',
         'SIZE',
-        'This account cannot send intraday odd-lot orders.',
+        translate(
+          'This account cannot send intraday odd-lot orders.',
+          'packages'
+        ),
         'INVALID_LOT_SIZE'
       );
     } else if (request.order_type !== 'limit') {
       fail(
         'size.board_lot',
         'SIZE',
-        'Intraday odd-lot orders must be limit orders.',
+        translate('Intraday odd-lot orders must be limit orders.', 'packages'),
         'UNSUPPORTED_ORDER_TYPE'
       );
     } else if (request.time_in_force !== 'DAY') {
       fail(
         'size.board_lot',
         'SIZE',
-        'Intraday odd-lot orders are ROD (DAY) only.',
+        translate('Intraday odd-lot orders are ROD (DAY) only.', 'packages'),
         'UNSUPPORTED_ORDER_TYPE'
       );
     }
@@ -179,7 +189,7 @@ export function securityChecks(
     fail(
       'market.outside_rth',
       'MARKET_STATUS',
-      'This account does not accept outside-RTH orders.',
+      translate('This account does not accept outside-RTH orders.', 'packages'),
       'UNSUPPORTED_ORDER_TYPE'
     );
   }
@@ -190,7 +200,11 @@ export function securityChecks(
       fail(
         'exposure.short_selling',
         'EXPOSURE',
-        `Long-only cash account: sells are limited to the ${held.toString()} shares held.`,
+        translate(
+          'Long-only cash account: sells are limited to the {{held}} shares held.',
+          'packages',
+          {held: held.toString()}
+        ),
         'RISK_LIMIT'
       );
     }
@@ -202,21 +216,30 @@ export function securityChecks(
         fail(
           'market.session',
           'MARKET_STATUS',
-          'Market closed; market orders are rejected until the next open.',
+          translate(
+            'Market closed; market orders are rejected until the next open.',
+            'packages'
+          ),
           'VENUE_UNAVAILABLE'
         );
       } else if (request.time_in_force !== 'DAY') {
         fail(
           'market.session',
           'MARKET_STATUS',
-          'Market closed; submit the market order as DAY to queue it for the next open.',
+          translate(
+            'Market closed; submit the market order as DAY to queue it for the next open.',
+            'packages'
+          ),
           'UNSUPPORTED_ORDER_TYPE'
         );
       } else {
         fail(
           'market.session',
           'MARKET_STATUS',
-          'Market closed; the market order queues as DAY for the next open.',
+          translate(
+            'Market closed; the market order queues as DAY for the next open.',
+            'packages'
+          ),
           'UNSUPPORTED_ORDER_TYPE',
           'WARN'
         );
@@ -228,7 +251,11 @@ export function securityChecks(
       fail(
         'market.session',
         'MARKET_STATUS',
-        `Market closed; ${request.time_in_force} orders need an open session.`,
+        translate(
+          'Market closed; {{timeInForce}} orders need an open session.',
+          'packages',
+          {timeInForce: request.time_in_force}
+        ),
         'UNSUPPORTED_ORDER_TYPE'
       );
     } else {
@@ -236,8 +263,14 @@ export function securityChecks(
         'market.session',
         'MARKET_STATUS',
         request.outside_rth
-          ? 'Outside regular hours; the order may fill in extended hours.'
-          : 'Market closed; the order rests until the next open.',
+          ? translate(
+              'Outside regular hours; the order may fill in extended hours.',
+              'packages'
+            )
+          : translate(
+              'Market closed; the order rests until the next open.',
+              'packages'
+            ),
         'UNSUPPORTED_ORDER_TYPE',
         'WARN'
       );
@@ -318,43 +351,59 @@ export function liveModeCheck(
   if (!account || !account.modes.includes('LIVE')) {
     return result(
       'FAIL',
-      'Live trading is not available in DEMO mode.',
+      translate('Live trading is not available in DEMO mode.', 'packages'),
       'LIVE_TRADING_DISABLED'
     );
   }
   if (account.capabilities.status !== 'AVAILABLE') {
     return result(
       'FAIL',
-      'The venue adapter cannot trade for this account.',
+      translate('The venue adapter cannot trade for this account.', 'packages'),
       'TRADE_MODE_DISABLED'
     );
   }
   if (request.source === 'STRATEGY') {
     return result(
       'FAIL',
-      'AUTO_LIVE needs an enabled deployment with valid consent.',
+      translate(
+        'AUTO_LIVE needs an enabled deployment with valid consent.',
+        'packages'
+      ),
       'TRADE_MODE_DISABLED'
     );
   }
   if (!MANUAL_SOURCES.has(request.source)) {
-    return result('PASS', 'Live trading is permitted for this scope.');
+    return result(
+      'PASS',
+      translate('Live trading is permitted for this scope.', 'packages')
+    );
   }
   const until = armedUntil(account.accountId, context.liveArming, context.now);
   if (until !== null) {
     return result(
       'PASS',
-      `Live is armed until ${new Date(until).toISOString().slice(11, 16)} UTC (DEMO rehearsal: simulated, nothing reaches a broker).`
+      translate(
+        'Live is armed until {{time}} UTC (DEMO rehearsal: simulated, nothing reaches a broker).',
+        'packages',
+        {time: new Date(until).toISOString().slice(11, 16)}
+      )
     );
   }
   if (riskReducing(request, context.positions)) {
     return result(
       'WARN',
-      'Live trading is not armed; risk-reducing order allowed.'
+      translate(
+        'Live trading is not armed; risk-reducing order allowed.',
+        'packages'
+      )
     );
   }
   return result(
     'FAIL',
-    'Live trading is not armed for this account. Arm it with your step-up code first.',
+    translate(
+      'Live trading is not armed for this account. Arm it with your step-up code first.',
+      'packages'
+    ),
     'LIVE_NOT_ARMED'
   );
 }
@@ -424,17 +473,24 @@ export function evaluateRisk(
       'mode.permitted',
       'MODE',
       'PASS',
-      `${request.mode.toLowerCase()} mode is enabled for this account.`
+      translate('{{mode}} mode is enabled for this account.', 'packages', {
+        mode: request.mode.toLowerCase(),
+      })
     );
   }
   if (account) {
-    add('identity.account', 'IDENTITY', 'PASS', 'Account belongs to you.');
+    add(
+      'identity.account',
+      'IDENTITY',
+      'PASS',
+      translate('Account belongs to you.', 'packages')
+    );
   } else {
     add(
       'identity.account',
       'IDENTITY',
       'FAIL',
-      'Unknown account.',
+      translate('Unknown account.', 'packages'),
       'FORBIDDEN'
     );
   }
@@ -447,7 +503,8 @@ export function evaluateRisk(
         'account.connected',
         'CONNECTIVITY',
         'FAIL',
-        account.capabilities.notes[0] ?? 'The broker account is not connected.',
+        account.capabilities.notes[0] ??
+          translate('The broker account is not connected.', 'packages'),
         'TRADE_MODE_DISABLED'
       );
     } else if (
@@ -458,7 +515,11 @@ export function evaluateRisk(
         'account.mode',
         'MODE',
         'FAIL',
-        `${request.mode.toLowerCase()} orders are not enabled for this account.`,
+        translate(
+          '{{mode}} orders are not enabled for this account.',
+          'packages',
+          {mode: request.mode.toLowerCase()}
+        ),
         'TRADE_MODE_DISABLED'
       );
     } else {
@@ -466,7 +527,9 @@ export function evaluateRisk(
         'account.connected',
         'CONNECTIVITY',
         'PASS',
-        `${account.label} is connected (simulated).`
+        translate('{{label}} is connected (simulated).', 'packages', {
+          label: account.label,
+        })
       );
     }
   }
@@ -492,14 +555,17 @@ export function evaluateRisk(
       'market.instrument_trading',
       'MARKET_STATUS',
       'PASS',
-      'Instrument is trading.'
+      translate('Instrument is trading.', 'packages')
     );
   } else {
     add(
       'market.instrument_trading',
       'MARKET_STATUS',
       'FAIL',
-      'This instrument is not available in the DEMO broker.',
+      translate(
+        'This instrument is not available in the DEMO broker.',
+        'packages'
+      ),
       'UNSUPPORTED'
     );
   }
@@ -509,7 +575,7 @@ export function evaluateRisk(
       'data.mark_fresh',
       'DATA_QUALITY',
       'WARN',
-      'DEMO marks are synthetic.',
+      translate('DEMO marks are synthetic.', 'packages'),
       null,
       markText
     );
@@ -518,7 +584,7 @@ export function evaluateRisk(
       'data.mark_fresh',
       'DATA_QUALITY',
       'FAIL',
-      'No mark price is available.',
+      translate('No mark price is available.', 'packages'),
       'MARKET_STALE'
     );
   }
@@ -538,7 +604,9 @@ export function evaluateRisk(
         'size.lot',
         'SIZE',
         'FAIL',
-        `Quantity must be at least ${instrument.min_qty}.`,
+        translate('Quantity must be at least {{min}}.', 'packages', {
+          min: instrument.min_qty,
+        }),
         'INVALID_LOT_SIZE',
         qty.toString(),
         instrument.min_qty
@@ -548,7 +616,9 @@ export function evaluateRisk(
         'size.lot',
         'SIZE',
         'PASS',
-        `Quantity is a multiple of ${instrument.lot_size}.`,
+        translate('Quantity is a multiple of {{lot}}.', 'packages', {
+          lot: instrument.lot_size,
+        }),
         null,
         qty.toString()
       );
@@ -567,7 +637,14 @@ export function evaluateRisk(
         'size.board_lot',
         'SIZE',
         'FAIL',
-        `${instrument.listing_exchange ?? 'TWSE'} orders are whole board lots of ${boardLot.toString()} shares or odd lots below ${boardLot.toString()} shares.`,
+        translate(
+          '{{exchange}} orders are whole board lots of {{lot}} shares or odd lots below {{lot}} shares.',
+          'packages',
+          {
+            exchange: instrument.listing_exchange ?? 'TWSE',
+            lot: boardLot.toString(),
+          }
+        ),
         'INVALID_LOT_SIZE',
         qty.toString(),
         boardLot.toString()
@@ -586,7 +663,9 @@ export function evaluateRisk(
         'size.tick',
         'SIZE',
         'FAIL',
-        `${offLadder} is not on the tick ladder.`,
+        translate('{{price}} is not on the tick ladder.', 'packages', {
+          price: offLadder,
+        }),
         'INVALID_TICK_SIZE',
         offLadder
       );
@@ -598,7 +677,7 @@ export function evaluateRisk(
         'size.tick',
         'SIZE',
         'FAIL',
-        'A limit price is required.',
+        translate('A limit price is required.', 'packages'),
         'INVALID_TICK_SIZE'
       );
     } else {
@@ -606,7 +685,9 @@ export function evaluateRisk(
         'size.tick',
         'SIZE',
         'PASS',
-        `Prices are multiples of ${instrument.tick_size}.`
+        translate('Prices are multiples of {{tick}}.', 'packages', {
+          tick: instrument.tick_size,
+        })
       );
     }
     notional = reference ? qty.mul(reference) : Decimal.zero();
@@ -616,7 +697,9 @@ export function evaluateRisk(
         'size.min_notional',
         'SIZE',
         'FAIL',
-        `Order value is below ${instrument.min_notional}.`,
+        translate('Order value is below {{min}}.', 'packages', {
+          min: instrument.min_notional,
+        }),
         'MIN_NOTIONAL',
         notional.toFixed(2),
         instrument.min_notional ?? null
@@ -626,7 +709,7 @@ export function evaluateRisk(
         'size.min_notional',
         'SIZE',
         'PASS',
-        'Order value meets the minimum.',
+        translate('Order value meets the minimum.', 'packages'),
         null,
         notional.toFixed(2),
         instrument.min_notional ?? null
@@ -642,7 +725,7 @@ export function evaluateRisk(
       'size.leverage',
       'SIZE',
       'FAIL',
-      'Maximum leverage is 20x.',
+      translate('Maximum leverage is 20x.', 'packages'),
       'RISK_LIMIT',
       leverage.toString(),
       '20'
@@ -652,7 +735,9 @@ export function evaluateRisk(
       'size.leverage',
       'SIZE',
       'PASS',
-      `Leverage ${leverage.toString()}x is within limits.`,
+      translate('Leverage {{leverage}}x is within limits.', 'packages', {
+        leverage: leverage.toString(),
+      }),
       null,
       leverage.toString(),
       '20'
@@ -669,7 +754,7 @@ export function evaluateRisk(
       'exposure.max_notional',
       'EXPOSURE',
       'FAIL',
-      'Order exceeds the account notional limit.',
+      translate('Order exceeds the account notional limit.', 'packages'),
       'RISK_LIMIT',
       notional.toFixed(2),
       maxNotional.toString()
@@ -679,7 +764,7 @@ export function evaluateRisk(
       'exposure.max_notional',
       'EXPOSURE',
       'PASS',
-      'Within the account notional limit.',
+      translate('Within the account notional limit.', 'packages'),
       null,
       notional.toFixed(2),
       maxNotional.toString()
@@ -691,7 +776,9 @@ export function evaluateRisk(
       'account.margin',
       'ACCOUNT',
       'FAIL',
-      cash ? 'Not enough cash in the account.' : 'Not enough available margin.',
+      cash
+        ? translate('Not enough cash in the account.', 'packages')
+        : translate('Not enough available margin.', 'packages'),
       'INSUFFICIENT_MARGIN',
       margin.toFixed(2),
       available.toFixed(2)
@@ -701,7 +788,7 @@ export function evaluateRisk(
       'account.margin',
       'ACCOUNT',
       'PASS',
-      'Enough available margin.',
+      translate('Enough available margin.', 'packages'),
       null,
       margin.toFixed(2),
       available.toFixed(2)
@@ -713,7 +800,11 @@ export function evaluateRisk(
       'kill_switch.clear',
       'KILL_SWITCH',
       'FAIL',
-      `Kill switch engaged (${engaged.scope.toLowerCase()}): new opening orders are blocked.`,
+      translate(
+        'Kill switch engaged ({{scope}}): new opening orders are blocked.',
+        'packages',
+        {scope: engaged.scope.toLowerCase()}
+      ),
       'KILL_SWITCH_ENGAGED'
     );
   } else if (engaged) {
@@ -721,10 +812,18 @@ export function evaluateRisk(
       'kill_switch.clear',
       'KILL_SWITCH',
       'PASS',
-      'Risk-reducing order allowed while the kill switch is engaged.'
+      translate(
+        'Risk-reducing order allowed while the kill switch is engaged.',
+        'packages'
+      )
     );
   } else {
-    add('kill_switch.clear', 'KILL_SWITCH', 'PASS', 'No kill switch engaged.');
+    add(
+      'kill_switch.clear',
+      'KILL_SWITCH',
+      'PASS',
+      translate('No kill switch engaged.', 'packages')
+    );
   }
   if (request.reduce_only) {
     const book = context.positions.get(request.instrument_id);
@@ -739,7 +838,7 @@ export function evaluateRisk(
         'duplicate.reduce_only',
         'DUPLICATE',
         'FAIL',
-        'Reduce-only order has no position to reduce.',
+        translate('Reduce-only order has no position to reduce.', 'packages'),
         'POSITION_UNKNOWN'
       );
     } else {
@@ -747,7 +846,7 @@ export function evaluateRisk(
         'duplicate.reduce_only',
         'DUPLICATE',
         'PASS',
-        'Reduces an existing position.'
+        translate('Reduces an existing position.', 'packages')
       );
     }
   }
@@ -760,14 +859,14 @@ export function evaluateRisk(
       'protection.bracket',
       'PROTECTION',
       'PASS',
-      'Protective orders are simulated in DEMO.'
+      translate('Protective orders are simulated in DEMO.', 'packages')
     );
   } else {
     add(
       'protection.bracket',
       'PROTECTION',
       'SKIP',
-      'No protective orders attached.'
+      translate('No protective orders attached.', 'packages')
     );
   }
   const failures = checks.filter(c => c.outcome === 'FAIL');

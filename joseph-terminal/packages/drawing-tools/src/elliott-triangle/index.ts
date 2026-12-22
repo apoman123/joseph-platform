@@ -23,6 +23,7 @@ import {
   type PatternSpec,
   type Point,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Returns the triangle's boundary through two anchors, drawn to an x.
@@ -59,7 +60,9 @@ export const elliottTriangleTool = createPatternTool(
   {
     id: 'elliott-triangle',
     version: 1,
-    displayName: 'Elliott triangle wave',
+    get displayName() {
+      return translate('Elliott triangle wave', 'packages');
+    },
     group: 'patterns',
     icon: 'triangle',
     anchorCount: 6,

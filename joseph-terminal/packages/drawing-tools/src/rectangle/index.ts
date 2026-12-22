@@ -22,13 +22,16 @@ import {
   rectFromPoints,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Rectangle tool. */
 export const rectangleTool: ToolPlugin = {
   manifest: {
     id: 'rectangle',
     version: 1,
-    displayName: 'Rectangle',
+    get displayName() {
+      return translate('Rectangle', 'packages');
+    },
     group: 'shapes',
     icon: 'square',
     anchorCount: 2,

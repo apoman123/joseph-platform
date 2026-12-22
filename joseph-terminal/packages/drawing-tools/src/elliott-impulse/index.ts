@@ -19,6 +19,7 @@
  */
 
 import {createPatternTool, type PatternSpec} from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Pattern geometry: wave labels. */
 export const ELLIOTT_IMPULSE_SPEC: PatternSpec = {
@@ -32,7 +33,9 @@ export const elliottImpulseTool = createPatternTool(
   {
     id: 'elliott-impulse',
     version: 1,
-    displayName: 'Elliott impulse wave',
+    get displayName() {
+      return translate('Elliott impulse wave', 'packages');
+    },
     group: 'patterns',
     icon: 'audio-waveform',
     anchorCount: 6,

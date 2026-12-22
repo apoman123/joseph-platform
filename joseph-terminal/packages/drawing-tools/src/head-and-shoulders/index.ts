@@ -25,6 +25,7 @@ import {
   type PatternSpec,
   type Point,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Returns the neckline through both necks, across the start-to-end x range.
@@ -64,7 +65,9 @@ export const headAndShouldersTool = createPatternTool(
   {
     id: 'head-and-shoulders',
     version: 1,
-    displayName: 'Head and shoulders',
+    get displayName() {
+      return translate('Head and shoulders', 'packages');
+    },
     group: 'patterns',
     icon: 'mountain-snow',
     anchorCount: 7,

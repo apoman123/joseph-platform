@@ -40,6 +40,7 @@ import {
   type ToolPalette,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Rows of a new profile. */
 export const DEFAULT_ROWS = 24;
@@ -252,7 +253,7 @@ function profilePlugin(
         }
         drawNotice(
           ctx,
-          'No volume',
+          translate('No volume', 'packages'),
           x0 + 6,
           Math.min(...ys),
           state,
@@ -354,7 +355,9 @@ export const fixedRangeVolumeProfileTool: ToolPlugin = profilePlugin(
   {
     id: 'fixed-range-volume-profile',
     version: 1,
-    displayName: 'Fixed range volume profile',
+    get displayName() {
+      return translate('Fixed range volume profile', 'packages');
+    },
     group: 'studies',
     icon: 'align-justify',
     anchorCount: 2,
@@ -367,7 +370,9 @@ export const anchoredVolumeProfileTool: ToolPlugin = profilePlugin(
   {
     id: 'anchored-volume-profile',
     version: 1,
-    displayName: 'Anchored volume profile',
+    get displayName() {
+      return translate('Anchored volume profile', 'packages');
+    },
     group: 'studies',
     icon: 'align-justify',
     anchorCount: 1,

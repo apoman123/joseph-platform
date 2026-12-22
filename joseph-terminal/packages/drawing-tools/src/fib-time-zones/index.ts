@@ -32,6 +32,7 @@ import {
   type PixelTransform,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 import type {DrawingDocument} from '@joseph/contracts';
 
 /** Fibonacci numbers of the zones. */
@@ -91,7 +92,9 @@ export const fibTimeZonesTool: ToolPlugin = {
   manifest: {
     id: 'fib-time-zones',
     version: 1,
-    displayName: 'Fib time zones',
+    get displayName() {
+      return translate('Fib time zones', 'packages');
+    },
     group: 'fibonacci',
     icon: 'tally-5',
     anchorCount: 2,

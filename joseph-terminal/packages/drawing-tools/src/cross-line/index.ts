@@ -24,13 +24,16 @@ import {
   strokePath,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Cross line tool. */
 export const crossLineTool: ToolPlugin = {
   manifest: {
     id: 'cross-line',
     version: 1,
-    displayName: 'Cross line',
+    get displayName() {
+      return translate('Cross line', 'packages');
+    },
     group: 'lines',
     icon: 'crosshair',
     anchorCount: 1,

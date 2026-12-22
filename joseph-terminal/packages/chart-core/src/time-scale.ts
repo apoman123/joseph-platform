@@ -18,6 +18,7 @@ import {
   zonedParts,
   type Timeframe,
 } from '@joseph/contracts';
+import {monthName} from './locale-date';
 
 /** Time-axis label options (mirrors the chart library's time scale). */
 export interface TimeScaleLabels {
@@ -41,22 +42,6 @@ export function timeScaleLabelsFor(timeframe: Timeframe): TimeScaleLabels {
 
 /** Tick label granularity (the chart library's tick mark types). */
 export type TickLabelKind = 'year' | 'month' | 'day' | 'time' | 'seconds';
-
-/** Month names used in labels. */
-const MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
 
 /**
  * Pads a non-negative integer to two digits.
@@ -84,7 +69,7 @@ export function zonedTickLabel(
     case 'year':
       return String(p.year);
     case 'month':
-      return MONTHS[p.month - 1] ?? '';
+      return monthName(new Date(Date.UTC(p.year, p.month - 1, p.day)));
     case 'day':
       return String(p.day);
     case 'seconds':
@@ -121,7 +106,8 @@ export function zonedCrosshairLabel(
   timeZone: string
 ): string {
   const p = zonedParts(timeMs, timeZone);
-  const date = `${p.day} ${MONTHS[p.month - 1] ?? ''} '${pad(p.year % 100)}`;
+  const month = monthName(new Date(Date.UTC(p.year, p.month - 1, p.day)));
+  const date = `${p.day} ${month} '${pad(p.year % 100)}`;
   const labels = timeScaleLabelsFor(timeframe);
   if (!labels.timeVisible) return date;
   const time = labels.secondsVisible

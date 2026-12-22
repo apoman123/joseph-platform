@@ -20,6 +20,7 @@ import {
   type Point,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Computes the parallel line through `c`, offset vertically from the base.
@@ -45,7 +46,9 @@ export const parallelChannelTool: ToolPlugin = {
   manifest: {
     id: 'parallel-channel',
     version: 1,
-    displayName: 'Parallel channel',
+    get displayName() {
+      return translate('Parallel channel', 'packages');
+    },
     group: 'lines',
     icon: 'columns-2',
     anchorCount: 3,

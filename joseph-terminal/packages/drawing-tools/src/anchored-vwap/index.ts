@@ -67,6 +67,7 @@ import {
   type ToolChoiceInput,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Built-in script the tool runs. */
 export const ANCHORED_VWAP_SCRIPT = 'builtin:anchored_vwap';
@@ -76,7 +77,12 @@ export const ANCHORED_VWAP_SOURCE = 'hlc3';
 
 /** Band multiplier choices in standard deviations (`'0'` = off). */
 const BAND_CHOICES: ToolChoiceInput['choices'] = [
-  {value: '0', label: 'Off'},
+  {
+    value: '0',
+    get label() {
+      return translate('Off', 'packages');
+    },
+  },
   {value: '0.5', label: '0.5σ'},
   {value: '1', label: '1σ'},
   {value: '1.5', label: '1.5σ'},
@@ -234,8 +240,8 @@ export function vwapView(series: DrawingSeriesState | null): VwapView {
       kind: 'notice',
       anchorBarMs,
       text: pending
-        ? 'Waiting for the anchor bar to close'
-        : 'No engine values for this anchor yet',
+        ? translate('Waiting for the anchor bar to close', 'packages')
+        : translate('No engine values for this anchor yet', 'packages'),
     };
   }
   // Bands follow the request this series answered, not the current props,
@@ -326,7 +332,9 @@ export const anchoredVwapTool: ToolPlugin = {
   manifest: {
     id: 'anchored-vwap',
     version: 1,
-    displayName: 'Anchored VWAP',
+    get displayName() {
+      return translate('Anchored VWAP', 'packages');
+    },
     group: 'studies',
     icon: 'anchor',
     anchorCount: 1,
@@ -441,13 +449,23 @@ export const anchoredVwapTool: ToolPlugin = {
     const view = vwapView(series);
     if (view.kind === 'notice') {
       return series?.refusal
-        ? [{label: 'Anchored VWAP', value: 'refused by the engine'}]
+        ? [
+            {
+              label: translate('Anchored VWAP', 'packages'),
+              value: translate('refused by the engine', 'packages'),
+            },
+          ]
         : [];
     }
     const point = seriesPointAt(series?.points ?? [], barStartMs);
     const vwap = decimalValue(point, 'VWAP');
     if (vwap === null) return [];
-    const rows = [{label: 'Anchored VWAP', value: formatPrice(vwap, tickSize)}];
+    const rows = [
+      {
+        label: translate('Anchored VWAP', 'packages'),
+        value: formatPrice(vwap, tickSize),
+      },
+    ];
     for (const band of view.bands) {
       const upper = decimalValue(point, `Upper ${band.k}`);
       const lower = decimalValue(point, `Lower ${band.k}`);
@@ -468,7 +486,9 @@ export const anchoredVwapTool: ToolPlugin = {
   },
   describe(doc, context) {
     const view = vwapView(context?.series ?? null);
-    if (!context?.series) return 'Anchored VWAP (engine)';
+    if (!context?.series) {
+      return translate('Anchored VWAP (engine)', 'packages');
+    }
     if (view.kind === 'notice') return view.text;
     const from = new Date(view.anchorBarMs)
       .toISOString()

@@ -30,6 +30,7 @@ import {
   type Point,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Returns the corners of the rectangle with side AB and width set by C.
@@ -65,7 +66,9 @@ export const rotatedRectangleTool: ToolPlugin = {
   manifest: {
     id: 'rotated-rectangle',
     version: 1,
-    displayName: 'Rotated rectangle',
+    get displayName() {
+      return translate('Rotated rectangle', 'packages');
+    },
     group: 'shapes',
     icon: 'vector-square',
     anchorCount: 3,

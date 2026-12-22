@@ -16,6 +16,7 @@ import {
   pointInRect,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Characters per line before a note line is hard-wrapped. */
 const MAX_LINE_CHARS = 48;
@@ -44,7 +45,9 @@ export const textTool: ToolPlugin = {
   manifest: {
     id: 'text',
     version: 1,
-    displayName: 'Text note',
+    get displayName() {
+      return translate('Text note', 'packages');
+    },
     group: 'annotation',
     icon: 'type',
     anchorCount: 1,

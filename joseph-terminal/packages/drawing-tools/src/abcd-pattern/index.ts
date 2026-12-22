@@ -20,6 +20,7 @@
  */
 
 import {createPatternTool, type PatternSpec} from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Pattern geometry: labels, BC/AB on A-C and CD/BC on B-D. */
 export const ABCD_SPEC: PatternSpec = {
@@ -35,7 +36,9 @@ export const abcdPatternTool = createPatternTool(
   {
     id: 'abcd-pattern',
     version: 1,
-    displayName: 'ABCD pattern',
+    get displayName() {
+      return translate('ABCD pattern', 'packages');
+    },
     group: 'patterns',
     icon: 'route',
     anchorCount: 4,

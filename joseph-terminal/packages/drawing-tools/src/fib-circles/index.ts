@@ -32,6 +32,7 @@ import {
   type Point,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Default circle levels, as multiples of the A-B radius. */
 export const FIB_CIRCLE_LEVELS = [
@@ -82,7 +83,9 @@ export const fibCirclesTool: ToolPlugin = {
   manifest: {
     id: 'fib-circles',
     version: 1,
-    displayName: 'Fib circles',
+    get displayName() {
+      return translate('Fib circles', 'packages');
+    },
     group: 'fibonacci',
     icon: 'target',
     anchorCount: 2,

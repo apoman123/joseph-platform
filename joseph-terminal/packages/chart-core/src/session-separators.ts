@@ -24,28 +24,11 @@ import {
   type Timeframe,
 } from '@joseph/contracts';
 import type {CanvasLayer, CoordinateTransform} from './chart-port';
+import {monthName, weekdayName} from './locale-date';
 import {withAlpha} from './theme';
 
 /** Calendar unit that separates sessions on a timeframe. */
 export type SessionUnit = 'minute' | 'hour' | 'day' | 'week' | 'month' | 'year';
-
-/** Weekday names used in labels, indexed by `Date.getUTCDay()`. */
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-/** Month names used in labels. */
-const MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
 
 /**
  * Chooses the session unit for a timeframe: minutes on 1s, hours on 5s to
@@ -143,8 +126,8 @@ export function sessionLabel(
   }
   const date = new Date(shifted);
   const day = date.getUTCDate();
-  const month = MONTHS[date.getUTCMonth()] ?? '';
-  const weekday = WEEKDAYS[date.getUTCDay()] ?? '';
+  const month = monthName(date);
+  const weekday = weekdayName(date);
   if (unit === 'year') return String(date.getUTCFullYear());
   if (unit === 'month') return `${month} ${date.getUTCFullYear()}`;
   if (unit === 'minute' || unit === 'hour') {

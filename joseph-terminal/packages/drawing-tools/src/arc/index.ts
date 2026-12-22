@@ -28,6 +28,7 @@ import {
   type Point,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Returns the sampled arc path for the anchor pixels placed so far.
@@ -47,7 +48,9 @@ export const arcTool: ToolPlugin = {
   manifest: {
     id: 'arc',
     version: 1,
-    displayName: 'Arc',
+    get displayName() {
+      return translate('Arc', 'packages');
+    },
     group: 'shapes',
     icon: 'rainbow',
     anchorCount: 3,

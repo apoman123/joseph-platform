@@ -23,6 +23,7 @@ import {
   rectFromPoints,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Measurement result. */
 export interface Measurement {
@@ -86,7 +87,9 @@ export const priceRangeTool: ToolPlugin = {
   manifest: {
     id: 'price-range',
     version: 1,
-    displayName: 'Measure',
+    get displayName() {
+      return translate('Measure', 'packages');
+    },
     group: 'measure',
     icon: 'ruler',
     anchorCount: 2,

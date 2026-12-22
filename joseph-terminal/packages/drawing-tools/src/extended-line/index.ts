@@ -28,6 +28,7 @@ import {
   type RenderState,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Paints the line's stats (TradingView's info line): the price change with
@@ -80,7 +81,9 @@ export const extendedLineTool: ToolPlugin = {
   manifest: {
     id: 'extended-line',
     version: 1,
-    displayName: 'Extended line',
+    get displayName() {
+      return translate('Extended line', 'packages');
+    },
     group: 'lines',
     icon: 'move-diagonal',
     anchorCount: 2,

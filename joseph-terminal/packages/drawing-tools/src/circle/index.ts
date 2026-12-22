@@ -26,6 +26,7 @@ import {
   type Point,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Returns the radius of the circle through `edge` around `center`.
@@ -57,7 +58,9 @@ export const circleTool: ToolPlugin = {
   manifest: {
     id: 'circle',
     version: 1,
-    displayName: 'Circle',
+    get displayName() {
+      return translate('Circle', 'packages');
+    },
     group: 'shapes',
     icon: 'circle',
     anchorCount: 2,

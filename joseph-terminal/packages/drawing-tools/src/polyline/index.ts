@@ -20,6 +20,7 @@ import {
   type Point,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /**
  * Returns the distance from a point to the nearest segment of a path.
@@ -42,7 +43,9 @@ export const polylineTool: ToolPlugin = {
   manifest: {
     id: 'polyline',
     version: 1,
-    displayName: 'Polyline',
+    get displayName() {
+      return translate('Polyline', 'packages');
+    },
     group: 'shapes',
     icon: 'spline',
     anchorCount: 2,

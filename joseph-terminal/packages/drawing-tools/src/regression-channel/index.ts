@@ -73,6 +73,7 @@ import {
   type ToolInput,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Engine indicator plugin id of the series request. */
 export const REGRESSION_CHANNEL_SCRIPT = 'builtin:regression_channel';
@@ -80,14 +81,16 @@ export const REGRESSION_CHANNEL_SCRIPT = 'builtin:regression_channel';
 /** Price source sent to the engine: bar closes. */
 export const REGRESSION_SOURCE = 'close';
 
-/** Notice when both anchors fall on one bar. */
+/** Notice when both anchors fall on one bar; the English text is the key. */
 export const SAME_BAR_MESSAGE = 'Place the two anchors on different bars';
 
 /** Tool inputs (props `deviations`, `show_pearson`). */
 export const REGRESSION_INPUTS: readonly ToolInput[] = [
   {
     key: 'deviations',
-    label: 'Deviations',
+    get label(): string {
+      return translate('Deviations', 'packages');
+    },
     kind: 'choice',
     defaultValue: '2',
     choices: ['1', '1.5', '2', '2.5', '3'].map(value => ({
@@ -238,7 +241,7 @@ export function channelView(
   if (series) {
     const bars = channelBars(doc, series.timeframe, series.calendar);
     if (bars && bars[0] === bars[1]) {
-      return {kind: 'notice', text: SAME_BAR_MESSAGE};
+      return {kind: 'notice', text: translate(SAME_BAR_MESSAGE, 'packages')};
     }
   }
   const message = seriesStatusMessage(series);
@@ -252,9 +255,15 @@ export function channelView(
       series.asOfMs <=
         (series.calendar ?? CONTINUOUS_CALENDAR).endOf(series.timeframe, endMs)
     ) {
-      return {kind: 'notice', text: 'Waiting for the end bar to close'};
+      return {
+        kind: 'notice',
+        text: translate('Waiting for the end bar to close', 'packages'),
+      };
     }
-    return {kind: 'notice', text: 'No engine values for these anchors yet'};
+    return {
+      kind: 'notice',
+      text: translate('No engine values for these anchors yet', 'packages'),
+    };
   }
   const startMs = integerValue(point, 'centre.from_ms');
   const keys = [
@@ -277,7 +286,10 @@ export function channelView(
     lowerStart == null ||
     lowerEnd == null
   ) {
-    return {kind: 'notice', text: 'No engine values for these anchors yet'};
+    return {
+      kind: 'notice',
+      text: translate('No engine values for these anchors yet', 'packages'),
+    };
   }
   return {
     kind: 'ready',
@@ -407,7 +419,9 @@ export const regressionChannelTool: ToolPlugin = {
   manifest: {
     id: 'regression-channel',
     version: 1,
-    displayName: 'Regression channel',
+    get displayName() {
+      return translate('Regression channel', 'packages');
+    },
     group: 'studies',
     icon: 'chart-scatter',
     anchorCount: 2,
@@ -530,14 +544,28 @@ export const regressionChannelTool: ToolPlugin = {
     const view = channelView(doc, series);
     if (view.kind === 'notice') {
       return series?.refusal
-        ? [{label: 'Regression', value: 'refused by the engine'}]
+        ? [
+            {
+              label: translate('Regression', 'packages'),
+              value: translate('refused by the engine', 'packages'),
+            },
+          ]
         : [];
     }
     const {values} = view;
     const rows = [
-      {label: 'Regression end', value: formatPrice(values.end, tickSize)},
-      {label: 'Channel upper', value: formatPrice(values.upperEnd, tickSize)},
-      {label: 'Channel lower', value: formatPrice(values.lowerEnd, tickSize)},
+      {
+        label: translate('Regression end', 'packages'),
+        value: formatPrice(values.end, tickSize),
+      },
+      {
+        label: translate('Channel upper', 'packages'),
+        value: formatPrice(values.upperEnd, tickSize),
+      },
+      {
+        label: translate('Channel lower', 'packages'),
+        value: formatPrice(values.lowerEnd, tickSize),
+      },
     ];
     if (values.pearsonR !== null) {
       rows.push({
@@ -548,7 +576,9 @@ export const regressionChannelTool: ToolPlugin = {
     return rows;
   },
   describe(doc, context) {
-    if (!context?.series) return 'Regression channel (engine)';
+    if (!context?.series) {
+      return translate('Regression channel (engine)', 'packages');
+    }
     const view = channelView(doc, context.series);
     if (view.kind === 'notice') return view.text;
     const {values} = view;

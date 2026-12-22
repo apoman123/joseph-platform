@@ -32,6 +32,7 @@ import {
   type Point,
   type ToolPlugin,
 } from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 
 /** Price×time ratios of the fan, steepest last. */
 export const GANN_FAN_RATIOS: ReadonlyArray<readonly [number, number]> = [
@@ -94,7 +95,9 @@ export const gannFanTool: ToolPlugin = {
   manifest: {
     id: 'gann-fan',
     version: 1,
-    displayName: 'Gann fan',
+    get displayName() {
+      return translate('Gann fan', 'packages');
+    },
     group: 'gann',
     icon: 'trending-up-down',
     anchorCount: 2,
