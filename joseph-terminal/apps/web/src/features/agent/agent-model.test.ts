@@ -22,7 +22,11 @@ import {
   type Position,
 } from '@joseph/contracts';
 import {describe, expect, it} from 'vitest';
-import type {DesktopBridge} from '../../composition/desktop-bridge';
+import {desktopAgentStatusClient} from '../../composition/clients';
+import {
+  DesktopBridge,
+  type DesktopInfo,
+} from '../../composition/desktop-bridge';
 import {
   alertSentence,
   backendLabel,
@@ -42,6 +46,14 @@ import {
 
 /** A desktop bridge stand-in for the resolver tests. */
 const bridge = {} as unknown as DesktopBridge;
+
+/** Desktop facts for the wired-client tests. */
+const DESKTOP_INFO: DesktopInfo = {
+  platform: 'linux',
+  version: '0.5.0',
+  primary_modifier: 'Ctrl',
+  keeps_browser_reserved_keys: true,
+};
 
 /**
  * Builds a ready agent status.
@@ -161,6 +173,52 @@ describe('agent status resolution', () => {
         now: () => 5_000,
       })
     ).rejects.toThrow('bridge down');
+  });
+
+  it('resolves a live desktop bridge through the wired client', async () => {
+    const desktop = new DesktopBridge(DESKTOP_INFO, async command => {
+      if (command !== 'agent_status') {
+        throw new Error(`unexpected command ${command}`);
+      }
+      return {
+        enabled: true,
+        kind: 'hermes',
+        hermes_profile: 'work',
+        binary: null,
+        timeout_secs: 300,
+      };
+    });
+    const status = await resolveAgentStatus({
+      client: desktopAgentStatusClient(desktop),
+      demo: false,
+      desktop,
+      now: () => 5_000,
+    });
+    expect(status).toMatchObject({
+      state: 'ready',
+      backend: 'hermes',
+      profile: {profile: 'work'},
+    });
+  });
+
+  it('resolves a turned-off bridge over the DEMO refusal', async () => {
+    const desktop = new DesktopBridge(DESKTOP_INFO, async () => ({
+      enabled: false,
+      kind: 'claude',
+      hermes_profile: null,
+      binary: null,
+      timeout_secs: 300,
+    }));
+    const status = await resolveAgentStatus({
+      client: desktopAgentStatusClient(desktop),
+      demo: true,
+      desktop,
+      now: () => 6_000,
+    });
+    expect(status).toMatchObject({
+      state: 'unavailable',
+      reason: 'bridge-off',
+    });
   });
 
   it('refuses honestly in DEMO mode', async () => {

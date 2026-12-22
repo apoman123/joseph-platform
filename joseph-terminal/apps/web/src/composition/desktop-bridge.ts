@@ -43,6 +43,26 @@ export interface DesktopWorkspaceFile {
   text: string;
 }
 
+/** The agent backends the shell reports (`agent_status`). */
+export type DesktopAgentBackend = 'claude' | 'codex' | 'hermes';
+
+/**
+ * The read-only agent bridge status (`agent_status`): the desktop
+ * settings' agent selection, projected without running anything.
+ */
+export interface DesktopAgentStatus {
+  /** Whether the user turned the bridge on. */
+  enabled: boolean;
+  /** The CLI the bridge runs. */
+  kind: DesktopAgentBackend;
+  /** The Hermes profile name, or null for the CLI's default profile. */
+  hermes_profile: string | null;
+  /** The configured CLI path, or null to search `PATH`. */
+  binary: string | null;
+  /** The deadline for one run, in seconds. */
+  timeout_secs: number;
+}
+
 /**
  * Calls a desktop shell command (`window.__TAURI__.core.invoke`).
  * @param command Command name.
@@ -95,6 +115,9 @@ export class DesktopCommandError extends Error {
 /** Platforms the shell reports. */
 const PLATFORMS: readonly string[] = ['linux', 'macos', 'windows'];
 
+/** Agent backends the shell reports. */
+const AGENT_KINDS: readonly string[] = ['claude', 'codex', 'hermes'];
+
 /**
  * Returns whether a value is a non-null object.
  * @param value Value to test.
@@ -132,6 +155,37 @@ export function readDesktopInfo(value: unknown): DesktopInfo | null {
 }
 
 /**
+ * Reads the shell's agent status, refusing anything malformed.
+ * @param value An `agent_status` result.
+ * @return The status, or null when the value is malformed.
+ */
+export function readDesktopAgentStatus(
+  value: unknown
+): DesktopAgentStatus | null {
+  if (!isRecord(value)) return null;
+  const {enabled, kind, hermes_profile, binary, timeout_secs} = value;
+  if (
+    typeof enabled !== 'boolean' ||
+    typeof kind !== 'string' ||
+    !AGENT_KINDS.includes(kind) ||
+    (hermes_profile !== null && typeof hermes_profile !== 'string') ||
+    (binary !== null && typeof binary !== 'string') ||
+    typeof timeout_secs !== 'number' ||
+    !Number.isFinite(timeout_secs)
+  ) {
+    return null;
+  }
+  return {
+    enabled,
+    // Checked against AGENT_KINDS just above.
+    kind: kind as DesktopAgentBackend,
+    hermes_profile,
+    binary,
+    timeout_secs,
+  };
+}
+
+/**
  * Returns the reason of a rejected command as text. Tauri rejects with the
  * command's error string; anything else is described.
  * @param reason Rejection value.
@@ -164,6 +218,18 @@ export class DesktopBridge {
     const info = readDesktopInfo(await this.call('desktop_info'));
     if (!info) throw this.unexpected('desktop_info');
     return info;
+  }
+
+  /**
+   * Returns the read-only agent bridge status (`agent_status`).
+   * @return The status: whether the bridge is on and what it runs.
+   * @throws `DesktopCommandError` when the command fails or answers with
+   *     something else.
+   */
+  async agentStatus(): Promise<DesktopAgentStatus> {
+    const status = readDesktopAgentStatus(await this.call('agent_status'));
+    if (!status) throw this.unexpected('agent_status');
+    return status;
   }
 
   /**

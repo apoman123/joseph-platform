@@ -11,6 +11,7 @@ fn main() {
         // which `src/app.rs` grants per window.
         const COMMANDS: &[&str] = &[
             "desktop_info",
+            "agent_status",
             "session_token_get",
             "session_token_set",
             "session_token_clear",
@@ -25,6 +26,7 @@ fn main() {
             "agent_enable",
             "agent_run",
             "update_check",
+            "update_offered",
             "update_decline",
             "update_install",
         ];

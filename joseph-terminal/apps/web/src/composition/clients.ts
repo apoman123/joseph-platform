@@ -19,6 +19,8 @@ import {
   HttpWorkspaceSetClient,
   PythonClient,
   WebSocketStreamClient,
+  type AgentStatus,
+  type AgentStatusClient,
   type BackendClients,
   type ExecutionClient,
   type StreamClient,
@@ -41,6 +43,11 @@ import {
   demoLastPrice,
   type DemoWatchlistStorage,
 } from '@joseph/mock-provider';
+import {
+  detectDesktopBridge,
+  type DesktopAgentStatus,
+  type DesktopBridge,
+} from './desktop-bridge';
 import type {TerminalConfig} from './env';
 import {historyFirst} from './history-first';
 import {createSessionTokens, type SessionTokens} from './session-tokens';
@@ -138,20 +145,74 @@ export function demoLiveRehearsalRequested(search?: string): boolean {
 }
 
 /**
+ * Wraps the desktop bridge as the read-only agent status client: a live
+ * bridge maps to a ready status with its backend and Hermes profile, a
+ * turned-off bridge to the honest bridge-off state, and a refused or
+ * malformed read to bridge-disabled carrying the shell's own reason.
+ * @param bridge The page's desktop bridge.
+ * @return Status client for the agent panel.
+ */
+export function desktopAgentStatusClient(
+  bridge: DesktopBridge
+): AgentStatusClient {
+  return {
+    readAgentStatus: async (): Promise<AgentStatus> => {
+      const checkedAtMs = Date.now();
+      let status: DesktopAgentStatus;
+      try {
+        status = await bridge.agentStatus();
+      } catch (error: unknown) {
+        return {
+          state: 'unavailable',
+          reason: 'bridge-disabled',
+          detail: error instanceof Error ? error.message : String(error),
+          checked_at_ms: checkedAtMs,
+        };
+      }
+      if (!status.enabled) {
+        return {
+          state: 'unavailable',
+          reason: 'bridge-off',
+          detail: null,
+          checked_at_ms: checkedAtMs,
+        };
+      }
+      return {
+        state: 'ready',
+        backend: status.kind,
+        profile:
+          status.kind === 'hermes' ? {profile: status.hermes_profile} : null,
+        checked_at_ms: checkedAtMs,
+      };
+    },
+  };
+}
+
+/**
  * Builds DEMO or HTTP clients from configuration. Study runs yield to
  * pending candle requests (`historyFirst`). Without an execution
  * engine URL, trading calls reject (`unavailableExecutionClient`); without
  * its WebSocket URL, the user stream stays closed. Market and strategy
  * calls carry the market session token, trading calls the execution one.
+ * A desktop bridge wires the read-only agent status client
+ * (`desktopAgentStatusClient`); a hosted page has none and the agent
+ * panel keeps its honest unavailable states.
  * @param config Terminal configuration.
  * @param tokens Session tokens; by default the build-time development
  *     token for both engines.
+ * @param desktop The page's desktop bridge; detected from the page by
+ *     default (null in a browser or during server rendering).
  * @return Clients and the capabilities they provide.
  */
 export function buildClients(
   config: TerminalConfig,
-  tokens: SessionTokens = createSessionTokens(config, {desktop: null})
+  tokens: SessionTokens = createSessionTokens(config, {desktop: null}),
+  desktop: DesktopBridge | null = detectDesktopBridge()
 ): ClientBundle {
+  // The agent panel reads the bridge only through this client; without
+  // one it keeps its desktop-required path.
+  const agentStatus =
+    desktop === null ? undefined : desktopAgentStatusClient(desktop);
   if (config.demo) {
     const gate = historyFirst();
     const market = gate.market(new DemoMarketDataClient());
@@ -184,6 +245,7 @@ export function buildClients(
           storage: demoWatchlistStorage(),
         }),
         multi: new DemoMultiClient({watchlists}),
+        agentStatus,
         demo: true,
       },
       capabilities: [
@@ -240,6 +302,7 @@ export function buildClients(
       }),
       screener: new HttpScreenerClient({baseUrl: marketBase, getToken: token}),
       multi: new HttpMultiClient({baseUrl: marketBase, getToken: token}),
+      agentStatus,
       demo: false,
     },
     capabilities,

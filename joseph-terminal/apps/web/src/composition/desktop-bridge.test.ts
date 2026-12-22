@@ -14,7 +14,9 @@ import {
   DesktopBridge,
   DesktopCommandError,
   detectDesktopBridge,
+  readDesktopAgentStatus,
   readDesktopInfo,
+  type DesktopAgentStatus,
   type DesktopInfo,
   type DesktopInvoke,
 } from './desktop-bridge';
@@ -25,6 +27,15 @@ const INFO: DesktopInfo = {
   version: '0.5.0',
   primary_modifier: 'Ctrl',
   keeps_browser_reserved_keys: true,
+};
+
+/** Agent status the shell answers with. */
+const AGENT_STATUS: DesktopAgentStatus = {
+  enabled: true,
+  kind: 'claude',
+  hermes_profile: null,
+  binary: null,
+  timeout_secs: 300,
 };
 
 /**
@@ -122,6 +133,50 @@ describe('readDesktopInfo', () => {
   });
 });
 
+describe('readDesktopAgentStatus', () => {
+  it('accepts the three backends and refuses malformed answers', () => {
+    expect(readDesktopAgentStatus({...AGENT_STATUS, kind: 'codex'})?.kind).toBe(
+      'codex'
+    );
+    expect(
+      readDesktopAgentStatus({
+        ...AGENT_STATUS,
+        kind: 'hermes',
+        hermes_profile: 'work',
+        binary: '/opt/agent/bin/hermes',
+        timeout_secs: 45,
+      })
+    ).toEqual({
+      enabled: true,
+      kind: 'hermes',
+      hermes_profile: 'work',
+      binary: '/opt/agent/bin/hermes',
+      timeout_secs: 45,
+    });
+    // The desktop's own serde name is not the contract's.
+    expect(
+      readDesktopAgentStatus({...AGENT_STATUS, kind: 'claude_code'})
+    ).toBeNull();
+    expect(
+      readDesktopAgentStatus({...AGENT_STATUS, enabled: 'yes'})
+    ).toBeNull();
+    expect(
+      readDesktopAgentStatus({...AGENT_STATUS, hermes_profile: 5})
+    ).toBeNull();
+    expect(readDesktopAgentStatus({...AGENT_STATUS, binary: 5})).toBeNull();
+    expect(
+      readDesktopAgentStatus({...AGENT_STATUS, timeout_secs: '300'})
+    ).toBeNull();
+    expect(
+      readDesktopAgentStatus({...AGENT_STATUS, timeout_secs: Number.NaN})
+    ).toBeNull();
+    // A missing key is malformed like a wrong one.
+    expect(readDesktopAgentStatus({enabled: true, kind: 'claude'})).toBeNull();
+    expect(readDesktopAgentStatus(null)).toBeNull();
+    expect(readDesktopAgentStatus('status')).toBeNull();
+  });
+});
+
 describe('DesktopBridge commands', () => {
   it('reads desktop_info', async () => {
     const {bridge, invoke} = bridgeAnswering(() => ({
@@ -135,6 +190,38 @@ describe('DesktopBridge commands', () => {
       primary_modifier: 'Cmd',
     });
     expect(invoke).toHaveBeenCalledWith('desktop_info');
+  });
+
+  it('reads agent_status', async () => {
+    const {bridge, invoke} = bridgeAnswering(() => ({
+      ...AGENT_STATUS,
+      kind: 'hermes',
+      hermes_profile: 'work',
+    }));
+    await expect(bridge.agentStatus()).resolves.toEqual({
+      ...AGENT_STATUS,
+      kind: 'hermes',
+      hermes_profile: 'work',
+    });
+    expect(invoke).toHaveBeenCalledWith('agent_status');
+  });
+
+  it('refuses malformed agent statuses and refused commands', async () => {
+    const malformed = bridgeAnswering(() => ({
+      ...AGENT_STATUS,
+      kind: 'claude_code',
+    }));
+    await expect(malformed.bridge.agentStatus()).rejects.toThrow(
+      'unexpected answer'
+    );
+    const refused = bridgeAnswering(() => {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- Tauri rejects with the command's error string.
+      throw 'agent_status is not allowed';
+    });
+    await expect(refused.bridge.agentStatus()).rejects.toMatchObject({
+      command: 'agent_status',
+      message: 'agent_status is not allowed',
+    });
   });
 
   it('sends kind and origin for session token commands', async () => {
@@ -221,5 +308,6 @@ describe('DesktopBridge commands', () => {
       'unexpected answer'
     );
     await expect(bridge.desktopInfo()).rejects.toThrow('unexpected answer');
+    await expect(bridge.agentStatus()).rejects.toThrow('unexpected answer');
   });
 });

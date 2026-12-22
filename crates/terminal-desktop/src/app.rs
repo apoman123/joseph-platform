@@ -5,9 +5,9 @@
 //!
 //! - `main` hosts the Terminal UI from a URL or an asset folder
 //!   ([`crate::ui_source`]). Its origin may call a small set of commands:
-//!   desktop info, session tokens, workspace file dialogs and handoff. It is
-//!   web content, possibly remote, so it can never turn on the agent bridge,
-//!   install an update or change settings.
+//!   desktop info, the read-only agent status, session tokens, workspace
+//!   file dialogs and handoff. It is web content, possibly remote, so it can
+//!   never turn on the agent bridge, install an update or change settings.
 //! - `panel` is the shell's own local page (`desktop-ui/`): workspace
 //!   handoff, updates, background mode and the local agent bridge. It may
 //!   call every command. Turning the agent bridge on and installing an
@@ -33,7 +33,7 @@ use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilde
 use tauri_plugin_deep_link::DeepLinkExt as _;
 use tauri_plugin_dialog::{DialogExt as _, MessageDialogButtons, MessageDialogKind};
 
-use crate::agent::{AgentBridge, AgentOutput, AgentSettings};
+use crate::agent::{AgentBridge, AgentKind, AgentOutput, AgentSettings};
 use crate::deep_link::{LaunchRequest, parse_launch_args, parse_link};
 use crate::handoff::{self, HandoffOffer, PairingCode};
 use crate::keychain::{OsKeychain, SessionKind, SessionToken, SessionVault};
@@ -77,6 +77,7 @@ const HANDOFF_IO_TIMEOUT: Duration = Duration::from_secs(20);
 /// The commands the Terminal window may call.
 const TERMINAL_COMMANDS: &[&str] = &[
     "desktop_info",
+    "agent_status",
     "session_token_get",
     "session_token_set",
     "session_token_clear",
@@ -443,6 +444,56 @@ async fn agent_run(shell: State<'_, Shell>, prompt: String) -> Result<AgentOutpu
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())
+}
+
+/// The read-only agent status the Terminal's agent panel shows: the
+/// settings' agent selection, projected without running anything.
+#[derive(Serialize)]
+struct AgentStatusInfo {
+    /// Holds whether the user turned the bridge on.
+    enabled: bool,
+    /// Holds the backend name the web contract uses: `claude`, `codex`
+    /// or `hermes`.
+    kind: &'static str,
+    /// Holds the Hermes profile name, or `None` for the CLI's default
+    /// profile.
+    hermes_profile: Option<String>,
+    /// Holds the configured CLI path as text, or `None` to search `PATH`.
+    binary: Option<String>,
+    /// Holds the deadline for one run, in seconds.
+    timeout_secs: u64,
+}
+
+/// Returns the web contract's name of `kind`: the desktop's own
+/// serialization says `claude_code` where the contract says `claude`;
+/// `codex` and `hermes` already match their executables' names.
+fn agent_backend_name(kind: AgentKind) -> &'static str {
+    match kind {
+        AgentKind::ClaudeCode => "claude",
+        AgentKind::Codex => "codex",
+        AgentKind::Hermes => "hermes",
+    }
+}
+
+/// Projects the agent settings `agent` to the read-only status: a pure
+/// view of the settings that never runs the CLI, never looks for the
+/// binary and never touches the session vault.
+fn agent_status_value(agent: &AgentSettings) -> AgentStatusInfo {
+    AgentStatusInfo {
+        enabled: agent.enabled,
+        kind: agent_backend_name(agent.kind),
+        hermes_profile: agent.hermes_profile.clone(),
+        binary: agent.binary.as_ref().map(|path| path.display().to_string()),
+        timeout_secs: agent.timeout_secs,
+    }
+}
+
+/// Returns the read-only agent status to the Terminal window. Turning
+/// the bridge on and running the CLI stay panel commands
+/// ([`agent_enable`], [`agent_run`]).
+#[tauri::command]
+fn agent_status(shell: State<'_, Shell>) -> AgentStatusInfo {
+    agent_status_value(&shell.settings().agent)
 }
 
 /// The update state shown in the panel.
@@ -985,6 +1036,7 @@ pub fn run() -> tauri::Result<()> {
         })
         .invoke_handler(tauri::generate_handler![
             desktop_info,
+            agent_status,
             session_token_get,
             session_token_set,
             session_token_clear,
@@ -1083,4 +1135,106 @@ fn not_found() -> tauri::http::Response<Vec<u8>> {
     let mut response = tauri::http::Response::new(Vec::new());
     *response.status_mut() = tauri::http::StatusCode::NOT_FOUND;
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Checks the projection maps every backend to the web contract's
+    /// name and carries the settings over unchanged.
+    #[test]
+    fn agent_status_projects_the_settings() {
+        // The desktop's `claude_code` is the contract's `claude`.
+        let claude = agent_status_value(&AgentSettings {
+            enabled: true,
+            kind: AgentKind::ClaudeCode,
+            hermes_profile: Some("night-desk".to_string()),
+            binary: Some(PathBuf::from("/opt/agent/bin/claude")),
+            timeout_secs: 45,
+        });
+        assert!(claude.enabled);
+        assert_eq!(claude.kind, "claude");
+        assert_eq!(claude.hermes_profile.as_deref(), Some("night-desk"));
+        assert_eq!(claude.binary.as_deref(), Some("/opt/agent/bin/claude"));
+        assert_eq!(claude.timeout_secs, 45);
+
+        // The defaults carry over: off, no profile, no binary, 5 minutes.
+        let codex = agent_status_value(&AgentSettings {
+            kind: AgentKind::Codex,
+            ..AgentSettings::default()
+        });
+        assert!(!codex.enabled);
+        assert_eq!(codex.kind, "codex");
+        assert_eq!(codex.hermes_profile, None);
+        assert_eq!(codex.binary, None);
+        assert_eq!(codex.timeout_secs, 300);
+
+        let hermes = agent_status_value(&AgentSettings {
+            kind: AgentKind::Hermes,
+            hermes_profile: Some("work".to_string()),
+            ..AgentSettings::default()
+        });
+        assert_eq!(hermes.kind, "hermes");
+        assert_eq!(hermes.hermes_profile.as_deref(), Some("work"));
+    }
+
+    /// Checks the wire shape: snake_case keys, the mapped backend name
+    /// and nulls for the absent values, exactly what the Terminal reads.
+    #[test]
+    fn agent_status_serializes_for_the_web_contract() {
+        let value = serde_json::to_value(agent_status_value(&AgentSettings::default()))
+            .expect("serializes");
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "enabled": false,
+                "kind": "claude",
+                "hermes_profile": null,
+                "binary": null,
+                "timeout_secs": 300,
+            })
+        );
+    }
+
+    /// Checks the status read never spawns anything: a configured binary
+    /// that would create a marker file when run is reported as text, and
+    /// the marker never appears.
+    #[test]
+    fn agent_status_never_runs_the_cli() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let marker = dir.path().join("marker");
+        let script = dir.path().join("fake-agent");
+        std::fs::write(
+            &script,
+            format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+        )
+        .expect("writes the script");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+                .expect("makes the script executable");
+        }
+        let status = agent_status_value(&AgentSettings {
+            enabled: true,
+            kind: AgentKind::Codex,
+            binary: Some(script.clone()),
+            ..AgentSettings::default()
+        });
+        assert_eq!(
+            status.binary.as_deref(),
+            Some(script.to_str().expect("a UTF-8 path"))
+        );
+        assert!(!marker.exists(), "the status read must not run the CLI");
+    }
+
+    /// Checks `agent_status` is Terminal-facing while turning the bridge
+    /// on and running the CLI stay panel-only.
+    #[test]
+    fn agent_status_is_terminal_facing() {
+        assert!(TERMINAL_COMMANDS.contains(&"agent_status"));
+        assert!(PANEL_COMMANDS.contains(&"agent_enable"));
+        assert!(PANEL_COMMANDS.contains(&"agent_run"));
+    }
 }
