@@ -18,8 +18,12 @@ import type {
   AgentAcpStatus,
   AgentAcpTurnReceipt,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 
-/** The honest refusal every execution and approval call carries. */
+/**
+ * The honest refusal every execution and approval call carries: the
+ * English source, which `translate` renders at throw time.
+ */
 const REFUSAL =
   "The agent's ACP execution and approvals come from the Joseph desktop app's agent bridge; connect the desktop app with the agent bridge enabled to run and approve agent actions. DEMO never fabricates approvals.";
 
@@ -36,7 +40,7 @@ export class DemoAgentAcpClient implements AgentAcpClient {
    *     with the agent bridge enabled.
    */
   async readAcpStatus(): Promise<AgentAcpStatus> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 
   /**
@@ -46,7 +50,7 @@ export class DemoAgentAcpClient implements AgentAcpClient {
    *     with the agent bridge enabled.
    */
   async startAcp(): Promise<AgentAcpChatState> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 
   /**
@@ -56,7 +60,7 @@ export class DemoAgentAcpClient implements AgentAcpClient {
    *     with the agent bridge enabled.
    */
   async sendAcp(): Promise<AgentAcpTurnReceipt> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 
   /**
@@ -67,7 +71,7 @@ export class DemoAgentAcpClient implements AgentAcpClient {
    *     with the agent bridge enabled.
    */
   async stopAcp(): Promise<boolean> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 
   /**
@@ -78,7 +82,7 @@ export class DemoAgentAcpClient implements AgentAcpClient {
    *     with the agent bridge enabled.
    */
   async closeAcp(): Promise<boolean> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 
   /**
@@ -89,7 +93,7 @@ export class DemoAgentAcpClient implements AgentAcpClient {
    *     with the agent bridge enabled.
    */
   async setAcpMode(): Promise<AgentAcpChatState> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 
   /**
@@ -100,7 +104,7 @@ export class DemoAgentAcpClient implements AgentAcpClient {
    *     with the agent bridge enabled.
    */
   async readAcpState(): Promise<AgentAcpChatState | null> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 
   /**
@@ -111,7 +115,7 @@ export class DemoAgentAcpClient implements AgentAcpClient {
    *     with the agent bridge enabled.
    */
   async readAcpPolicy(): Promise<AgentAcpPolicy> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 
   /**
@@ -122,7 +126,7 @@ export class DemoAgentAcpClient implements AgentAcpClient {
    *     with the agent bridge enabled.
    */
   async respondAcp(): Promise<void> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 
   /**
@@ -133,6 +137,6 @@ export class DemoAgentAcpClient implements AgentAcpClient {
    *     with the agent bridge enabled.
    */
   async subscribeAcp(): Promise<() => void> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 }

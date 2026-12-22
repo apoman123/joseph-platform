@@ -161,9 +161,9 @@ export function TimeframeControl({chart}: TimeframeControlProps): ReactElement {
                 <section
                   key={group.label}
                   className="tf-group"
-                  aria-label={group.label}
+                  aria-label={t(group.label)}
                 >
-                  <h3 className="tf-group__label">{group.label}</h3>
+                  <h3 className="tf-group__label">{t(group.label)}</h3>
                   {group.timeframes.map(tf => {
                     const availability = timeframeAvailability(
                       tf,

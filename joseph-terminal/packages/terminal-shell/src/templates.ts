@@ -15,6 +15,7 @@
  */
 
 import type {ChartState} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {sanitizeChartSettings} from './chart-settings';
 import type {WorkspaceStorage} from './persistence';
 import {studiesFromLayers} from './study-migration';
@@ -78,7 +79,7 @@ export function createTemplate(
   nowMs: number
 ): ChartTemplate {
   const trimmed = name.trim().slice(0, 60);
-  if (!trimmed) throw new Error('Give the template a name');
+  if (!trimmed) throw new Error(translate('Give the template a name', 'shell'));
   return {
     schema_version: 3,
     template_id: id,

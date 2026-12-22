@@ -205,6 +205,9 @@ importers:
       '@joseph/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@joseph/i18n':
+        specifier: workspace:*
+        version: link:../i18n
 
   packages/drawing-tools:
     dependencies:
@@ -250,6 +253,9 @@ importers:
       '@joseph/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@joseph/i18n':
+        specifier: workspace:*
+        version: link:../i18n
 
 packages:
 

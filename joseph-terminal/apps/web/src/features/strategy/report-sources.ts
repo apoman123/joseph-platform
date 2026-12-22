@@ -21,6 +21,7 @@ import {
   type StudyStrategySettings,
 } from '@joseph/contracts';
 import {createStore, type WritableStore} from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import {DEFAULT_MARKS} from './strategy-properties';
 import {strategyReportOf} from './report-model';
 
@@ -123,7 +124,14 @@ export function reportSources(
   if (panel) {
     sources.push({
       id: 'panel',
-      label: `${panel.title} (Strategy panel backtest)`,
+      // The suffix is picker chrome; the title itself is data.
+      label: translate(
+        '{{title}} (Strategy panel backtest)',
+        'features-other',
+        {
+          title: panel.title,
+        }
+      ),
       origin: 'panel',
       chartId: null,
       studyId: null,
@@ -137,7 +145,11 @@ export function reportSources(
     const day = new Date(saved.run.created_at_ms).toISOString().slice(0, 10);
     sources.push({
       id: `saved:${saved.run.run_id}`,
-      label: `${saved.title} (history ${day})`,
+      // The suffix is picker chrome; the title and the date are data.
+      label: translate('{{title}} (history {{day}})', 'features-other', {
+        title: saved.title,
+        day,
+      }),
       origin: 'saved',
       chartId: null,
       studyId: null,

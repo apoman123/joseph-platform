@@ -18,6 +18,7 @@ import {
   type DrawingAnchor,
   type Timeframe,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {anchorPoints} from './document';
 import {pointInRect, rectFromPoints, type Point} from './geometry';
 import {
@@ -212,7 +213,10 @@ export function createPositionTool(
         // Level labels sit 10 px inside their zone, towards the entry line.
         drawLabel(
           ctx,
-          `Target ${formatPrice(target.price, state.tickSize)} (${metrics.targetPct}%)`,
+          translate('Target {{price}} ({{pct}}%)', 'packages', {
+            price: formatPrice(target.price, state.tickSize),
+            pct: metrics.targetPct,
+          }),
           g.left + 4,
           g.target.y + (g.target.y < g.entry.y ? 10 : -10),
           state.palette.bid,
@@ -220,7 +224,10 @@ export function createPositionTool(
         );
         drawLabel(
           ctx,
-          `Stop ${formatPrice(stop.price, state.tickSize)} (${metrics.stopPct}%)`,
+          translate('Stop {{price}} ({{pct}}%)', 'packages', {
+            price: formatPrice(stop.price, state.tickSize),
+            pct: metrics.stopPct,
+          }),
           g.left + 4,
           g.stop.y + (g.stop.y < g.entry.y ? 10 : -10),
           state.palette.ask,
@@ -229,8 +236,20 @@ export function createPositionTool(
         drawLabel(
           ctx,
           metrics.valid
-            ? `${side === 'long' ? 'Long' : 'Short'} ${formatPrice(entry.price, state.tickSize)}, R ${metrics.riskReward ?? '-'}`
-            : 'Target and stop are on the wrong side of entry',
+            ? translate(
+                side === 'long'
+                  ? 'Long {{price}}, R {{risk}}'
+                  : 'Short {{price}}, R {{risk}}',
+                'packages',
+                {
+                  price: formatPrice(entry.price, state.tickSize),
+                  risk: metrics.riskReward ?? '-',
+                }
+              )
+            : translate(
+                'Target and stop are on the wrong side of entry',
+                'packages'
+              ),
           g.left + 4,
           g.entry.y,
           doc.style.color,
@@ -251,7 +270,17 @@ export function createPositionTool(
     },
     describe: doc => {
       const [entry, target, stop] = doc.anchors;
-      return `${side === 'long' ? 'Long' : 'Short'} position entry ${entry?.price ?? '?'}, target ${target?.price ?? '?'}, stop ${stop?.price ?? '?'}`;
+      return translate(
+        side === 'long'
+          ? 'Long position entry {{entry}}, target {{target}}, stop {{stop}}'
+          : 'Short position entry {{entry}}, target {{target}}, stop {{stop}}',
+        'packages',
+        {
+          entry: entry?.price ?? '?',
+          target: target?.price ?? '?',
+          stop: stop?.price ?? '?',
+        }
+      );
     },
   };
 }

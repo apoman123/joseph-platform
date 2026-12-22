@@ -37,6 +37,7 @@ import {
   type WalkForwardRequest,
   type WalkForwardResponse,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {
   DEMO_BUILTIN_STRATEGIES,
   demoBacktest,
@@ -58,7 +59,10 @@ export interface DemoStrategyOptions {
   signals?: Signal[];
 }
 
-/** Explanation of the AUTO_LIVE refusal, as the market engine words it. */
+/**
+ * Explanation of the AUTO_LIVE refusal, as the market engine words it:
+ * the English source, which `translate` renders at throw time.
+ */
 const AUTO_LIVE_REFUSAL =
   'AUTO_LIVE cannot be activated from the market engine. Create an execution-engine deployment for one account with limits, then give explicit scoped consent; live trading is disabled by default.';
 
@@ -388,7 +392,11 @@ export class DemoStrategyClient implements StrategyClient {
     request: StrategyActivationInput
   ): Promise<StrategyActivation> {
     if (request.mode === 'AUTO_LIVE') {
-      throw apiError(409, 'TRADE_MODE_DISABLED', AUTO_LIVE_REFUSAL);
+      throw apiError(
+        409,
+        'TRADE_MODE_DISABLED',
+        translate(AUTO_LIVE_REFUSAL, 'packages')
+      );
     }
     const strategy = this.strategy(request.script_id);
     const now = this.now();

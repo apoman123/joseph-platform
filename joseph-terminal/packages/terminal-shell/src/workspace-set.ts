@@ -33,6 +33,7 @@ import type {
   WorkspaceDocument,
   WorkspaceSet,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {
   readWorkspaceDocument,
   type WorkspaceRepository,
@@ -487,23 +488,39 @@ export function readWorkspaceSet(
   nowMs: number
 ): WorkspaceSetParseResult {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return {ok: false, error: 'Workspace set must be an object'};
+    return {
+      ok: false,
+      error: translate('Workspace set must be an object', 'shell'),
+    };
   }
   const raw = value as Partial<Record<keyof WorkspaceSet, unknown>>;
   if (typeof raw.schema_version !== 'number') {
-    return {ok: false, error: 'Workspace set has no version'};
+    return {
+      ok: false,
+      error: translate('Workspace set has no version', 'shell'),
+    };
   }
   if (raw.schema_version > WORKSPACE_SET_VERSION) {
     return {
       ok: false,
-      error: `These workspaces were saved by a newer Joseph version (format ${raw.schema_version})`,
+      error: translate(
+        'These workspaces were saved by a newer Joseph version (format {{version}})',
+        'shell',
+        {version: raw.schema_version}
+      ),
     };
   }
   if (raw.schema_version !== WORKSPACE_SET_VERSION) {
-    return {ok: false, error: 'Unsupported workspace set version'};
+    return {
+      ok: false,
+      error: translate('Unsupported workspace set version', 'shell'),
+    };
   }
   if (!Array.isArray(raw.workspaces)) {
-    return {ok: false, error: 'Workspace set has no workspaces'};
+    return {
+      ok: false,
+      error: translate('Workspace set has no workspaces', 'shell'),
+    };
   }
   const workspaces: WorkspaceDocument[] = [];
   for (const item of raw.workspaces.slice(0, MAX_WORKSPACES)) {
@@ -525,7 +542,12 @@ export function readWorkspaceSet(
     }
   }
   const first = workspaces[0];
-  if (!first) return {ok: false, error: 'No saved workspace could be read'};
+  if (!first) {
+    return {
+      ok: false,
+      error: translate('No saved workspace could be read', 'shell'),
+    };
+  }
   const active =
     typeof raw.active_workspace_id === 'string' &&
     workspaces.some(w => w.workspace_id === raw.active_workspace_id)

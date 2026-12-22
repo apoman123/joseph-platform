@@ -23,6 +23,7 @@ import {
   type ScriptResult,
   type Timeframe,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 
 /**
  * Bars a drawing's script run reads at most (the engine's run limit).
@@ -85,7 +86,10 @@ export function seriesPointsFromResult(
     .map(([time, values]) => ({bar_start_ms: time, values}));
 }
 
-/** Shown while the first response for a request is pending. */
+/**
+ * Shown while the first response for a request is pending: the English
+ * source key, which `seriesStatusMessage` translates at call time.
+ */
 export const SERIES_LOADING_MESSAGE = 'Loading engine values…';
 
 /** Script run a drawing displays. */
@@ -241,12 +245,16 @@ export function seriesAsOf(
 export function seriesStatusMessage(
   state: DrawingSeriesState | null | undefined
 ): string | null {
-  if (!state || state.status === 'loading') return SERIES_LOADING_MESSAGE;
+  if (!state || state.status === 'loading') {
+    return translate(SERIES_LOADING_MESSAGE, 'packages');
+  }
   if (state.status === 'error') {
     if (state.refusal) {
       return state.refusal.charAt(0).toUpperCase() + state.refusal.slice(1);
     }
-    return `Engine values unavailable: ${state.error ?? 'request failed'}`;
+    return translate('Engine values unavailable: {{error}}', 'packages', {
+      error: state.error ?? translate('request failed', 'packages'),
+    });
   }
   return null;
 }

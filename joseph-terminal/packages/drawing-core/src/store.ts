@@ -13,6 +13,7 @@
  */
 
 import type {DrawingDocument} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 
 /** Store contents. */
 export interface DrawingState {
@@ -317,7 +318,10 @@ export class DrawingStore {
    * @param label History label.
    * @return Ids of the drawings deleted (nothing is recorded when empty).
    */
-  removeMany(ids: readonly string[], label = 'Delete drawings'): string[] {
+  removeMany(
+    ids: readonly string[],
+    label = translate('Delete drawings', 'packages')
+  ): string[] {
     const docs = [...new Set(ids)]
       .map(id => this.find(id))
       .filter(

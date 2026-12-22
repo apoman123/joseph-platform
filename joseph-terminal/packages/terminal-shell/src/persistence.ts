@@ -37,6 +37,7 @@ import {
   type WorkspaceExport,
   type WorkspaceExportDrawings,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {migrateWorkspaceV1} from './study-migration';
 import {migrateWorkspaceV2} from './study-style';
 import {LAYOUT_PANES, createChartState} from './workspace';
@@ -189,32 +190,47 @@ export function migrateHeatmapViewType(raw: unknown): boolean {
  * layout, a nonempty chart list with ids, valid instrument ids and study
  * lists, and the sync options. Other fields are not checked.
  * @param value Candidate, usually parsed JSON.
- * @return Error message for the user, or null when the checks pass.
+ * @return Translated error message for the user, or null when the checks
+ *     pass.
  */
 export function validateWorkspace(value: unknown): string | null {
-  if (!value || typeof value !== 'object') return 'Workspace must be an object';
-  const doc = value as Partial<WorkspaceDocument>;
-  if (doc.schema_version !== 3) return 'Unsupported workspace version';
-  if (typeof doc.workspace_id !== 'string' || !doc.workspace_id) {
-    return 'Missing workspace id';
+  if (!value || typeof value !== 'object') {
+    return translate('Workspace must be an object', 'shell');
   }
-  if (!doc.layout || !(doc.layout in LAYOUT_PANES)) return 'Unknown layout';
+  const doc = value as Partial<WorkspaceDocument>;
+  if (doc.schema_version !== 3) {
+    return translate('Unsupported workspace version', 'shell');
+  }
+  if (typeof doc.workspace_id !== 'string' || !doc.workspace_id) {
+    return translate('Missing workspace id', 'shell');
+  }
+  if (!doc.layout || !(doc.layout in LAYOUT_PANES)) {
+    return translate('Unknown layout', 'shell');
+  }
   if (!Array.isArray(doc.charts) || doc.charts.length < 1) {
-    return 'A workspace needs at least one chart';
+    return translate('A workspace needs at least one chart', 'shell');
   }
   for (const chart of doc.charts) {
     if (!chart || typeof chart.chart_id !== 'string') {
-      return 'Chart is missing an id';
+      return translate('Chart is missing an id', 'shell');
     }
     if (!isInstrumentId(String(chart.instrument_id))) {
-      return `Chart ${chart.chart_id} has an invalid instrument id`;
+      return translate(
+        'Chart {{chart}} has an invalid instrument id',
+        'shell',
+        {
+          chart: chart.chart_id,
+        }
+      );
     }
     if (!Array.isArray(chart.studies)) {
-      return `Chart ${chart.chart_id} has no study list`;
+      return translate('Chart {{chart}} has no study list', 'shell', {
+        chart: chart.chart_id,
+      });
     }
   }
   if (!doc.sync || typeof doc.sync.crosshair !== 'boolean') {
-    return 'Missing sync options';
+    return translate('Missing sync options', 'shell');
   }
   return null;
 }
@@ -260,7 +276,10 @@ function readWorkspaceValue(
   if (error) return {ok: false, error};
   const workspace = raw as WorkspaceDocument;
   if (JSON.stringify(workspace).length > maxBytes) {
-    return {ok: false, error: 'The workspace layout is larger than 64 KB'};
+    return {
+      ok: false,
+      error: translate('The workspace layout is larger than 64 KB', 'shell'),
+    };
   }
   // A dangling active chart id is repaired rather than rejected: the rest of
   // the layout is still usable.
@@ -298,13 +317,16 @@ export function parseWorkspace(
   nowMs: number
 ): WorkspaceParseResult {
   if (text.length > MAX_WORKSPACE_BYTES) {
-    return {ok: false, error: 'The workspace file is larger than 64 KB'};
+    return {
+      ok: false,
+      error: translate('The workspace file is larger than 64 KB', 'shell'),
+    };
   }
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    return {ok: false, error: 'The file is not valid JSON'};
+    return {ok: false, error: translate('The file is not valid JSON', 'shell')};
   }
   return readWorkspaceValue(raw, nowMs);
 }
@@ -322,16 +344,22 @@ export function parseWorkspaceFile(
   nowMs: number
 ): WorkspaceFileParseResult {
   if (text.length > MAX_WORKSPACE_FILE_BYTES) {
-    return {ok: false, error: 'The workspace file is larger than 2 MB'};
+    return {
+      ok: false,
+      error: translate('The workspace file is larger than 2 MB', 'shell'),
+    };
   }
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    return {ok: false, error: 'The file is not valid JSON'};
+    return {ok: false, error: translate('The file is not valid JSON', 'shell')};
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return {ok: false, error: 'Workspace must be an object'};
+    return {
+      ok: false,
+      error: translate('Workspace must be an object', 'shell'),
+    };
   }
   if (!('format' in raw)) {
     const plain = readWorkspaceValue(raw, nowMs, MAX_WORKSPACE_FILE_BYTES);
@@ -344,17 +372,27 @@ export function parseWorkspaceFile(
   }
   const file = raw as Partial<Record<keyof WorkspaceExport, unknown>>;
   if (file.format !== WORKSPACE_EXPORT_FORMAT) {
-    return {ok: false, error: 'This is not a Joseph workspace file'};
+    return {
+      ok: false,
+      error: translate('This is not a Joseph workspace file', 'shell'),
+    };
   }
   const version = file.schema_version;
   if (typeof version === 'number' && version > WORKSPACE_EXPORT_VERSION) {
     return {
       ok: false,
-      error: `This file was exported by a newer Joseph version (export format ${version}); update the terminal to import it`,
+      error: translate(
+        'This file was exported by a newer Joseph version (export format {{version}}); update the terminal to import it',
+        'shell',
+        {version}
+      ),
     };
   }
   if (version !== WORKSPACE_EXPORT_VERSION) {
-    return {ok: false, error: 'Unsupported workspace export version'};
+    return {
+      ok: false,
+      error: translate('Unsupported workspace export version', 'shell'),
+    };
   }
   const workspace = readWorkspaceValue(
     file.workspace,
@@ -364,12 +402,19 @@ export function parseWorkspaceFile(
   if (!workspace.ok) return workspace;
   const drawings = file.drawings ?? [];
   if (!Array.isArray(drawings)) {
-    return {ok: false, error: 'The drawings in the file are malformed'};
+    return {
+      ok: false,
+      error: translate('The drawings in the file are malformed', 'shell'),
+    };
   }
   if (drawings.length > MAX_EXPORT_COLLECTIONS) {
     return {
       ok: false,
-      error: `The file has drawings on more than ${MAX_EXPORT_COLLECTIONS} instruments`,
+      error: translate(
+        'The file has drawings on more than {{count}} instruments',
+        'shell',
+        {count: MAX_EXPORT_COLLECTIONS}
+      ),
     };
   }
   return {
@@ -494,12 +539,12 @@ export function decodeShareLink(
   // base64 spells 3 bytes as 4 characters: a longer token cannot hold a
   // document within the limit, so it is refused before decoding.
   if (token.length > (MAX_WORKSPACE_BYTES * 4) / 3) {
-    return {ok: false, error: 'The share link is too long'};
+    return {ok: false, error: translate('The share link is too long', 'shell')};
   }
   try {
     return parseWorkspace(fromBase64Url(token), nowMs);
   } catch {
-    return {ok: false, error: 'The share link is damaged'};
+    return {ok: false, error: translate('The share link is damaged', 'shell')};
   }
 }
 

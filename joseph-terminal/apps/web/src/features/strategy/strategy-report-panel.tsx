@@ -276,7 +276,7 @@ export function StrategyReportPanel({
   const currency = report ? reportCurrency(report, '') : '';
   const settings =
     source?.origin === 'panel' ? panelSettings : source?.settings;
-  const name = source?.label ?? 'Strategy';
+  const name = source?.label ?? translate('Strategy', 'features-other');
   const used = report ? argsFromProps(report.properties.props) : null;
   const jump = (timeMs: number) => {
     const target = source?.chartId ?? chart?.chart_id;

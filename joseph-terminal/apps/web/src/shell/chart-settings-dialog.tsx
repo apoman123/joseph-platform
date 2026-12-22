@@ -457,7 +457,7 @@ function ChartSettingsDialogBody({
                         htmlFor="chart-large-numbers"
                       >
                         {t('Large numbers ({{group}})', {
-                          group: GROUP_LABELS[instrumentGroup],
+                          group: t(GROUP_LABELS[instrumentGroup]),
                         })}
                       </label>
                       <select

@@ -16,8 +16,12 @@ import type {
   AgentChatState,
   AgentSendReceipt,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 
-/** The honest refusal every conversation call carries. */
+/**
+ * The honest refusal every conversation call carries: the English
+ * source, which `translate` renders at throw time.
+ */
 const REFUSAL =
   "The agent conversation comes from the Joseph desktop app's agent bridge; connect the desktop app with the agent bridge enabled to chat. DEMO mode never fabricates conversation.";
 
@@ -34,7 +38,7 @@ export class DemoAgentChatClient implements AgentChatClient {
    *     with the agent bridge enabled.
    */
   async startChat(): Promise<AgentChatState> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 
   /**
@@ -44,7 +48,7 @@ export class DemoAgentChatClient implements AgentChatClient {
    *     with the agent bridge enabled.
    */
   async sendChat(): Promise<AgentSendReceipt> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 
   /**
@@ -55,7 +59,7 @@ export class DemoAgentChatClient implements AgentChatClient {
    *     with the agent bridge enabled.
    */
   async stopChat(): Promise<boolean> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 
   /**
@@ -66,7 +70,7 @@ export class DemoAgentChatClient implements AgentChatClient {
    *     with the agent bridge enabled.
    */
   async readChatState(): Promise<AgentChatState | null> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 
   /**
@@ -77,6 +81,6 @@ export class DemoAgentChatClient implements AgentChatClient {
    *     with the agent bridge enabled.
    */
   async subscribeChat(): Promise<() => void> {
-    throw new Error(REFUSAL);
+    throw new Error(translate(REFUSAL, 'agent'));
   }
 }

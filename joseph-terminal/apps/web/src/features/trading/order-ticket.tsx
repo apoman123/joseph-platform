@@ -1295,7 +1295,10 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                   'features-trading',
                   {
                     extra: state.result.replayed
-                      ? '(already received, not duplicated) '
+                      ? `${translate(
+                          '(already received, not duplicated)',
+                          'features-trading'
+                        )} `
                       : '',
                     states: state.result.orders
                       .map(o => orderStateLabel(o.state).toLowerCase())

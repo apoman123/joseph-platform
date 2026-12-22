@@ -15,6 +15,7 @@ import type {
   DrawingStyle,
   StudyIntervals,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import type {DrawingStore} from './store';
 
 /** Z-order moves offered by the object list. */
@@ -298,7 +299,7 @@ export function patchDrawingProps(
       }
       return {...doc, props, updated_at_ms: nowMs};
     },
-    'Change drawing settings',
+    translate('Change drawing settings', 'packages'),
     mergeKey
   );
 }

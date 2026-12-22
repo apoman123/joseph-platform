@@ -34,6 +34,7 @@ import {
   type InstrumentId,
   type Timeframe,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {
   anchorFromPoint,
   anchorToPoint,
@@ -519,7 +520,10 @@ export class DrawingController {
     ) {
       const removed = this.store.removeMany(
         this.selected,
-        this.selected.length > 1 ? 'Delete drawings' : 'Delete drawing'
+        translate(
+          this.selected.length > 1 ? 'Delete drawings' : 'Delete drawing',
+          'packages'
+        )
       );
       if (removed.length > 0) {
         this.setSelection(this.selected.filter(id => !removed.includes(id)));

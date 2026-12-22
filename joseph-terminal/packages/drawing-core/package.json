@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@joseph/contracts": "workspace:*"
+    "@joseph/contracts": "workspace:*",
+    "@joseph/i18n": "workspace:*"
   }
 }

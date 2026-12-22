@@ -18,6 +18,7 @@
  */
 
 import type {DrawingStyle} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import type {WorkspaceStorage} from './persistence';
 
 /** Storage key of the defaults and templates (one JSON document). */
@@ -313,7 +314,9 @@ export class DrawingTemplateRepository {
     nowMs: number
   ): DrawingTemplate {
     const trimmed = name.trim().slice(0, MAX_NAME);
-    if (!trimmed) throw new Error('Give the template a name.');
+    if (!trimmed) {
+      throw new Error(translate('Give the template a name.', 'shell'));
+    }
     const file = this.read();
     const template: DrawingTemplate = {
       name: trimmed,
@@ -367,11 +370,13 @@ export class DrawingTemplateRepository {
     try {
       parsed = JSON.parse(text);
     } catch {
-      throw new Error('The file is not JSON.');
+      throw new Error(translate('The file is not JSON.', 'shell'));
     }
     const incoming = sanitizeFile(parsed);
     if (!incoming) {
-      throw new Error('The file is not a drawing templates export.');
+      throw new Error(
+        translate('The file is not a drawing templates export.', 'shell')
+      );
     }
     const file = this.read();
     Object.assign(file.defaults, incoming.defaults);
