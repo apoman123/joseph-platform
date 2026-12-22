@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The optional bridge to a locally installed coding agent CLI.
+//! The one-shot bridge to a locally installed coding agent CLI.
 //!
 //! When the user turns it on in the desktop settings (it is off by
 //! default), the shell can run a locally installed Claude Code (`claude`),
@@ -24,6 +24,10 @@
 //! - it runs in a working folder the caller chooses (the shell uses an
 //!   empty folder under its data directory), with a deadline and capped
 //!   output.
+//!
+//! The session runtime ([`super::session`]) hosts the same CLI over
+//! per-turn subprocesses with the same environment policy; this module
+//! stays the one-shot path the opt-in settings dialog uses.
 
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Read, Write as _};
@@ -264,6 +268,29 @@ impl Default for AgentSettings {
 }
 
 impl AgentSettings {
+    /// Returns the global `-p NAME` profile flag pair: the two arguments
+    /// Hermes's profile selects, validated against
+    /// [`is_valid_hermes_profile`] before they become arguments, and empty
+    /// for every other backend or no profile. [`AgentSettings::command_args`]
+    /// starts from it, and the session runtime puts it before the
+    /// subcommand as well, so one validation guards both paths.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AgentError::BadProfile`] when the Hermes backend has a
+    /// profile name that is not a valid profile id.
+    pub fn profile_flag(&self) -> Result<Vec<String>, AgentError> {
+        if self.kind == AgentKind::Hermes
+            && let Some(profile) = &self.hermes_profile
+        {
+            if !is_valid_hermes_profile(profile) {
+                return Err(AgentError::BadProfile(profile.clone()));
+            }
+            return Ok(vec!["-p".to_string(), profile.clone()]);
+        }
+        Ok(Vec::new())
+    }
+
     /// Returns the arguments for one run: the global `-p NAME` profile
     /// flag before the subcommand when the Hermes backend has a profile,
     /// then [`AgentKind::args`]. The profile name is checked against
@@ -275,16 +302,7 @@ impl AgentSettings {
     /// Returns [`AgentError::BadProfile`] when the Hermes backend has a
     /// profile name that is not a valid profile id.
     pub fn command_args(&self) -> Result<Vec<String>, AgentError> {
-        let mut args = Vec::new();
-        if self.kind == AgentKind::Hermes
-            && let Some(profile) = &self.hermes_profile
-        {
-            if !is_valid_hermes_profile(profile) {
-                return Err(AgentError::BadProfile(profile.clone()));
-            }
-            args.push("-p".to_string());
-            args.push(profile.clone());
-        }
+        let mut args = self.profile_flag()?;
         args.extend(self.kind.args().iter().map(|arg| (*arg).to_string()));
         Ok(args)
     }
@@ -316,6 +334,18 @@ pub enum AgentError {
     /// Reports a failure to start or talk to the process.
     #[error("the agent could not be run: {0}")]
     Io(#[from] io::Error),
+    /// Reports a chat the session runtime has not started.
+    #[error("the chat {0} has not been started in the session runtime")]
+    NotStarted(String),
+    /// Reports a chat id that cannot become a session name.
+    #[error("the chat id {0} cannot be used as a session name")]
+    BadChatId(String),
+    /// Reports a chat working folder that is not absolute.
+    #[error("the chat working folder must be absolute: {0}")]
+    RelativeWorkdir(PathBuf),
+    /// Reports a backend the session runtime does not host yet.
+    #[error("the {0} backend has no session runtime yet")]
+    SessionUnsupported(String),
 }
 
 /// The result of one finished run.
@@ -371,6 +401,13 @@ impl AgentBridge {
     /// Returns a bridge with `settings`.
     pub fn new(settings: AgentSettings) -> AgentBridge {
         AgentBridge { settings }
+    }
+
+    /// Returns the settings the bridge runs with. The session runtime
+    /// reads them to build per-turn arguments; the shell rebuilds its
+    /// bridge (and runtime) when the settings change.
+    pub const fn settings(&self) -> &AgentSettings {
+        &self.settings
     }
 
     /// Returns the CLI path for `self`, looking in the `PATH` of `env` when
@@ -481,8 +518,9 @@ impl AgentBridge {
 }
 
 /// Reads `stream` to its end, keeping at most [`MAX_OUTPUT_BYTES`]; returns
-/// the text and whether it was cut.
-fn read_capped(mut stream: impl Read) -> io::Result<(String, bool)> {
+/// the text and whether it was cut. The session runtime reads its stderr
+/// diagnostics with it.
+pub(crate) fn read_capped(mut stream: impl Read) -> io::Result<(String, bool)> {
     let mut kept = Vec::new();
     let mut buffer = [0u8; 8192];
     let mut cut = false;
@@ -651,6 +689,33 @@ mod tests {
             longest.as_str(),
         ] {
             assert!(is_valid_hermes_profile(good), "{good:?} must be valid");
+        }
+    }
+
+    /// Checks the profile flag on its own: the session runtime puts the
+    /// same validated pair before the subcommand of every turn.
+    #[test]
+    fn profile_flag_is_the_validated_pair_only() {
+        let hermes = AgentSettings {
+            enabled: true,
+            kind: AgentKind::Hermes,
+            hermes_profile: Some("night-desk".into()),
+            ..AgentSettings::default()
+        };
+        assert_eq!(hermes.profile_flag().expect("valid"), ["-p", "night-desk"]);
+        let bad = AgentSettings {
+            kind: AgentKind::Hermes,
+            hermes_profile: Some("../night-desk".into()),
+            ..AgentSettings::default()
+        };
+        assert!(matches!(bad.profile_flag(), Err(AgentError::BadProfile(_))));
+        for kind in [AgentKind::ClaudeCode, AgentKind::Codex] {
+            let other = AgentSettings {
+                kind,
+                hermes_profile: Some("night-desk".into()),
+                ..AgentSettings::default()
+            };
+            assert!(other.profile_flag().expect("ignored").is_empty());
         }
     }
 
