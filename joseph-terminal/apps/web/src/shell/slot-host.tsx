@@ -13,7 +13,9 @@
  * their `role="tabpanel"` (`aria-controls`, `aria-labelledby`). Its
  * collapse button reports `aria-expanded`; its resize handle is a
  * `Splitter`. Each contribution renders inside an error boundary, so one
- * failing panel shows a notice and the others keep working.
+ * failing panel shows a notice and the others keep working. A tab
+ * carries its contribution's attention badge (a dot) while the badge is
+ * set, and its accessible name says what the badge means.
  */
 
 'use client';
@@ -329,6 +331,9 @@ export function SlotTabs({
                 id={`tab-${item.id}`}
                 aria-selected={item.id === current?.id}
                 aria-controls={`tabpanel-${item.id}`}
+                aria-label={
+                  item.badge ? `${item.title}: ${item.badge.label}` : undefined
+                }
                 title={
                   item.shortcut
                     ? `${item.title} (${item.shortcut})`
@@ -341,6 +346,17 @@ export function SlotTabs({
               >
                 {item.icon && <Icon name={item.icon} size={14} />}
                 {item.title}
+                {item.badge && (
+                  <span
+                    className={`j-tab__badge ${
+                      item.badge.tone === 'neutral'
+                        ? 'j-tab__badge--neutral'
+                        : ''
+                    }`}
+                    data-testid={`tab-badge-${item.id}`}
+                    aria-hidden="true"
+                  />
+                )}
               </button>
             ))}
         </div>

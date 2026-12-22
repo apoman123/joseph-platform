@@ -15,7 +15,8 @@
  *             .j-btn--ghost  .j-btn--icon  .j-btn--sm  [aria-pressed=true]
  *   Inputs    .j-field > .j-label + .j-input | .j-select ; .j-field__hint
  *             .j-field__error ; .j-check ; .j-segmented > button[aria-pressed]
- *   Tabs      .j-tabs > button.j-tab[aria-selected=true] ; .j-tabpanel
+ *   Tabs      .j-tabs > button.j-tab[aria-selected=true] ; .j-tabpanel ;
+ *             .j-tab__badge (the attention dot, --neutral to cool it)
  *   Tables    .j-table (thead th, tbody td) ; .j-num on a th or td for
  *             numerics (right-aligned, tabular figures)
  *             tr[aria-selected=true] ; tr.j-row--muted
@@ -264,6 +265,21 @@
   left: var(--space-3);
   position: absolute;
   right: var(--space-3);
+}
+
+/* The attention dot on a tab (additive slot badge support). */
+.j-tab__badge {
+  background: var(--sodium);
+  border-radius: 50%;
+  display: inline-block;
+  height: 7px;
+  margin-left: var(--space-2);
+  vertical-align: middle;
+  width: 7px;
+}
+
+.j-tab__badge--neutral {
+  background: var(--haze);
 }
 
 .j-tabpanel {

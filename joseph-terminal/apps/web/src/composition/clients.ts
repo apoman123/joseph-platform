@@ -19,6 +19,7 @@ import {
   HttpWorkspaceSetClient,
   PythonClient,
   WebSocketStreamClient,
+  type AgentChatClient,
   type AgentStatus,
   type AgentStatusClient,
   type BackendClients,
@@ -189,14 +190,37 @@ export function desktopAgentStatusClient(
 }
 
 /**
+ * Wraps the desktop bridge as the agent chat client: the session
+ * commands map one to one onto the bridge's typed methods, and the
+ * subscription filters the bridge's deliveries down to one chat. The
+ * bridge already refuses malformed answers, so the client passes the
+ * shell's own errors through unchanged.
+ * @param bridge The page's desktop bridge.
+ * @return Chat client for the agent conversation panel.
+ */
+export function desktopAgentChatClient(bridge: DesktopBridge): AgentChatClient {
+  return {
+    startChat: chatId => bridge.agentSessionStart(chatId),
+    sendChat: (chatId, prompt) => bridge.agentSessionSend(chatId, prompt),
+    stopChat: chatId => bridge.agentSessionStop(chatId),
+    readChatState: chatId => bridge.agentSessionState(chatId),
+    subscribeChat: (chatId, handler) =>
+      bridge.subscribeAgentChat((deliveredId, message) => {
+        if (deliveredId === chatId) handler(message);
+      }),
+  };
+}
+
+/**
  * Builds DEMO or HTTP clients from configuration. Study runs yield to
  * pending candle requests (`historyFirst`). Without an execution
  * engine URL, trading calls reject (`unavailableExecutionClient`); without
  * its WebSocket URL, the user stream stays closed. Market and strategy
  * calls carry the market session token, trading calls the execution one.
  * A desktop bridge wires the read-only agent status client
- * (`desktopAgentStatusClient`); a hosted page has none and the agent
- * panel keeps its honest unavailable states.
+ * (`desktopAgentStatusClient`) and the agent chat client
+ * (`desktopAgentChatClient`) in both modes; a hosted page has none and
+ * the agent panel keeps its honest unavailable states.
  * @param config Terminal configuration.
  * @param tokens Session tokens; by default the build-time development
  *     token for both engines.
@@ -209,10 +233,12 @@ export function buildClients(
   tokens: SessionTokens = createSessionTokens(config, {desktop: null}),
   desktop: DesktopBridge | null = detectDesktopBridge()
 ): ClientBundle {
-  // The agent panel reads the bridge only through this client; without
-  // one it keeps its desktop-required path.
+  // The agent panel reads the bridge only through these clients;
+  // without one it keeps its desktop-required path.
   const agentStatus =
     desktop === null ? undefined : desktopAgentStatusClient(desktop);
+  const agentChat =
+    desktop === null ? undefined : desktopAgentChatClient(desktop);
   if (config.demo) {
     const gate = historyFirst();
     const market = gate.market(new DemoMarketDataClient());
@@ -246,6 +272,7 @@ export function buildClients(
         }),
         multi: new DemoMultiClient({watchlists}),
         agentStatus,
+        agentChat,
         demo: true,
       },
       capabilities: [
@@ -303,6 +330,7 @@ export function buildClients(
       screener: new HttpScreenerClient({baseUrl: marketBase, getToken: token}),
       multi: new HttpMultiClient({baseUrl: marketBase, getToken: token}),
       agentStatus,
+      agentChat,
       demo: false,
     },
     capabilities,

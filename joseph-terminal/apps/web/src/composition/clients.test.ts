@@ -5,19 +5,24 @@
  */
 
 /**
- * @fileoverview Tests for the client bundle: the DEMO LIVE rehearsal is
- * opt-in through the page URL and DEMO-only.
+ * @fileoverview Tests for the client bundle: the DEMO LIVE rehearsal
+ * is opt-in through the page URL and DEMO-only, and the desktop bridge
+ * wiring of the agent status and chat clients.
  */
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import type {AgentChatMessage} from '@joseph/contracts';
 import {
   buildClients,
+  desktopAgentChatClient,
   desktopAgentStatusClient,
   demoLiveRehearsalRequested,
 } from './clients';
 import {
+  AGENT_EVENT_CHANNEL,
   DesktopBridge,
   type DesktopAgentStatus,
+  type DesktopEventApi,
   type DesktopInfo,
   type DesktopInvoke,
 } from './desktop-bridge';
@@ -216,5 +221,140 @@ describe('buildClients agent status wiring', () => {
       delete window.__JOSEPH_DESKTOP__;
       delete window.__TAURI__;
     }
+  });
+});
+
+/** Chat state the bridge answers with. */
+const CHAT_STATE = {
+  name: 'joseph-terminal-panel',
+  phase: 'idle',
+  queued: 0,
+  cli_session_id: null,
+  turns: 0,
+  workdir: '/home/me/.local/share/joseph/agent-sessions/terminal-panel',
+};
+
+/** The empty turn outcome the bridge answers with. */
+const OUTCOME = {
+  events: [],
+  result: null,
+  exit_code: 0,
+  stderr: '',
+  truncated: false,
+  ignored_events: 0,
+  stopped: false,
+  pre_session_failure: null,
+};
+
+/**
+ * Builds a bridge that answers the session commands and exposes a fake
+ * event API.
+ * @return Bridge, its recorded listeners and the recorded invoke.
+ */
+function sessionBridge(): {
+  bridge: DesktopBridge;
+  listeners: Map<string, (payload: unknown) => void>;
+  invoke: ReturnType<typeof vi.fn<DesktopInvoke>>;
+} {
+  const invoke = vi.fn<DesktopInvoke>(async command => {
+    if (command === 'agent_session_start') return {...CHAT_STATE};
+    if (command === 'agent_session_send') {
+      return {receipt: 'ran', outcome: {...OUTCOME}};
+    }
+    if (command === 'agent_session_stop') return true;
+    if (command === 'agent_session_state') return {...CHAT_STATE};
+    throw new Error(`unexpected command ${command}`);
+  });
+  const listeners = new Map<string, (payload: unknown) => void>();
+  const events: DesktopEventApi = {
+    listen: async (channel, handler) => {
+      listeners.set(channel, handler);
+      return () => {
+        listeners.delete(channel);
+      };
+    },
+  };
+  return {
+    bridge: new DesktopBridge(BRIDGE_INFO, invoke, events),
+    listeners,
+    invoke,
+  };
+}
+
+describe('desktopAgentChatClient', () => {
+  it('delegates the session commands with the chat id and prompt', async () => {
+    const {bridge, invoke} = sessionBridge();
+    const client = desktopAgentChatClient(bridge);
+    await expect(client.startChat?.('t-1')).resolves.toMatchObject({
+      name: 'joseph-terminal-panel',
+    });
+    await expect(client.sendChat?.('t-1', 'hello')).resolves.toMatchObject({
+      receipt: 'ran',
+    });
+    await expect(client.stopChat?.('t-1')).resolves.toBe(true);
+    await expect(client.readChatState?.('t-1')).resolves.toMatchObject({
+      phase: 'idle',
+    });
+    expect(invoke.mock.calls).toEqual([
+      ['agent_session_start', {chatId: 't-1'}],
+      ['agent_session_send', {chatId: 't-1', prompt: 'hello'}],
+      ['agent_session_stop', {chatId: 't-1'}],
+      ['agent_session_state', {chatId: 't-1'}],
+    ]);
+  });
+
+  it('passes the shell’s errors through unchanged', async () => {
+    const invoke = vi.fn<DesktopInvoke>(async () => {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- Tauri rejects with the command's error string.
+      throw 'agent_session_send is not allowed';
+    });
+    const bridge = new DesktopBridge(BRIDGE_INFO, invoke);
+    const client = desktopAgentChatClient(bridge);
+    await expect(client.sendChat?.('t-1', 'hi')).rejects.toMatchObject({
+      command: 'agent_session_send',
+      message: 'agent_session_send is not allowed',
+    });
+  });
+
+  it('filters the event channel down to the subscribed chat', async () => {
+    const {bridge, listeners} = sessionBridge();
+    const client = desktopAgentChatClient(bridge);
+    const received: AgentChatMessage[] = [];
+    const dispose = await client.subscribeChat?.('mine', message =>
+      received.push(message)
+    );
+    expect(dispose).toBeTypeOf('function');
+    listeners.get(AGENT_EVENT_CHANNEL)?.({
+      chat_id: 'mine',
+      event: {TextDelta: 'hi'},
+    });
+    listeners.get(AGENT_EVENT_CHANNEL)?.({
+      chat_id: 'other',
+      event: {TextDelta: 'nope'},
+    });
+    expect(received).toEqual([{kind: 'event', event: {TextDelta: 'hi'}}]);
+    dispose?.();
+    expect(listeners.size).toBe(0);
+  });
+});
+
+describe('buildClients agent chat wiring', () => {
+  it('wires the client only when a desktop bridge exists', async () => {
+    // A browser has no bridge: the conversation keeps its fallbacks.
+    expect(buildClients(DEMO_CONFIG).clients.agentChat).toBeUndefined();
+
+    // An injected bridge wires the session in both modes.
+    const {bridge} = sessionBridge();
+    const demo = buildClients(DEMO_CONFIG, undefined, bridge);
+    await expect(
+      demo.clients.agentChat?.readChatState?.('t-1')
+    ).resolves.toMatchObject({name: 'joseph-terminal-panel'});
+
+    const live = buildClients(
+      {...DEMO_CONFIG, marketApiUrl: 'http://market.test', demo: false},
+      undefined,
+      bridge
+    );
+    await expect(live.clients.agentChat?.stopChat?.('t-1')).resolves.toBe(true);
   });
 });

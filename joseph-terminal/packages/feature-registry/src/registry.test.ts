@@ -344,6 +344,56 @@ describe('host registries', () => {
     ).toThrow();
   });
 
+  it('updates a contribution badge and still disposes by id', () => {
+    const slots = createSlotRegistry<string>();
+    const dispose = slots.contribute('bottom-panel', {
+      id: 'b',
+      title: 'B',
+      order: 1,
+      view: 'b',
+    });
+    const badgeOf = () =>
+      slots
+        .observe('bottom-panel')
+        .get()
+        .find(item => item.id === 'b')?.badge;
+    expect(badgeOf()).toBeUndefined();
+    slots.setBadge?.('bottom-panel', 'b', {
+      label: '2 unread agent turns',
+      tone: 'attention',
+    });
+    expect(badgeOf()).toEqual({
+      label: '2 unread agent turns',
+      tone: 'attention',
+    });
+    // An unknown id is a no-op, and clearing removes the badge.
+    slots.setBadge?.('bottom-panel', 'nope', {label: 'x'});
+    slots.setBadge?.('bottom-panel', 'b', null);
+    expect(badgeOf()).toBeUndefined();
+    // The badge replaced the stored object, so the disposer must still
+    // find the contribution by id.
+    slots.setBadge?.('bottom-panel', 'b', {label: '1 unread agent turn'});
+    dispose();
+    expect(slots.observe('bottom-panel').get()).toHaveLength(0);
+  });
+
+  it('notifies observers when a badge changes', () => {
+    const slots = createSlotRegistry<string>();
+    slots.contribute('bottom-panel', {
+      id: 'b',
+      title: 'B',
+      order: 1,
+      view: 'b',
+    });
+    const seen: Array<ReadonlyArray<{badge?: {label: string}}>> = [];
+    const unsubscribe = slots.observe('bottom-panel').subscribe(value => {
+      seen.push(value);
+    });
+    slots.setBadge?.('bottom-panel', 'b', {label: '1 unread agent turn'});
+    unsubscribe();
+    expect(seen.at(-1)?.[0]?.badge).toEqual({label: '1 unread agent turn'});
+  });
+
   it('isolates failing event handlers', () => {
     const bus = createEventBus();
     const good = vi.fn();

@@ -1252,6 +1252,252 @@ export interface AgentStatusClient {
   readAgentStatus?(): Promise<AgentStatus>;
 }
 
+/**
+ * The phase of a chat session's turn loop: prompts run one at a time,
+ * and a prompt sent while a turn runs joins the queue instead.
+ */
+export type AgentChatPhase = 'idle' | 'running';
+
+/**
+ * A snapshot of one chat session (`agent_session_state`). The desktop
+ * shell hosts the chat; the Terminal window reads its state through the
+ * session commands.
+ */
+export interface AgentChatState {
+  /** The session name: `joseph-` followed by the panel thread id. */
+  name: string;
+  /** Whether a turn is running. */
+  phase: AgentChatPhase;
+  /** How many prompts wait behind the running turn. */
+  queued: number;
+  /** The CLI's session id of the latest turn that reported one. */
+  cli_session_id: string | null;
+  /** How many turns the chat has run, whether they succeeded or failed. */
+  turns: number;
+  /** The folder every turn of the chat runs in. */
+  workdir: string;
+}
+
+/** Token counts of one turn, normalized across backends. */
+export interface AgentTokenUsage {
+  /** The prompt tokens, when reported. */
+  input: number | null;
+  /** The completion tokens, when reported. */
+  output: number | null;
+  /** The total, when the CLI reports it. */
+  total: number | null;
+  /** The cached prompt tokens read. */
+  cache_read: number | null;
+  /** The cached prompt tokens written. */
+  cache_write: number | null;
+}
+
+/**
+ * The terminal `result` record of one turn, normalized across
+ * backends.
+ */
+export interface AgentTurnResult {
+  /** The CLI's session id, when reported. */
+  session_id: string | null;
+  /** The exit code the CLI reports for the turn, when reported. */
+  exit_code: number | null;
+  /** The final answer text, when reported. */
+  text: string | null;
+  /** The token counts, when reported. */
+  tokens: AgentTokenUsage | null;
+  /** The turn's duration in milliseconds, when reported. */
+  duration_ms: number | null;
+  /** Why the turn failed; null on success. */
+  error: string | null;
+  /** The number of agentic turns the run took, when reported. */
+  num_turns: number | null;
+  /**
+   * Whether the CLI re-attached after the viewer fell behind: its text
+   * events stopped at the gap and `text` above is the whole reply.
+   */
+  replay_gap: boolean;
+}
+
+/**
+ * One parsed agent event of a running turn, on the wire exactly as the
+ * desktop shell serializes it: an externally tagged union (`Init`,
+ * `TextDelta`, `ToolUse`, `ToolResult`, `Result`). Concatenating the
+ * `TextDelta` chunks reproduces the answer byte for byte.
+ */
+export type AgentChatEvent =
+  | {
+      /** The session started: the model and the CLI's session id. */
+      Init: {
+        /** The model the CLI resolved, when reported. */
+        model: string | null;
+        /** The CLI's session id, when reported. */
+        session_id: string | null;
+      };
+    }
+  | {
+      /** A chunk of the answer. */
+      TextDelta: string;
+    }
+  | {
+      /** The agent started a tool call. */
+      ToolUse: {
+        /** The tool's name. */
+        name: string;
+        /** The call id pairing the result with the call. */
+        call_id: string | null;
+        /** The call arguments, when the CLI reports them as an object. */
+        input: Record<string, unknown> | null;
+      };
+    }
+  | {
+      /** The result of a tool call. */
+      ToolResult: {
+        /** The tool's name, when reported. */
+        name: string | null;
+        /** The call id pairing the result with its call. */
+        call_id: string | null;
+        /** The tool's output, capped by the CLI, when reported. */
+        output: string | null;
+        /** The tool's duration in milliseconds, when reported. */
+        duration_ms: number | null;
+        /** Whether the tool call failed. */
+        is_error: boolean;
+      };
+    }
+  | {
+      /** The terminal `result` record of one turn. */
+      Result: AgentTurnResult;
+    };
+
+/**
+ * The outcome of one completed turn: the parsed events in stream
+ * order, the terminal result record, and the runtime's honest facts
+ * about how the turn ended (exit code, stderr, truncation, skipped
+ * lines, a stop signal, or a failure before the session started).
+ */
+export interface AgentTurnOutcome {
+  /** The normalized events, in stream order. */
+  events: readonly AgentChatEvent[];
+  /** The terminal `result` record, when the stream carried one. */
+  result: AgentTurnResult | null;
+  /** The process exit code, or null when a signal ended it. */
+  exit_code: number | null;
+  /**
+   * Standard error, lossily decoded and capped: the CLI's diagnostics
+   * (and Hermes's trailing `session_id:` line).
+   */
+  stderr: string;
+  /** Whether stdout or stderr was cut at the size limit. */
+  truncated: boolean;
+  /**
+   * How many non-empty stdout lines the adapter skipped (not JSON, or
+   * lines whose events the slice does not normalize): protocol drift
+   * stays visible instead of failing the turn.
+   */
+  ignored_events: number;
+  /** Whether the user stopped the turn. */
+  stopped: boolean;
+  /**
+   * The CLI's stderr text when the stream never started: no `init` and
+   * no `result`, but diagnostics (a Hermes hard error for a
+   * nonexistent profile, for example). Null otherwise.
+   */
+  pre_session_failure: string | null;
+}
+
+/**
+ * What an `agent_session_send` call returned: the ran turn's outcome
+ * (delivery is disjoint — every other completed turn arrives through
+ * the event channel), or the prompt's 1-based place in the queue.
+ */
+export type AgentSendReceipt =
+  | {
+      /** The prompt's turn ran to completion on the calling thread. */
+      receipt: 'ran';
+      /** The turn's outcome. */
+      outcome: AgentTurnOutcome;
+    }
+  | {
+      /** The prompt joined the queue; its outcome arrives later. */
+      receipt: 'queued';
+      /** The prompt's 1-based place in the queue. */
+      position: number;
+    };
+
+/**
+ * One delivery from the chat's event channels: a parsed event of a
+ * running turn, the outcome of a turn that drained from the queue
+ * (drained turns do not stream deltas — their whole outcome arrives at
+ * once), or why a queued turn could not run.
+ */
+export type AgentChatMessage =
+  | {
+      /** One parsed event of a running turn. */
+      kind: 'event';
+      /** The event. */
+      event: AgentChatEvent;
+    }
+  | {
+      /** The outcome of a turn that drained from the queue. */
+      kind: 'turn-finished';
+      /** The turn's outcome. */
+      outcome: AgentTurnOutcome;
+    }
+  | {
+      /** A queued turn could not run; the prompt keeps its queue place. */
+      kind: 'turn-failed';
+      /** The error the runtime reported. */
+      error: string;
+    };
+
+/**
+ * Access to the Joseph desktop app's agent chat sessions. Every method
+ * is optional: without it (or when the source refuses the call) the
+ * conversation panel shows the honest unavailable states instead of a
+ * fabricated conversation.
+ */
+export interface AgentChatClient {
+  /**
+   * Starts the chat session `chatId` (starting an existing chat keeps
+   * its continuity, queue and turn count).
+   * @param chatId Chat id following the session-name rule.
+   * @return The chat's state snapshot.
+   */
+  startChat?(chatId: string): Promise<AgentChatState>;
+  /**
+   * Sends `prompt` to the chat; the turn streams its events while it
+   * runs and the call carries its outcome, or the prompt's queue place.
+   * @param chatId Chat id.
+   * @param prompt The prompt text.
+   * @return The send receipt.
+   */
+  sendChat?(chatId: string, prompt: string): Promise<AgentSendReceipt>;
+  /**
+   * Stops the chat's running turn, best effort; queued prompts stay
+   * queued.
+   * @param chatId Chat id.
+   * @return Whether a turn was running and was signalled.
+   */
+  stopChat?(chatId: string): Promise<boolean>;
+  /**
+   * Reads the chat's state snapshot.
+   * @param chatId Chat id.
+   * @return The state, or null when the chat was never started (or a
+   *     settings change dropped it).
+   */
+  readChatState?(chatId: string): Promise<AgentChatState | null>;
+  /**
+   * Subscribes to the chat's event channels.
+   * @param chatId Chat id; deliveries carry it for filtering.
+   * @param handler Called with each message of the chat.
+   * @return Disposer that unsubscribes.
+   */
+  subscribeChat?(
+    chatId: string,
+    handler: (message: AgentChatMessage) => void
+  ): Promise<() => void>;
+}
+
 /** All backend clients injected into features. */
 export interface BackendClients {
   /** Public market data. */
@@ -1281,6 +1527,13 @@ export interface BackendClients {
    * degrades to the honest unavailable state.
    */
   agentStatus?: AgentStatusClient;
+  /**
+   * The Joseph desktop app's agent chat sessions. Optional: only a
+   * desktop bridge injects it (DEMO refuses through its own client,
+   * never fabricating a conversation); a hosted web terminal has none,
+   * and the conversation panel keeps its honest unavailable states.
+   */
+  agentChat?: AgentChatClient;
   /** Whether these clients serve synthetic DEMO data. */
   demo: boolean;
 }

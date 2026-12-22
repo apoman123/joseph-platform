@@ -338,11 +338,24 @@ export function createSlotRegistry<TView>(): SlotRegistry<TView> {
         )
       );
       return () => {
-        store.update(items => items.filter(item => item !== contribution));
+        // Ids are unique within a slot, and `setBadge` may have
+        // replaced the stored object, so the disposer matches by id.
+        store.update(items =>
+          items.filter(item => item.id !== contribution.id)
+        );
       };
     },
     observe(slot) {
       return storeFor(slot);
+    },
+    setBadge(slot, id, badge) {
+      const store = storeFor(slot);
+      store.update(items => {
+        if (!items.some(item => item.id === id)) return items;
+        return items.map(item =>
+          item.id === id ? {...item, badge: badge ?? undefined} : item
+        );
+      });
     },
   };
 }

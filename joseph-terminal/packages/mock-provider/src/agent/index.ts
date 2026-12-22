@@ -6,8 +6,9 @@
 
 /**
  * @fileoverview DEMO agent provider: the honest refusal of the agent
- * bridge status. The status comes from the Joseph desktop app, and DEMO
- * never fabricates one.
+ * bridge status and of the agent conversation. Both come from the
+ * Joseph desktop app, and DEMO never fabricates either.
  */
 
+export * from './demo-agent-chat';
 export * from './demo-agent-status';

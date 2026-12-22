@@ -84,7 +84,7 @@ const HEALTH_LABELS: Record<FeedHealth['state'], string> = {
  * @param error The rejection cause.
  * @return The message.
  */
-function messageOf(error: unknown): string {
+export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 

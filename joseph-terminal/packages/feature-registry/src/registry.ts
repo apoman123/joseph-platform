@@ -502,6 +502,9 @@ export class FeatureRegistry<TView> {
             })
           ),
         observe: slot => host.slots.observe(slot),
+        // Badge updates are not registrations, so they are not tracked;
+        // the contribution's disposer removes the badge with it.
+        setBadge: (slot, id, badge) => host.slots.setBadge?.(slot, id, badge),
       },
       chartLayers: {
         register: provider => track(host.chartLayers.register(provider)),

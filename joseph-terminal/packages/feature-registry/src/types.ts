@@ -103,6 +103,17 @@ export interface FeatureManifest {
   removal: RemovalPlan;
 }
 
+/**
+ * An attention badge on a slot contribution's tab: the host renders a
+ * dot (and the label for assistive technology) while a badge is set.
+ */
+export interface SlotBadge {
+  /** Accessible label, e.g. `2 unread agent turns`. */
+  label: string;
+  /** Visual tone; `attention` paints the dot hot, `neutral` cools it. */
+  tone?: 'attention' | 'neutral';
+}
+
 /** A contribution of UI to a slot. `TView` is the host's component type. */
 export interface SlotContribution<TView> {
   /** Unique id within the slot. */
@@ -115,6 +126,12 @@ export interface SlotContribution<TView> {
   icon?: string;
   /** Optional keyboard shortcut hint shown in tooltips. */
   shortcut?: string;
+  /**
+   * Attention badge shown on the contribution's tab (additive field);
+   * hosts render it while it is set, and hosts without badge support
+   * ignore it. Features update it through `SlotRegistry.setBadge`.
+   */
+  badge?: SlotBadge;
   /** Host component rendering the contribution. */
   view: TView;
   /**
@@ -191,6 +208,14 @@ export interface SlotRegistry<TView> {
    * @return Store of contributions sorted by `order`, then by id.
    */
   observe(slot: UiSlot): ReadableStore<ReadonlyArray<SlotContribution<TView>>>;
+  /**
+   * Replaces a contribution's badge (additive; hosts may not support
+   * it, so the method is optional and a no-op for an unknown id).
+   * @param slot Slot name.
+   * @param id Contribution id.
+   * @param badge New badge, or null to clear it.
+   */
+  setBadge?(slot: UiSlot, id: string, badge: SlotBadge | null): void;
 }
 
 /** In-app events exchanged between features. */

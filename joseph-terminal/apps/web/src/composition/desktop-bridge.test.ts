@@ -6,17 +6,34 @@
 
 /**
  * @fileoverview Tests for the desktop shell bridge: detection, the
- * arguments each command sends, answer checks and error handling.
+ * arguments each command sends, answer checks and error handling, the
+ * agent chat session commands and their event-channel subscription.
  */
 
 import {describe, expect, it, vi} from 'vitest';
+import type {
+  AgentChatMessage,
+  AgentChatState,
+  AgentTurnOutcome,
+} from '@joseph/contracts';
 import {
+  AGENT_EVENT_CHANNEL,
+  AGENT_TURN_FAILED_CHANNEL,
+  AGENT_TURN_FINISHED_CHANNEL,
   DesktopBridge,
   DesktopCommandError,
   detectDesktopBridge,
+  readDesktopAgentEvent,
+  readDesktopAgentEventPayload,
+  readDesktopChatState,
+  readDesktopSendReceipt,
+  readDesktopTurnFailedPayload,
+  readDesktopTurnFinishedPayload,
+  readDesktopTurnOutcome,
   readDesktopAgentStatus,
   readDesktopInfo,
   type DesktopAgentStatus,
+  type DesktopEventApi,
   type DesktopInfo,
   type DesktopInvoke,
 } from './desktop-bridge';
@@ -309,5 +326,342 @@ describe('DesktopBridge commands', () => {
     );
     await expect(bridge.desktopInfo()).rejects.toThrow('unexpected answer');
     await expect(bridge.agentStatus()).rejects.toThrow('unexpected answer');
+  });
+});
+
+/** Chat state the shell answers with. */
+const CHAT_STATE: AgentChatState = {
+  name: 'joseph-terminal-panel',
+  phase: 'idle',
+  queued: 0,
+  cli_session_id: null,
+  turns: 0,
+  workdir: '/home/me/.local/share/joseph/agent-sessions/terminal-panel',
+};
+
+/** The terminal result record the shell answers with. */
+const RESULT = {
+  session_id: 'ses-1',
+  exit_code: 0,
+  text: 'done',
+  tokens: {input: 10, output: 5, total: 15, cache_read: 2, cache_write: 1},
+  duration_ms: 120,
+  error: null,
+  num_turns: null,
+  replay_gap: false,
+};
+
+/** Turn outcome the shell answers with. */
+const OUTCOME: AgentTurnOutcome = {
+  events: [],
+  result: null,
+  exit_code: 0,
+  stderr: '',
+  truncated: false,
+  ignored_events: 0,
+  stopped: false,
+  pre_session_failure: null,
+};
+
+/**
+ * Builds a bridge over a recorded transport and a fake event API.
+ * @param answer Returns each command's result (or throws).
+ * @return Bridge, its recorded listeners and the transport.
+ */
+function chatBridge(answer: (command: string) => unknown): {
+  bridge: DesktopBridge;
+  listeners: Map<string, (payload: unknown) => void>;
+  invoke: ReturnType<typeof vi.fn<DesktopInvoke>>;
+} {
+  const invoke = vi.fn<DesktopInvoke>(async command => answer(command));
+  const listeners = new Map<string, (payload: unknown) => void>();
+  const events: DesktopEventApi = {
+    listen: async (channel, handler) => {
+      listeners.set(channel, handler);
+      return () => {
+        listeners.delete(channel);
+      };
+    },
+  };
+  return {
+    bridge: new DesktopBridge(INFO, invoke, events),
+    listeners,
+    invoke,
+  };
+}
+
+describe('desktop agent chat readers', () => {
+  it('reads a chat state snapshot and refuses malformed ones', () => {
+    expect(
+      readDesktopChatState({...CHAT_STATE, phase: 'running'})
+    ).toMatchObject({phase: 'running'});
+    expect(
+      readDesktopChatState({...CHAT_STATE, cli_session_id: 'ses-1'})
+    ).toMatchObject({cli_session_id: 'ses-1'});
+    expect(readDesktopChatState({...CHAT_STATE, phase: 'busy'})).toBeNull();
+    expect(readDesktopChatState({...CHAT_STATE, queued: -1})).toBeNull();
+    expect(readDesktopChatState({...CHAT_STATE, queued: 1.5})).toBeNull();
+    expect(readDesktopChatState({...CHAT_STATE, turns: '2'})).toBeNull();
+    expect(readDesktopChatState({...CHAT_STATE, workdir: 5})).toBeNull();
+    // A missing key is malformed like a wrong one.
+    expect(readDesktopChatState({name: 'joseph-x'})).toBeNull();
+    expect(readDesktopChatState(null)).toBeNull();
+  });
+
+  it('reads a send receipt and refuses malformed ones', () => {
+    expect(
+      readDesktopSendReceipt({receipt: 'ran', outcome: {...OUTCOME}})
+    ).toMatchObject({receipt: 'ran'});
+    expect(readDesktopSendReceipt({receipt: 'queued', position: 2})).toEqual({
+      receipt: 'queued',
+      position: 2,
+    });
+    expect(
+      readDesktopSendReceipt({receipt: 'queued', position: '2'})
+    ).toBeNull();
+    expect(readDesktopSendReceipt({receipt: 'queued'})).toBeNull();
+    expect(readDesktopSendReceipt({receipt: 'maybe'})).toBeNull();
+    expect(readDesktopSendReceipt({receipt: 'ran'})).toBeNull();
+    expect(readDesktopSendReceipt(null)).toBeNull();
+  });
+
+  it('reads all five agent event variants and refuses malformed ones', () => {
+    expect(readDesktopAgentEvent({TextDelta: 'hi'})).toEqual({
+      TextDelta: 'hi',
+    });
+    expect(
+      readDesktopAgentEvent({Init: {model: null, session_id: 'ses-1'}})
+    ).toEqual({Init: {model: null, session_id: 'ses-1'}});
+    expect(
+      readDesktopAgentEvent({
+        ToolUse: {name: 'shell', call_id: 'c1', input: {command: 'ls'}},
+      })
+    ).toMatchObject({ToolUse: {name: 'shell', input: {command: 'ls'}}});
+    expect(
+      readDesktopAgentEvent({
+        ToolResult: {
+          name: null,
+          call_id: null,
+          output: 'boom',
+          duration_ms: null,
+          is_error: true,
+        },
+      })
+    ).toMatchObject({ToolResult: {is_error: true}});
+    expect(readDesktopAgentEvent({Result: {...RESULT}})).toMatchObject({
+      Result: {text: 'done'},
+    });
+    // Malformed: several keys, an unknown variant, wrong payload types.
+    expect(readDesktopAgentEvent({TextDelta: 'hi', Init: null})).toBeNull();
+    expect(readDesktopAgentEvent({Carrier: 'pigeon'})).toBeNull();
+    expect(readDesktopAgentEvent({TextDelta: 5})).toBeNull();
+    expect(readDesktopAgentEvent({Init: {model: 'm'}})).toBeNull();
+    expect(readDesktopAgentEvent({ToolUse: {name: 'shell'}})).toBeNull();
+    expect(
+      readDesktopAgentEvent({
+        ToolUse: {name: 'shell', call_id: null, input: ['x']},
+      })
+    ).toBeNull();
+    expect(
+      readDesktopAgentEvent({
+        ToolResult: {
+          name: null,
+          call_id: null,
+          output: null,
+          duration_ms: null,
+          is_error: 'yes',
+        },
+      })
+    ).toBeNull();
+    expect(readDesktopAgentEvent(null)).toBeNull();
+  });
+
+  it('reads a turn outcome and refuses malformed ones', () => {
+    expect(
+      readDesktopTurnOutcome({
+        ...OUTCOME,
+        events: [{TextDelta: 'hi'}, {Result: {...RESULT}}],
+        result: {...RESULT},
+      })
+    ).toMatchObject({exit_code: 0});
+    expect(
+      readDesktopTurnOutcome({...OUTCOME, events: [{TextDelta: 5}]})
+    ).toBeNull();
+    expect(readDesktopTurnOutcome({...OUTCOME, events: {}})).toBeNull();
+    expect(readDesktopTurnOutcome({...OUTCOME, stderr: 5})).toBeNull();
+    expect(readDesktopTurnOutcome({...OUTCOME, ignored_events: -1})).toBeNull();
+    expect(
+      readDesktopTurnOutcome({...OUTCOME, pre_session_failure: 5})
+    ).toBeNull();
+    expect(readDesktopTurnOutcome(null)).toBeNull();
+  });
+
+  it('reads the event payloads and refuses malformed ones', () => {
+    expect(
+      readDesktopAgentEventPayload({chat_id: 't-1', event: {TextDelta: 'hi'}})
+    ).toEqual({chatId: 't-1', event: {TextDelta: 'hi'}});
+    expect(readDesktopAgentEventPayload({chat_id: 't-1'})).toBeNull();
+    expect(
+      readDesktopTurnFinishedPayload({chat_id: 't-1', outcome: {...OUTCOME}})
+    ).toMatchObject({chatId: 't-1'});
+    expect(
+      readDesktopTurnFinishedPayload({chat_id: 't-1', outcome: {}})
+    ).toBeNull();
+    expect(
+      readDesktopTurnFailedPayload({chat_id: 't-1', error: 'gone'})
+    ).toEqual({chatId: 't-1', error: 'gone'});
+    expect(readDesktopTurnFailedPayload({chat_id: 't-1'})).toBeNull();
+  });
+});
+
+describe('DesktopBridge chat session commands', () => {
+  it('sends the chat id and prompt to the session commands', async () => {
+    const invoke = vi.fn<DesktopInvoke>(async command => {
+      if (command === 'agent_session_start') return {...CHAT_STATE};
+      if (command === 'agent_session_send') {
+        return {receipt: 'ran', outcome: {...OUTCOME}};
+      }
+      if (command === 'agent_session_stop') return true;
+      return {...CHAT_STATE, phase: 'running'};
+    });
+    const bridge = new DesktopBridge(INFO, invoke);
+    await expect(bridge.agentSessionStart('t-1')).resolves.toMatchObject({
+      name: 'joseph-terminal-panel',
+    });
+    await expect(
+      bridge.agentSessionSend('t-1', 'hello')
+    ).resolves.toMatchObject({receipt: 'ran'});
+    await expect(bridge.agentSessionStop('t-1')).resolves.toBe(true);
+    await expect(bridge.agentSessionState('t-1')).resolves.toMatchObject({
+      phase: 'running',
+    });
+    expect(invoke.mock.calls).toEqual([
+      ['agent_session_start', {chatId: 't-1'}],
+      ['agent_session_send', {chatId: 't-1', prompt: 'hello'}],
+      ['agent_session_stop', {chatId: 't-1'}],
+      ['agent_session_state', {chatId: 't-1'}],
+    ]);
+  });
+
+  it('passes through a null state for a chat that never started', async () => {
+    const {bridge} = chatBridge(() => null);
+    await expect(bridge.agentSessionState('t-1')).resolves.toBeNull();
+  });
+
+  it('refuses malformed session answers and refused commands', async () => {
+    const malformed = chatBridge(() => ({...CHAT_STATE, phase: 'busy'}));
+    await expect(malformed.bridge.agentSessionStart('t-1')).rejects.toThrow(
+      'unexpected answer'
+    );
+    const badStop = chatBridge(() => 'yes');
+    await expect(badStop.bridge.agentSessionStop('t-1')).rejects.toThrow(
+      'unexpected answer'
+    );
+    const badReceipt = chatBridge(() => ({receipt: 'maybe'}));
+    await expect(
+      badReceipt.bridge.agentSessionSend('t-1', 'hi')
+    ).rejects.toThrow('unexpected answer');
+    const refused = chatBridge(() => {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- Tauri rejects with the command's error string.
+      throw 'agent_session_send is not allowed';
+    });
+    await expect(
+      refused.bridge.agentSessionSend('t-1', 'hi')
+    ).rejects.toMatchObject({
+      command: 'agent_session_send',
+      message: 'agent_session_send is not allowed',
+    });
+  });
+});
+
+describe('DesktopBridge.subscribeAgentChat', () => {
+  it('refuses honestly without the event API', async () => {
+    const bridge = new DesktopBridge(INFO, async () => null);
+    await expect(
+      bridge.subscribeAgentChat(() => undefined)
+    ).rejects.toBeInstanceOf(DesktopCommandError);
+  });
+
+  it('delivers parsed messages from the three channels and drops malformed frames', async () => {
+    const {bridge, listeners} = chatBridge(() => null);
+    const received: Array<[string, AgentChatMessage]> = [];
+    const dispose = await bridge.subscribeAgentChat((chatId, message) =>
+      received.push([chatId, message])
+    );
+    expect([...listeners.keys()]).toEqual([
+      AGENT_EVENT_CHANNEL,
+      AGENT_TURN_FINISHED_CHANNEL,
+      AGENT_TURN_FAILED_CHANNEL,
+    ]);
+    listeners.get(AGENT_EVENT_CHANNEL)?.({
+      chat_id: 't-1',
+      event: {TextDelta: 'hi'},
+    });
+    // A malformed frame is dropped rather than guessed.
+    listeners.get(AGENT_EVENT_CHANNEL)?.({chat_id: 't-1'});
+    listeners.get(AGENT_TURN_FINISHED_CHANNEL)?.({
+      chat_id: 't-1',
+      outcome: {...OUTCOME},
+    });
+    listeners.get(AGENT_TURN_FAILED_CHANNEL)?.({
+      chat_id: 't-1',
+      error: 'gone',
+    });
+    expect(received).toEqual([
+      ['t-1', {kind: 'event', event: {TextDelta: 'hi'}}],
+      ['t-1', {kind: 'turn-finished', outcome: {...OUTCOME}}],
+      ['t-1', {kind: 'turn-failed', error: 'gone'}],
+    ]);
+    dispose();
+    expect(listeners.size).toBe(0);
+  });
+
+  it('leaves no listeners behind when a subscription fails', async () => {
+    const listeners = new Map<string, (payload: unknown) => void>();
+    const events: DesktopEventApi = {
+      listen: async (channel, handler) => {
+        if (channel === AGENT_TURN_FINISHED_CHANNEL) {
+          throw new Error('ipc busy');
+        }
+        listeners.set(channel, handler);
+        return () => {
+          listeners.delete(channel);
+        };
+      },
+    };
+    const bridge = new DesktopBridge(INFO, async () => null, events);
+    await expect(bridge.subscribeAgentChat(() => undefined)).rejects.toThrow(
+      'ipc busy'
+    );
+    expect(listeners.size).toBe(0);
+  });
+
+  it('detects the event API and unwraps the Tauri event payload', async () => {
+    const rawHandlers: Array<(event: {payload?: unknown}) => void> = [];
+    const bridge = detectDesktopBridge({
+      __JOSEPH_DESKTOP__: INFO,
+      __TAURI__: {
+        core: {invoke: async () => null},
+        event: {
+          listen: async (
+            _channel: string,
+            handler: (event: {payload?: unknown}) => void
+          ) => {
+            rawHandlers.push(handler);
+            return () => undefined;
+          },
+        },
+      },
+    });
+    const received: AgentChatMessage[] = [];
+    const dispose = await bridge?.subscribeAgentChat((_chatId, message) =>
+      received.push(message)
+    );
+    expect(rawHandlers.length).toBe(3);
+    rawHandlers[0]?.({payload: {chat_id: 't-1', event: {TextDelta: 'hi'}}});
+    // An event object without a payload is dropped, not guessed.
+    rawHandlers[0]?.({});
+    expect(received).toEqual([{kind: 'event', event: {TextDelta: 'hi'}}]);
+    dispose?.();
   });
 });
