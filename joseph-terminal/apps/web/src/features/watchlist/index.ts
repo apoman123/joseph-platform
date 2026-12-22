@@ -15,6 +15,7 @@
  */
 
 import {createStore} from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import {createElement} from 'react';
 import type {
   WebFeature,
@@ -192,16 +193,28 @@ export const WATCHLIST_FEATURE: WebFeature = {
           instrumentArg(args) ?? ctx.selection.get().instrumentId;
         const list = book.active();
         if (!list) {
-          ctx.notifier.notify('Open a watchlist first.', 'warning');
+          ctx.notifier.notify(
+            translate('Open a watchlist first.', 'features-other'),
+            'warning'
+          );
           return;
         }
         if (instrumentsOf(list).includes(instrumentId)) {
-          ctx.notifier.notify(`${instrumentId} is already in ${list.name}.`);
+          ctx.notifier.notify(
+            translate(
+              '{{instrument}} is already in {{list}}.',
+              'features-other',
+              {instrument: instrumentId, list: list.name}
+            )
+          );
           return;
         }
         if (await book.add(instrumentId)) {
           ctx.notifier.notify(
-            `${instrumentId} added to ${list.name}.`,
+            translate('{{instrument}} added to {{list}}.', 'features-other', {
+              instrument: instrumentId,
+              list: list.name,
+            }),
             'success'
           );
         }
@@ -216,9 +229,21 @@ export const WATCHLIST_FEATURE: WebFeature = {
         const name = book.active()?.name ?? '';
         const outcome = await book.toggle(instrumentId);
         if (outcome === 'added') {
-          ctx.notifier.notify(`${instrumentId} added to ${name}.`, 'success');
+          ctx.notifier.notify(
+            translate('{{instrument}} added to {{list}}.', 'features-other', {
+              instrument: instrumentId,
+              list: name,
+            }),
+            'success'
+          );
         } else if (outcome === 'removed') {
-          ctx.notifier.notify(`${instrumentId} removed from ${name}.`);
+          ctx.notifier.notify(
+            translate(
+              '{{instrument}} removed from {{list}}.',
+              'features-other',
+              {instrument: instrumentId, list: name}
+            )
+          );
         }
       },
     });

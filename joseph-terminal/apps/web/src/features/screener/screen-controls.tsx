@@ -24,6 +24,7 @@ import {
   type Venue,
   type Watchlist,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {type Dispatch, type ReactNode, type SetStateAction} from 'react';
 import {MARKET_TYPES} from './screen-model';
 import styles from './screener.module.css';
@@ -64,13 +65,15 @@ export function SetupBar({
     <div className={styles.setups}>
       <select
         className="j-select"
-        aria-label="Saved screens"
+        aria-label={translate('Saved screens', 'features-other')}
         data-testid="screener-setup"
         value={active?.setup_id ?? ''}
         onChange={e => void loadSetup(e.target.value)}
       >
         <option value="">
-          {setups.length ? 'Load a saved screen' : 'No saved screens'}
+          {setups.length
+            ? translate('Load a saved screen', 'features-other')
+            : translate('No saved screens', 'features-other')}
         </option>
         {setups.map(setup => (
           <option key={setup.setup_id} value={setup.setup_id}>
@@ -80,9 +83,9 @@ export function SetupBar({
       </select>
       <input
         className="j-input"
-        aria-label="Screen name"
+        aria-label={translate('Screen name', 'features-other')}
         data-testid="screener-setup-name"
-        placeholder="Screen name…"
+        placeholder={translate('Screen name…', 'features-other')}
         maxLength={64}
         value={setupName}
         onChange={e => void setSetupName(e.target.value)}
@@ -92,10 +95,17 @@ export function SetupBar({
         className="j-btn j-btn--sm"
         data-testid="screener-setup-save"
         disabled={!active && !setupName.trim()}
-        title={active ? 'Save over the loaded screen (renames it too)' : ''}
+        title={
+          active
+            ? translate(
+                'Save over the loaded screen (renames it too)',
+                'features-other'
+              )
+            : ''
+        }
         onClick={() => void saveSetup(false)}
       >
-        Save
+        {translate('Save', 'features-other')}
       </button>
       <button
         type="button"
@@ -104,7 +114,7 @@ export function SetupBar({
         disabled={!setupName.trim()}
         onClick={() => void saveSetup(true)}
       >
-        Save as new
+        {translate('Save as new', 'features-other')}
       </button>
       {active && (
         <button
@@ -113,7 +123,7 @@ export function SetupBar({
           data-testid="screener-setup-delete"
           onClick={() => void deleteSetup()}
         >
-          Delete
+          {translate('Delete', 'features-other')}
         </button>
       )}
     </div>
@@ -150,10 +160,12 @@ export function UniverseFilters({
   return (
     <div className={styles.filters}>
       <label className="j-field">
-        <span className="j-label">Universe</span>
+        <span className="j-label">
+          {translate('Universe', 'features-other')}
+        </span>
         <select
           className="j-select"
-          aria-label="Universe"
+          aria-label={translate('Universe', 'features-other')}
           value={universe.kind}
           onChange={e => {
             const kind = e.target.value as ScreenUniverse['kind'];
@@ -177,17 +189,23 @@ export function UniverseFilters({
             }
           }}
         >
-          <option value="venue">Venue</option>
-          <option value="preset">Preset list</option>
-          <option value="watchlist">Watchlist</option>
+          <option value="venue">{translate('Venue', 'features-other')}</option>
+          <option value="preset">
+            {translate('Preset list', 'features-other')}
+          </option>
+          <option value="watchlist">
+            {translate('Watchlist', 'features-other')}
+          </option>
         </select>
       </label>
       {universe.kind === 'watchlist' && (
         <label className="j-field">
-          <span className="j-label">Watchlist</span>
+          <span className="j-label">
+            {translate('Watchlist', 'features-other')}
+          </span>
           <select
             className="j-select"
-            aria-label="Watchlist"
+            aria-label={translate('Watchlist', 'features-other')}
             value={universe.watchlist_id ?? ''}
             onChange={e =>
               void changeUniverse({
@@ -196,7 +214,11 @@ export function UniverseFilters({
               })
             }
           >
-            {!lists.length && <option value="">No watchlists</option>}
+            {!lists.length && (
+              <option value="">
+                {translate('No watchlists', 'features-other')}
+              </option>
+            )}
             {lists.map(list => (
               <option key={list.watchlist_id} value={list.watchlist_id}>
                 {list.name}
@@ -207,10 +229,12 @@ export function UniverseFilters({
       )}
       {universe.kind === 'preset' && (
         <label className="j-field">
-          <span className="j-label">Preset list</span>
+          <span className="j-label">
+            {translate('Preset list', 'features-other')}
+          </span>
           <select
             className="j-select"
-            aria-label="Preset list"
+            aria-label={translate('Preset list', 'features-other')}
             value={universe.preset_id ?? ''}
             onChange={e =>
               void changeUniverse({...universe, preset_id: e.target.value})
@@ -227,10 +251,12 @@ export function UniverseFilters({
       {universe.kind === 'venue' && (
         <>
           <label className="j-field">
-            <span className="j-label">Venue</span>
+            <span className="j-label">
+              {translate('Venue', 'features-other')}
+            </span>
             <select
               className="j-select"
-              aria-label="Venue"
+              aria-label={translate('Venue', 'features-other')}
               value={universe.venue ?? ''}
               onChange={e =>
                 void changeUniverse({
@@ -247,10 +273,12 @@ export function UniverseFilters({
             </select>
           </label>
           <label className="j-field">
-            <span className="j-label">Market</span>
+            <span className="j-label">
+              {translate('Market', 'features-other')}
+            </span>
             <select
               className="j-select"
-              aria-label="Market"
+              aria-label={translate('Market', 'features-other')}
               value={universe.market_type ?? ''}
               onChange={e =>
                 void changeUniverse({
@@ -261,16 +289,18 @@ export function UniverseFilters({
             >
               {MARKET_TYPES.map(t => (
                 <option key={t.value} value={t.value}>
-                  {t.label}
+                  {translate(t.label, 'features-other')}
                 </option>
               ))}
             </select>
           </label>
           <label className="j-field">
-            <span className="j-label">Search</span>
+            <span className="j-label">
+              {translate('Search', 'features-other')}
+            </span>
             <input
               className="j-input"
-              aria-label="Symbol search"
+              aria-label={translate('Symbol search', 'features-other')}
               maxLength={120}
               value={universe.query ?? ''}
               onChange={e =>
@@ -279,10 +309,12 @@ export function UniverseFilters({
             />
           </label>
           <label className="j-field">
-            <span className="j-label">Order</span>
+            <span className="j-label">
+              {translate('Order', 'features-other')}
+            </span>
             <select
               className="j-select"
-              aria-label="Order"
+              aria-label={translate('Order', 'features-other')}
               value={screen.order_by ?? 'symbol'}
               onChange={e =>
                 void setScreen({
@@ -291,18 +323,27 @@ export function UniverseFilters({
                 })
               }
             >
-              <option value="turnover">Most active first</option>
-              <option value="symbol">By symbol</option>
+              <option value="turnover">
+                {translate('Most active first', 'features-other')}
+              </option>
+              <option value="symbol">
+                {translate('By symbol', 'features-other')}
+              </option>
             </select>
           </label>
         </>
       )}
-      <label className="j-field" title="The most instruments evaluated">
-        <span className="j-label">Max symbols</span>
+      <label
+        className="j-field"
+        title={translate('The most instruments evaluated', 'features-other')}
+      >
+        <span className="j-label">
+          {translate('Max symbols', 'features-other')}
+        </span>
         <input
           className="j-input j-num"
           type="number"
-          aria-label="Max symbols"
+          aria-label={translate('Max symbols', 'features-other')}
           min={1}
           max={10000}
           value={screen.max_symbols ?? 500}

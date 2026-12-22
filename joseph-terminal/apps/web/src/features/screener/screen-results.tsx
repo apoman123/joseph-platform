@@ -20,6 +20,7 @@ import {
   type ScreenRow,
   type ScreenView,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {type ReactNode} from 'react';
 import {EmptyState, Notice} from '../trading/ui/primitives';
 import {columnIds, columnLabel} from './screen-model';
@@ -74,38 +75,56 @@ export function ResultsPanel({
   return (
     <>
       {job.error && (
-        <Notice tone="danger">The screen failed: {job.error}</Notice>
+        <Notice tone="danger">
+          {translate('The screen failed: {{error}}', 'features-other', {
+            error: job.error,
+          })}
+        </Notice>
       )}
       {current && (
         <div className={styles.progress} data-testid="screener-progress">
           <progress
             value={current.scanned ?? 0}
             max={Math.max(current.total ?? 0, 1)}
-            aria-label="Screen progress"
+            aria-label={translate('Screen progress', 'features-other')}
           />
           <span>
-            {current.status} · {current.scanned ?? 0}/{current.total ?? 0}{' '}
-            scanned of {current.universe_count ?? 0} ·{' '}
-            {(current.rows ?? []).length} rows · {current.excluded ?? 0}{' '}
-            filtered out · {(current.unavailable ?? []).length} unavailable
+            {translate(
+              '{{status}} · {{scanned}}/{{total}} scanned of {{universe}} · {{rows}} rows · {{excluded}} filtered out · {{unavailable}} unavailable',
+              'features-other',
+              {
+                status: current.status,
+                scanned: current.scanned ?? 0,
+                total: current.total ?? 0,
+                universe: current.universe_count ?? 0,
+                rows: (current.rows ?? []).length,
+                excluded: current.excluded ?? 0,
+                unavailable: (current.unavailable ?? []).length,
+              }
+            )}
             {(current.errors ?? []).length
-              ? ` · ${(current.errors ?? []).length} errors`
+              ? ` · ${translate('{{count}} errors', 'features-other', {
+                  count: (current.errors ?? []).length,
+                })}`
               : ''}
           </span>
           {current.error && <Notice tone="danger">{current.error}</Notice>}
         </div>
       )}
       {!current ? (
-        <EmptyState title="Build a screen">
-          Pick a universe, add indicator or script columns and filters on any
-          column, then scan. Screens run on the market engine; nothing is
-          inferred in the browser.
+        <EmptyState title={translate('Build a screen', 'features-other')}>
+          {translate(
+            'Pick a universe, add indicator or script columns and filters on any column, then scan. Screens run on the market engine; nothing is inferred in the browser.',
+            'features-other'
+          )}
         </EmptyState>
       ) : (
         <>
           <details className={styles.columnMenu}>
             <summary data-testid="screener-columns-menu">
-              Columns ({shownColumns.length} shown)
+              {translate('Columns ({{count}} shown)', 'features-other', {
+                count: shownColumns.length,
+              })}
             </summary>
             <div className={styles.columnList}>
               {columnIds(current.request).map(id => (
@@ -132,34 +151,51 @@ export function ResultsPanel({
           />
           {!job.running && rows.length === 0 && (
             <p className={styles.footnote}>
-              No instrument passed every filter.
+              {translate(
+                'No instrument passed every filter.',
+                'features-other'
+              )}
             </p>
           )}
           {failed.length > 0 && (
             <details className={styles.unavailable}>
               <summary>
-                {(current.unavailable ?? []).length} unavailable ·{' '}
-                {(current.errors ?? []).length} errors
+                {translate(
+                  '{{unavailable}} unavailable · {{errors}} errors',
+                  'features-other',
+                  {
+                    unavailable: (current.unavailable ?? []).length,
+                    errors: (current.errors ?? []).length,
+                  }
+                )}
               </summary>
               <ul className={styles.reasons}>
                 {(current.unavailable ?? []).map(row => (
                   <li key={`u-${row.instrument_id}`}>
-                    <strong>{row.instrument_id}</strong>: missing data —{' '}
-                    {row.error}
+                    <strong>{row.instrument_id}</strong>
+                    {': '}
+                    {translate('missing data — {{error}}', 'features-other', {
+                      error: row.error,
+                    })}
                   </li>
                 ))}
                 {(current.errors ?? []).map(row => (
                   <li key={`e-${row.instrument_id}`}>
-                    <strong>{row.instrument_id}</strong>: error — {row.error}
+                    <strong>{row.instrument_id}</strong>
+                    {': '}
+                    {translate('error — {{error}}', 'features-other', {
+                      error: row.error,
+                    })}
                   </li>
                 ))}
               </ul>
             </details>
           )}
           <p className={styles.footnote}>
-            Fixed columns come from daily bars; value columns from each script
-            on its own timeframe. Missing data is listed as unavailable, never
-            as a match.
+            {translate(
+              'Fixed columns come from daily bars; value columns from each script on its own timeframe. Missing data is listed as unavailable, never as a match.',
+              'features-other'
+            )}
           </p>
         </>
       )}

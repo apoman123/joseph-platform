@@ -20,6 +20,7 @@ import type {
   ScreenSourceOutputs,
   Timeframe,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useMemo, useState, type ReactNode} from 'react';
 import {ScriptInputs} from '../trading/ui/script-inputs';
 import {
@@ -90,16 +91,22 @@ export function ColumnPicker({
     <div
       className={styles.picker}
       role="dialog"
-      aria-label="Add a column"
+      aria-label={translate('Add a column', 'features-other')}
       data-testid="screener-picker"
     >
       <div className={styles.pickerHead}>
         <input
           className="j-input"
           type="search"
-          aria-label="Search indicators and scripts"
+          aria-label={translate(
+            'Search indicators and scripts',
+            'features-other'
+          )}
           data-testid="screener-column-search"
-          placeholder="Search indicators and scripts…"
+          placeholder={translate(
+            'Search indicators and scripts…',
+            'features-other'
+          )}
           value={query}
           autoFocus
           onChange={e => void setQuery(e.target.value)}
@@ -114,7 +121,7 @@ export function ColumnPicker({
           className="j-btn j-btn--sm j-btn--ghost"
           onClick={onClose}
         >
-          Close
+          {translate('Close', 'features-other')}
         </button>
       </div>
       <ul className={styles.pickerList}>
@@ -129,12 +136,16 @@ export function ColumnPicker({
             >
               <span>{source.title}</span>
               <span className={styles.hint}>
-                {source.group} · {source.kind}
+                {translate(source.group, 'features-other')} · {source.kind}
               </span>
             </button>
           </li>
         ))}
-        {!shown.length && <li className={styles.hint}>Nothing matches.</li>}
+        {!shown.length && (
+          <li className={styles.hint}>
+            {translate('Nothing matches.', 'features-other')}
+          </li>
+        )}
       </ul>
     </div>
   );
@@ -214,11 +225,15 @@ export function ColumnEditor({
       className={styles.condition}
       data-testid={`screener-column-${column.column_id}`}
     >
-      <legend className={styles.srOnly}>Column {index + 1}</legend>
+      <legend className={styles.srOnly}>
+        {translate('Column {{n}}', 'features-other', {n: index + 1})}
+      </legend>
       <div className={styles.conditionHead}>
         <input
           className="j-input"
-          aria-label={`Column ${index + 1} title`}
+          aria-label={translate('Column {{n}} title', 'features-other', {
+            n: index + 1,
+          })}
           placeholder={name}
           maxLength={64}
           value={column.title ?? ''}
@@ -226,7 +241,9 @@ export function ColumnEditor({
         />
         <select
           className="j-select"
-          aria-label={`Column ${index + 1} timeframe`}
+          aria-label={translate('Column {{n}} timeframe', 'features-other', {
+            n: index + 1,
+          })}
           value={column.tf ?? '1d'}
           onChange={e =>
             void onChange({...column, tf: e.target.value as Timeframe})
@@ -241,20 +258,29 @@ export function ColumnEditor({
         <button
           type="button"
           className="j-btn j-btn--sm j-btn--ghost"
-          aria-label={`Remove column ${index + 1}`}
+          aria-label={translate('Remove column {{n}}', 'features-other', {
+            n: index + 1,
+          })}
           onClick={onRemove}
         >
-          Remove
+          {translate('Remove', 'features-other')}
         </button>
       </div>
       <p className={styles.hint}>
         {column.column_id} · {outputs?.title ?? column.script_id}
-        {filter ? ' · its decision (1 passes, 0 fails)' : ''}
+        {filter
+          ? ` · ${translate(
+              'its decision (1 passes, 0 fails)',
+              'features-other'
+            )}`
+          : ''}
       </p>
       {!filter && (
         <select
           className="j-select"
-          aria-label={`Column ${index + 1} output`}
+          aria-label={translate('Column {{n}} output', 'features-other', {
+            n: index + 1,
+          })}
           value={output}
           onChange={e => {
             const value = e.target.value;
@@ -270,13 +296,17 @@ export function ColumnEditor({
             onChange(next);
           }}
         >
-          <option value="">First plot</option>
+          <option value="">{translate('First plot', 'features-other')}</option>
           {column.plot != null && !plots.includes(column.plot) && (
-            <option value={`plot:${column.plot}`}>Plot: {column.plot}</option>
+            <option value={`plot:${column.plot}`}>
+              {translate('Plot: {{name}}', 'features-other', {
+                name: column.plot,
+              })}
+            </option>
           )}
           {plots.map(plot => (
             <option key={`p-${plot}`} value={`plot:${plot}`}>
-              Plot: {plot}
+              {translate('Plot: {{name}}', 'features-other', {name: plot})}
             </option>
           ))}
           {[
@@ -286,7 +316,9 @@ export function ColumnEditor({
             ]),
           ].map(condition => (
             <option key={`a-${condition}`} value={`alert:${condition}`}>
-              Condition: {condition}
+              {translate('Condition: {{name}}', 'features-other', {
+                name: condition,
+              })}
             </option>
           ))}
         </select>
@@ -357,11 +389,13 @@ export function FilterEditor({
       className={styles.condition}
       data-testid={`screener-filter-${index}`}
     >
-      <legend className={styles.srOnly}>Filter {n}</legend>
+      <legend className={styles.srOnly}>
+        {translate('Filter {{n}}', 'features-other', {n})}
+      </legend>
       <div className={styles.filterRow}>
         <select
           className="j-select"
-          aria-label={`Filter ${n} column`}
+          aria-label={translate('Filter {{n}} column', 'features-other', {n})}
           value={rule.column}
           onChange={e => void onChange({...rule, column: e.target.value})}
         >
@@ -373,7 +407,7 @@ export function FilterEditor({
         </select>
         <select
           className="j-select"
-          aria-label={`Filter ${n} operator`}
+          aria-label={translate('Filter {{n}} operator', 'features-other', {n})}
           value={rule.op}
           onChange={e => {
             const op = e.target.value as ScreenFilter['op'];
@@ -392,14 +426,18 @@ export function FilterEditor({
         >
           {FILTER_OPS.map(op => (
             <option key={op.value} value={op.value}>
-              {op.label}
+              {translate(op.label, 'features-other')}
             </option>
           ))}
         </select>
         {!range && (
           <select
             className="j-select"
-            aria-label={`Filter ${n} compares with`}
+            aria-label={translate(
+              'Filter {{n}} compares with',
+              'features-other',
+              {n}
+            )}
             value={against}
             onChange={e => {
               const id = e.target.value;
@@ -410,7 +448,7 @@ export function FilterEditor({
               );
             }}
           >
-            <option value="">a value</option>
+            <option value="">{translate('a value', 'features-other')}</option>
             {columns
               .filter(column => column.id !== rule.column)
               .map(column => (
@@ -424,7 +462,7 @@ export function FilterEditor({
           <input
             className="j-input j-num"
             type="number"
-            aria-label={`Filter ${n} value`}
+            aria-label={translate('Filter {{n}} value', 'features-other', {n})}
             value={rule.value ?? ''}
             onChange={e =>
               void onChange({...rule, value: numberOf(e.target.value)})
@@ -435,7 +473,11 @@ export function FilterEditor({
           <input
             className="j-input j-num"
             type="number"
-            aria-label={`Filter ${n} upper value`}
+            aria-label={translate(
+              'Filter {{n}} upper value',
+              'features-other',
+              {n}
+            )}
             value={rule.value2 ?? ''}
             onChange={e =>
               void onChange({...rule, value2: numberOf(e.target.value)})
@@ -443,14 +485,26 @@ export function FilterEditor({
           />
         )}
         {cross && (
-          <label className="j-field" title="A cross on one of the last N bars">
-            <span className="j-label">Within bars</span>
+          <label
+            className="j-field"
+            title={translate(
+              'A cross on one of the last N bars',
+              'features-other'
+            )}
+          >
+            <span className="j-label">
+              {translate('Within bars', 'features-other')}
+            </span>
             <input
               className="j-input j-num"
               type="number"
               min={1}
               max={MAX_WITHIN}
-              aria-label={`Filter ${n} within bars`}
+              aria-label={translate(
+                'Filter {{n}} within bars',
+                'features-other',
+                {n}
+              )}
               value={rule.within ?? 1}
               onChange={e => {
                 const within = Math.floor(Number(e.target.value));
@@ -463,23 +517,30 @@ export function FilterEditor({
         )}
         <label
           className="j-check"
-          title="Leave out bars that are still forming"
+          title={translate(
+            'Leave out bars that are still forming',
+            'features-other'
+          )}
         >
           <input
             type="checkbox"
-            aria-label={`Filter ${n} closed bars only`}
+            aria-label={translate(
+              'Filter {{n}} closed bars only',
+              'features-other',
+              {n}
+            )}
             checked={rule.closed ?? false}
             onChange={e => void onChange({...rule, closed: e.target.checked})}
           />
-          Closed bars
+          {translate('Closed bars', 'features-other')}
         </label>
         <button
           type="button"
           className="j-btn j-btn--sm j-btn--ghost"
-          aria-label={`Remove filter ${n}`}
+          aria-label={translate('Remove filter {{n}}', 'features-other', {n})}
           onClick={onRemove}
         >
-          Remove
+          {translate('Remove', 'features-other')}
         </button>
       </div>
     </fieldset>

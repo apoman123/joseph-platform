@@ -1046,16 +1046,16 @@ export function policyNotes(policy: AgentAcpPolicy): readonly ExecutionNote[] {
     });
     notes.push({text: smartModeExplanation(), tone: 'info'});
   } else if (mode === 'smart') {
-    notes.push({text: 'Mode: smart.', tone: 'info'});
+    notes.push({text: translate('Mode: smart.', 'agent'), tone: 'info'});
     notes.push({text: smartModeExplanation(), tone: 'info'});
   } else if (mode === 'manual') {
-    notes.push({text: 'Mode: manual.', tone: 'info'});
+    notes.push({text: translate('Mode: manual.', 'agent'), tone: 'info'});
     notes.push({
       text: translate('Every flagged command asks here.', 'agent'),
       tone: 'info',
     });
   } else if (mode === 'off') {
-    notes.push({text: 'Mode: off.', tone: 'info'});
+    notes.push({text: translate('Mode: off.', 'agent'), tone: 'info'});
     notes.push({
       text: translate(
         'The recoverable approval layer is bypassed; the hard floors still apply.',

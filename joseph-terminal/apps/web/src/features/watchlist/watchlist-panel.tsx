@@ -29,6 +29,7 @@ import type {
   WatchlistSection,
 } from '@joseph/contracts';
 import type {WritableStore} from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import {
   ArrowDown,
   ArrowUp,
@@ -211,13 +212,25 @@ function FlagControl({
         className={`j-btn j-btn--ghost j-btn--sm j-btn--icon ${styles.flagButton}`}
         aria-label={
           color === null
-            ? `Flag ${instrumentId}`
-            : `Remove the ${color.label} flag from ${instrumentId}`
+            ? translate('Flag {{instrument}}', 'features-other', {
+                instrument: instrumentId,
+              })
+            : translate(
+                'Remove the {{color}} flag from {{instrument}}',
+                'features-other',
+                {
+                  color: translate(color.label, 'features-other'),
+                  instrument: instrumentId,
+                }
+              )
         }
         title={
           color === null
-            ? 'Choose a flag colour'
-            : 'Click to remove the flag; right-click the row for more'
+            ? translate('Choose a flag colour', 'features-other')
+            : translate(
+                'Click to remove the flag; right-click the row for more',
+                'features-other'
+              )
         }
         aria-haspopup="menu"
         aria-expanded={open}
@@ -240,7 +253,11 @@ function FlagControl({
         <div
           className={`j-menu ${styles.menu} ${styles.flagMenu}`}
           role="menu"
-          aria-label={`Flag colours for ${instrumentId}`}
+          aria-label={translate(
+            'Flag colours for {{instrument}}',
+            'features-other',
+            {instrument: instrumentId}
+          )}
           onClick={event => {
             event.stopPropagation();
             onClose();
@@ -265,7 +282,7 @@ function FlagControl({
                 fill="currentColor"
                 style={{color: entry.color}}
               />
-              {entry.label}
+              {translate(entry.label, 'features-other')}
             </button>
           ))}
           <button
@@ -276,7 +293,7 @@ function FlagControl({
             disabled={index === null}
             onClick={() => void onPick(null)}
           >
-            No flag
+            {translate('No flag', 'features-other')}
           </button>
         </div>
       )}
@@ -481,7 +498,7 @@ function NameEditor({
     <form className={styles.nameForm} onSubmit={submit}>
       <input
         className="j-input"
-        aria-label={NAME_LABELS[edit.kind]}
+        aria-label={translate(NAME_LABELS[edit.kind], 'features-other')}
         data-testid="watchlist-name-input"
         value={text}
         maxLength={64}
@@ -496,14 +513,14 @@ function NameEditor({
         className="j-btn j-btn--sm"
         data-testid="watchlist-name-save"
       >
-        Save
+        {translate('Save', 'features-other')}
       </button>
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--sm"
         onClick={onCancel}
       >
-        Cancel
+        {translate('Cancel', 'features-other')}
       </button>
     </form>
   );
@@ -604,9 +621,20 @@ export function WatchlistPanel({
     const name = active?.name ?? '';
     void book.toggle(instrumentId).then(outcome => {
       if (outcome === 'added') {
-        ctx.notifier.notify(`${instrumentId} added to ${name}.`, 'success');
+        ctx.notifier.notify(
+          translate('{{instrument}} added to {{list}}.', 'features-other', {
+            instrument: instrumentId,
+            list: name,
+          }),
+          'success'
+        );
       } else if (outcome === 'removed') {
-        ctx.notifier.notify(`${instrumentId} removed from ${name}.`);
+        ctx.notifier.notify(
+          translate('{{instrument}} removed from {{list}}.', 'features-other', {
+            instrument: instrumentId,
+            list: name,
+          })
+        );
       }
     });
   };
@@ -802,7 +830,11 @@ export function WatchlistPanel({
             <button
               type="button"
               className="j-btn j-btn--ghost j-btn--sm j-btn--icon"
-              aria-label={`Add ${id} to my list`}
+              aria-label={translate(
+                'Add {{instrument}} to my list',
+                'features-other',
+                {instrument: id}
+              )}
               disabled={mine.includes(id) || !active}
               onClick={e => {
                 // Row buttons must not also select the row.
@@ -817,7 +849,11 @@ export function WatchlistPanel({
               <button
                 type="button"
                 className="j-btn j-btn--ghost j-btn--sm j-btn--icon"
-                aria-label={`Move ${id} up`}
+                aria-label={translate(
+                  'Move {{instrument}} up',
+                  'features-other',
+                  {instrument: id}
+                )}
                 disabled={visible[0] === id || !manual}
                 onClick={e => {
                   e.stopPropagation();
@@ -829,7 +865,11 @@ export function WatchlistPanel({
               <button
                 type="button"
                 className="j-btn j-btn--ghost j-btn--sm j-btn--icon"
-                aria-label={`Move ${id} down`}
+                aria-label={translate(
+                  'Move {{instrument}} down',
+                  'features-other',
+                  {instrument: id}
+                )}
                 disabled={visible[visible.length - 1] === id || !manual}
                 onClick={e => {
                   e.stopPropagation();
@@ -842,7 +882,11 @@ export function WatchlistPanel({
                 <button
                   type="button"
                   className="j-btn j-btn--ghost j-btn--sm j-btn--icon"
-                  aria-label={`More actions for ${id}`}
+                  aria-label={translate(
+                    'More actions for {{instrument}}',
+                    'features-other',
+                    {instrument: id}
+                  )}
                   aria-haspopup="menu"
                   aria-expanded={rowMenu === id}
                   data-testid={`watch-row-menu-${id}`}
@@ -857,7 +901,11 @@ export function WatchlistPanel({
                   <div
                     className={`j-menu ${styles.menu}`}
                     role="menu"
-                    aria-label={`Actions for ${id}`}
+                    aria-label={translate(
+                      'Actions for {{instrument}}',
+                      'features-other',
+                      {instrument: id}
+                    )}
                     onClick={e => {
                       e.stopPropagation();
                       setRowMenu(null);
@@ -872,7 +920,7 @@ export function WatchlistPanel({
                       className="j-menu__item"
                       onClick={() => void ctx.select({instrumentId: id})}
                     >
-                      Open chart
+                      {translate('Open chart', 'features-other')}
                     </button>
                     <button
                       type="button"
@@ -880,7 +928,7 @@ export function WatchlistPanel({
                       className="j-menu__item"
                       onClick={() => void addAlert(id)}
                     >
-                      Add alert
+                      {translate('Add alert', 'features-other')}
                     </button>
                     <button
                       type="button"
@@ -892,7 +940,9 @@ export function WatchlistPanel({
                         setFlagMenu(id);
                       }}
                     >
-                      {flagIndex === null ? 'Flag…' : 'Change flag…'}
+                      {flagIndex === null
+                        ? translate('Flag…', 'features-other')
+                        : translate('Change flag…', 'features-other')}
                     </button>
                     {others.map(other => (
                       <button
@@ -912,7 +962,10 @@ export function WatchlistPanel({
                           )
                         }
                       >
-                        Move to {other.title || 'top'}
+                        {translate('Move to {{title}}', 'features-other', {
+                          title:
+                            other.title || translate('top', 'features-other'),
+                        })}
                       </button>
                     ))}
                     <button
@@ -921,7 +974,7 @@ export function WatchlistPanel({
                       className="j-menu__item"
                       onClick={() => void remove(id)}
                     >
-                      Remove
+                      {translate('Remove', 'features-other')}
                     </button>
                   </div>
                 )}
@@ -929,7 +982,11 @@ export function WatchlistPanel({
               <button
                 type="button"
                 className="j-btn j-btn--ghost j-btn--sm j-btn--icon"
-                aria-label={`Remove ${id} from watchlist`}
+                aria-label={translate(
+                  'Remove {{instrument}} from watchlist',
+                  'features-other',
+                  {instrument: id}
+                )}
                 onClick={e => {
                   e.stopPropagation();
                   remove(id);
@@ -945,12 +1002,17 @@ export function WatchlistPanel({
   };
 
   return (
-    <section className="j-panel" aria-label="Watchlist">
+    <section
+      className="j-panel"
+      aria-label={translate('Watchlist', 'features-other')}
+    >
       <header className="j-panel__header">
-        <h2>Watchlist</h2>
+        <h2>{translate('Watchlist', 'features-other')}</h2>
         <span className={styles.grow} />
         {ctx.clients.demo && (
-          <span className="j-badge j-badge--demo">Demo</span>
+          <span className="j-badge j-badge--demo">
+            {translate('Demo', 'features-other')}
+          </span>
         )}
         <span className={styles.menuAnchor}>
           <button
@@ -961,14 +1023,14 @@ export function WatchlistPanel({
             data-testid="watchlist-menu"
             onClick={() => void setListMenu(open => !open)}
           >
-            {active?.name ?? 'Lists'}
+            {active?.name ?? translate('Lists', 'features-other')}
             <ChevronDown size={12} aria-hidden="true" />
           </button>
           {listMenu && (
             <div
               className={`j-menu ${styles.menu}`}
               role="menu"
-              aria-label="Watchlist menu"
+              aria-label={translate('Watchlist menu', 'features-other')}
             >
               <button
                 type="button"
@@ -981,7 +1043,7 @@ export function WatchlistPanel({
                   )
                 }
               >
-                New list…
+                {translate('New list…', 'features-other')}
               </button>
               <button
                 type="button"
@@ -998,7 +1060,7 @@ export function WatchlistPanel({
                   )
                 }
               >
-                Rename list…
+                {translate('Rename list…', 'features-other')}
               </button>
               <button
                 type="button"
@@ -1012,7 +1074,7 @@ export function WatchlistPanel({
                   )
                 }
               >
-                Add section…
+                {translate('Add section…', 'features-other')}
               </button>
               <button
                 type="button"
@@ -1023,7 +1085,7 @@ export function WatchlistPanel({
                   void menuAction(() => void book.edit(clearSections))
                 }
               >
-                Clear list
+                {translate('Clear list', 'features-other')}
               </button>
               <button
                 type="button"
@@ -1033,7 +1095,7 @@ export function WatchlistPanel({
                 disabled={!active}
                 onClick={() => void menuAction(() => void book.remove())}
               >
-                Delete list
+                {translate('Delete list', 'features-other')}
               </button>
             </div>
           )}
@@ -1041,7 +1103,7 @@ export function WatchlistPanel({
         <button
           type="button"
           className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-          aria-label="Choose columns"
+          aria-label={translate('Choose columns', 'features-other')}
           aria-expanded={showColumns}
           data-testid="watch-columns"
           onClick={() => void setShowColumns(open => !open)}
@@ -1051,7 +1113,11 @@ export function WatchlistPanel({
       </header>
       <div className={`j-panel__body ${styles.body}`}>
         {state.lists.length > 0 && (
-          <div className={styles.strip} role="tablist" aria-label="Watchlists">
+          <div
+            className={styles.strip}
+            role="tablist"
+            aria-label={translate('Watchlists', 'features-other')}
+          >
             {state.lists.map(item => (
               <button
                 key={item.watchlist_id}
@@ -1080,15 +1146,23 @@ export function WatchlistPanel({
           />
         )}
         {state.error && (
-          <Notice tone="warning">Watchlists: {state.error}</Notice>
+          <Notice tone="warning">
+            {translate('Watchlists: {{error}}', 'features-other', {
+              error: state.error,
+            })}
+          </Notice>
         )}
-        <div className="j-segmented" role="group" aria-label="Watchlist source">
+        <div
+          className="j-segmented"
+          role="group"
+          aria-label={translate('Watchlist source', 'features-other')}
+        >
           <button
             type="button"
             aria-pressed={!qualifiedSource}
             onClick={() => void prefs.update(p => ({...p, source: 'mine'}))}
           >
-            My list
+            {translate('My list', 'features-other')}
           </button>
           <button
             type="button"
@@ -1098,14 +1172,23 @@ export function WatchlistPanel({
               void prefs.update(p => ({...p, source: 'qualified'}))
             }
           >
-            Qualified perpetuals
+            {translate('Qualified perpetuals', 'features-other')}
           </button>
         </div>
         {showColumns && (
-          <fieldset className={styles.columns} aria-label="Columns">
-            <legend className="j-label">Columns</legend>
+          <fieldset
+            className={styles.columns}
+            aria-label={translate('Columns', 'features-other')}
+          >
+            <legend className="j-label">
+              {translate('Columns', 'features-other')}
+            </legend>
             {WATCH_COLUMNS.map(column => (
-              <label key={column.id} className="j-check" title={column.title}>
+              <label
+                key={column.id}
+                className="j-check"
+                title={translate(column.title, 'features-other')}
+              >
                 <input
                   type="checkbox"
                   checked={view.columns.includes(column.id)}
@@ -1120,31 +1203,36 @@ export function WatchlistPanel({
                     })
                   }
                 />
-                {column.label}
+                {translate(column.label, 'features-other')}
               </label>
             ))}
           </fieldset>
         )}
         {qualifiedSource && (
           <p className={styles.hint}>
-            Exact-venue perpetuals that pass the built-in Liquidity
-            qualification filter, scanned on the market engine every five
-            minutes. Missing data is never counted as qualified.
+            {translate(
+              'Exact-venue perpetuals that pass the built-in Liquidity qualification filter, scanned on the market engine every five minutes. Missing data is never counted as qualified.',
+              'features-other'
+            )}
           </p>
         )}
         {qualified.error && qualifiedSource && (
           <Notice tone="danger">
-            Qualified list unavailable: {qualified.error}
+            {translate(
+              'Qualified list unavailable: {{error}}',
+              'features-other',
+              {error: qualified.error}
+            )}
           </Notice>
         )}
         <div className={styles.search} hidden={qualifiedSource || !active}>
           <label className="j-label" htmlFor="watchlist-search">
-            Add instrument
+            {translate('Add instrument', 'features-other')}
           </label>
           <input
             id="watchlist-search"
             className="j-input"
-            placeholder="Search BTC, ETH, SOL"
+            placeholder={translate('Search BTC, ETH, SOL', 'features-other')}
             value={query}
             autoComplete="off"
             onChange={e => void setQuery(e.target.value)}
@@ -1162,7 +1250,7 @@ export function WatchlistPanel({
             <ul
               className={styles.results}
               role="listbox"
-              aria-label="Search results"
+              aria-label={translate('Search results', 'features-other')}
             >
               {results.map(instrument => {
                 const held = mine.includes(instrument.instrument_id);
@@ -1181,7 +1269,11 @@ export function WatchlistPanel({
                         instrumentId={instrument.instrument_id}
                         showType
                       />
-                      {held && <span className="j-muted">Added</span>}
+                      {held && (
+                        <span className="j-muted">
+                          {translate('Added', 'features-other')}
+                        </span>
+                      )}
                       {/* An option holds no control of its own (a listbox
                           row is one target): the star is for the pointer,
                           Shift+Enter for the keyboard, like the symbol
@@ -1192,8 +1284,16 @@ export function WatchlistPanel({
                         data-starred={held}
                         title={
                           held
-                            ? `Remove ${instrument.instrument_id} from the watchlist`
-                            : `Add ${instrument.instrument_id} to the watchlist`
+                            ? translate(
+                                'Remove {{instrument}} from the watchlist',
+                                'features-other',
+                                {instrument: instrument.instrument_id}
+                              )
+                            : translate(
+                                'Add {{instrument}} to the watchlist',
+                                'features-other',
+                                {instrument: instrument.instrument_id}
+                              )
                         }
                         data-testid={`watch-star-${instrument.instrument_id}`}
                         onClick={event => {
@@ -1217,12 +1317,20 @@ export function WatchlistPanel({
         </div>
         {snapshots.error && (
           <Notice tone="warning">
-            Prices could not be refreshed: {snapshots.error}
+            {translate(
+              'Prices could not be refreshed: {{error}}',
+              'features-other',
+              {error: snapshots.error}
+            )}
           </Notice>
         )}
         {!qualifiedSource && !active ? (
           <EmptyState
-            title={state.loaded ? 'No watchlist' : 'Loading watchlists…'}
+            title={
+              state.loaded
+                ? translate('No watchlist', 'features-other')
+                : translate('Loading watchlists…', 'features-other')
+            }
           >
             {state.loaded && (
               <button
@@ -1230,26 +1338,37 @@ export function WatchlistPanel({
                 className="j-btn j-btn--sm"
                 onClick={() => void setEditing({kind: 'new', initial: ''})}
               >
-                New list
+                {translate('New list', 'features-other')}
               </button>
             )}
           </EmptyState>
         ) : list.length === 0 && (qualifiedSource || sections.length < 2) ? (
           qualifiedSource ? (
-            <EmptyState title="No qualified perpetuals">
+            <EmptyState
+              title={translate('No qualified perpetuals', 'features-other')}
+            >
               {qualified.loading
-                ? 'Scanning the perpetuals…'
-                : 'No perpetual passes the Liquidity qualification filter right now.'}
+                ? translate('Scanning the perpetuals…', 'features-other')
+                : translate(
+                    'No perpetual passes the Liquidity qualification filter right now.',
+                    'features-other'
+                  )}
             </EmptyState>
           ) : (
-            <EmptyState title="Your watchlist is empty">
-              Search above or star a result in the symbol search to add an
-              instrument from any venue. Each venue&apos;s contract is listed
-              separately.
+            <EmptyState
+              title={translate('Your watchlist is empty', 'features-other')}
+            >
+              {translate(
+                "Search above or star a result in the symbol search to add an instrument from any venue. Each venue's contract is listed separately.",
+                'features-other'
+              )}
             </EmptyState>
           )
         ) : (
-          <table className="j-table" aria-label="Watched instruments">
+          <table
+            className="j-table"
+            aria-label={translate('Watched instruments', 'features-other')}
+          >
             <thead>
               <tr>
                 <th aria-sort={ariaSort('symbol')}>
@@ -1258,14 +1377,14 @@ export function WatchlistPanel({
                     className={styles.sortable}
                     onClick={() => void sortBy('symbol')}
                   >
-                    Instrument
+                    {translate('Instrument', 'features-other')}
                   </button>
                 </th>
                 {columns.map(column => (
                   <th
                     key={column.id}
                     className={column.id === 'data' ? undefined : 'j-num'}
-                    title={column.title}
+                    title={translate(column.title, 'features-other')}
                     aria-sort={ariaSort(column.id)}
                   >
                     <button
@@ -1274,7 +1393,7 @@ export function WatchlistPanel({
                       data-testid={`watch-sort-${column.id}`}
                       onClick={() => void sortBy(column.id)}
                     >
-                      {column.label}
+                      {translate(column.label, 'features-other')}
                       {view.sort?.key === column.id
                         ? view.sort.dir === 'asc'
                           ? ' ▲'
@@ -1284,7 +1403,9 @@ export function WatchlistPanel({
                   </th>
                 ))}
                 <th>
-                  <span className={styles.srOnly}>Actions</span>
+                  <span className={styles.srOnly}>
+                    {translate('Actions', 'features-other')}
+                  </span>
                 </th>
               </tr>
             </thead>
@@ -1335,11 +1456,15 @@ export function WatchlistPanel({
           </table>
         )}
         <p className={styles.hint}>
-          Arrow keys move between rows, Enter opens the chart
           {manual
-            ? ', Alt+arrows reorder, Delete removes; drag rows to reorder or move them to a section'
-            : ''}
-          . Click a column to sort; click it again to return to your order.
+            ? translate(
+                'Arrow keys move between rows, Enter opens the chart, Alt+arrows reorder, Delete removes; drag rows to reorder or move them to a section. Click a column to sort; click it again to return to your order.',
+                'features-other'
+              )
+            : translate(
+                'Arrow keys move between rows, Enter opens the chart. Click a column to sort; click it again to return to your order.',
+                'features-other'
+              )}
         </p>
       </div>
     </section>
@@ -1371,7 +1496,7 @@ function SectionHeading({
   onDragOver: (event: DragEvent) => void;
   onDrop: (event: DragEvent) => void;
 }): ReactNode {
-  const title = section.title || 'Top';
+  const title = section.title || translate('Top', 'features-other');
   return (
     <tr
       className={styles.sectionRow}
@@ -1399,16 +1524,24 @@ function SectionHeading({
           <button
             type="button"
             className="j-btn j-btn--ghost j-btn--sm"
-            aria-label={`Rename section ${title}`}
+            aria-label={translate(
+              'Rename section {{title}}',
+              'features-other',
+              {title}
+            )}
             onClick={onRename}
           >
-            Rename
+            {translate('Rename', 'features-other')}
           </button>
           {canRemove && (
             <button
               type="button"
               className="j-btn j-btn--ghost j-btn--sm j-btn--icon"
-              aria-label={`Remove section ${title}`}
+              aria-label={translate(
+                'Remove section {{title}}',
+                'features-other',
+                {title}
+              )}
               onClick={onRemove}
             >
               <X size={12} aria-hidden="true" />

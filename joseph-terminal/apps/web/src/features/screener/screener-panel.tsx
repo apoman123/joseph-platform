@@ -29,6 +29,7 @@ import {
   type Watchlist,
   type JsonValue,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {
   useCallback,
   useEffect,
@@ -137,7 +138,10 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
             script_id: script.script_id,
             title: script.title,
             kind: script.kind,
-            group: script.origin === 'plugin' ? 'Plugin' : 'Built-in',
+            group:
+              script.origin === 'plugin'
+                ? translate('Plugin', 'features-other')
+                : translate('Built-in', 'features-other'),
             description: script.description,
           })),
         ...mine.scripts
@@ -148,7 +152,9 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
             title: script.name,
             kind: script.kind,
             group:
-              script.language === 'pine' ? 'My Pine scripts' : 'My scripts',
+              script.language === 'pine'
+                ? translate('My Pine scripts', 'features-other')
+                : translate('My scripts', 'features-other'),
             description: script.description ?? '',
           })),
       ]);
@@ -305,7 +311,15 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
     const script = pineScripts.find(row => row.script_id === scriptId);
     const found = await loadOutputs(scriptId, script?.version);
     if (!found) {
-      setNotice(`The outputs of ${scriptId} could not be read`);
+      setNotice(
+        translate(
+          'The outputs of {{script}} could not be read',
+          'features-other',
+          {
+            script: scriptId,
+          }
+        )
+      );
       return;
     }
     change({...screen, columns: pineColumns(found, tf, inputs)});
@@ -388,9 +402,15 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
       setActive(saved);
       setSetupName(saved.name);
       await reloadSetups();
-      setNotice(`Saved “${saved.name}”`);
+      setNotice(
+        translate('Saved “{{name}}”', 'features-other', {name: saved.name})
+      );
     } catch (err) {
-      setNotice(`The setup could not be saved: ${errorMessage(err)}`);
+      setNotice(
+        translate('The setup could not be saved: {{error}}', 'features-other', {
+          error: errorMessage(err),
+        })
+      );
     }
   }
 
@@ -403,19 +423,30 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
       setSetupName('');
       await reloadSetups();
     } catch (err) {
-      setNotice(`The setup could not be deleted: ${errorMessage(err)}`);
+      setNotice(
+        translate(
+          'The setup could not be deleted: {{error}}',
+          'features-other',
+          {error: errorMessage(err)}
+        )
+      );
     }
   }
 
   const current = job.job;
   const failed = [...(current?.unavailable ?? []), ...(current?.errors ?? [])];
   return (
-    <section className="j-panel" aria-label="Screener">
+    <section
+      className="j-panel"
+      aria-label={translate('Screener', 'features-other')}
+    >
       <header className="j-panel__header">
-        <h2>Screener</h2>
+        <h2>{translate('Screener', 'features-other')}</h2>
         <span className={styles.grow} />
         {ctx.clients.demo && (
-          <span className="j-badge j-badge--demo">Demo</span>
+          <span className="j-badge j-badge--demo">
+            {translate('Demo', 'features-other')}
+          </span>
         )}
       </header>
       <div className={`j-panel__body ${styles.body}`}>
@@ -431,10 +462,18 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
         {notice && <Notice>{notice}</Notice>}
         {loadError && (
           <Notice tone="danger">
-            Saved screens could not be loaded: {loadError}
+            {translate(
+              'Saved screens could not be loaded: {{error}}',
+              'features-other',
+              {error: loadError}
+            )}
           </Notice>
         )}
-        <div className={styles.modes} role="group" aria-label="Screener mode">
+        <div
+          className={styles.modes}
+          role="group"
+          aria-label={translate('Screener mode', 'features-other')}
+        >
           <button
             type="button"
             className="j-btn j-btn--sm"
@@ -442,7 +481,7 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
             data-testid="screener-mode-standard"
             onClick={() => void switchMode('standard')}
           >
-            Screener
+            {translate('Screener', 'features-other')}
           </button>
           <button
             type="button"
@@ -451,7 +490,7 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
             data-testid="screener-mode-pine"
             onClick={() => void switchMode('pine')}
           >
-            Pine Screener
+            {translate('Pine Screener', 'features-other')}
           </button>
         </div>
         <UniverseFilters
@@ -462,7 +501,10 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
           presets={presets}
         />
         {mode === 'standard' ? (
-          <div className={styles.conditions} aria-label="Columns">
+          <div
+            className={styles.conditions}
+            aria-label={translate('Columns', 'features-other')}
+          >
             {(screen.columns ?? []).map((column, index) => (
               <ColumnEditor
                 key={column.column_id}
@@ -504,26 +546,37 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
                 disabled={(screen.columns ?? []).length >= MAX_COLUMNS}
                 onClick={() => void setPicking(true)}
               >
-                Add column ({(screen.columns ?? []).length}/{MAX_COLUMNS})
+                {translate('Add column ({{count}}/{{max}})', 'features-other', {
+                  count: (screen.columns ?? []).length,
+                  max: MAX_COLUMNS,
+                })}
               </button>
             )}
           </div>
         ) : (
-          <div className={styles.conditions} aria-label="Pine Screener">
+          <div
+            className={styles.conditions}
+            aria-label={translate('Pine Screener', 'features-other')}
+          >
             <div className={styles.filters}>
               <label className="j-field">
-                <span className="j-label">Pine indicator</span>
+                <span className="j-label">
+                  {translate('Pine indicator', 'features-other')}
+                </span>
                 <select
                   className="j-select"
-                  aria-label="Pine indicator"
+                  aria-label={translate('Pine indicator', 'features-other')}
                   data-testid="screener-pine-script"
                   value={pineColumn?.script_id ?? ''}
                   onChange={e => void pickPine(e.target.value, pineTf)}
                 >
                   <option value="">
                     {pineScripts.length
-                      ? 'Pick a saved Pine indicator'
-                      : 'No saved Pine indicators'}
+                      ? translate(
+                          'Pick a saved Pine indicator',
+                          'features-other'
+                        )
+                      : translate('No saved Pine indicators', 'features-other')}
                   </option>
                   {pineScripts.map(script => (
                     <option key={script.script_id} value={script.script_id}>
@@ -533,10 +586,12 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
                 </select>
               </label>
               <label className="j-field">
-                <span className="j-label">Timeframe</span>
+                <span className="j-label">
+                  {translate('Timeframe', 'features-other')}
+                </span>
                 <select
                   className="j-select"
-                  aria-label="Pine timeframe"
+                  aria-label={translate('Pine timeframe', 'features-other')}
                   value={pineColumn?.tf ?? pineTf}
                   onChange={e => {
                     const tf = e.target.value as Timeframe;
@@ -577,16 +632,23 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
                   />
                 </div>
                 <p className={styles.hint} data-testid="screener-pine-columns">
-                  Columns:{' '}
+                  {translate('Columns:', 'features-other')}{' '}
                   {(screen.columns ?? [])
                     .map(column => column.title || column.column_id)
-                    .join(', ') || 'none (no plot shows in the Pine Screener)'}
+                    .join(', ') ||
+                    translate(
+                      'none (no plot shows in the Pine Screener)',
+                      'features-other'
+                    )}
                 </p>
               </>
             )}
           </div>
         )}
-        <div className={styles.conditions} aria-label="Filters">
+        <div
+          className={styles.conditions}
+          aria-label={translate('Filters', 'features-other')}
+        >
           {(screen.filters ?? []).map((rule, index) => (
             <FilterEditor
               key={index}
@@ -626,7 +688,7 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
                 change({...screen, filters: [...(screen.filters ?? []), rule]});
               }}
             >
-              Add filter
+              {translate('Add filter', 'features-other')}
             </button>
             <span className={styles.grow} />
             {job.running ? (
@@ -636,7 +698,7 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
                 data-testid="screener-cancel"
                 onClick={() => void job.cancel()}
               >
-                Cancel screen
+                {translate('Cancel screen', 'features-other')}
               </button>
             ) : (
               <>
@@ -647,7 +709,9 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
                     data-testid="screener-retry"
                     onClick={() => void job.retry()}
                   >
-                    Retry failed ({failed.length})
+                    {translate('Retry failed ({{count}})', 'features-other', {
+                      count: failed.length,
+                    })}
                   </button>
                 )}
                 <button
@@ -656,7 +720,7 @@ export function ScreenerPanel({ctx}: ScreenerPanelProps): ReactNode {
                   data-testid="screener-run"
                   onClick={() => void job.start(screen)}
                 >
-                  Scan
+                  {translate('Scan', 'features-other')}
                 </button>
               </>
             )}

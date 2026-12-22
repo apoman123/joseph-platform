@@ -25,6 +25,7 @@ import type {
   OrderPreview,
   Position,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useEffect, useState, type ReactNode} from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {errorMessage} from '../trading/ui/hooks';
@@ -74,7 +75,10 @@ export function stepOf(value: string): string {
  */
 function PreviewChecks({preview}: {preview: OrderPreview}): ReactNode {
   return (
-    <ul className={styles.checks} aria-label="Risk checks">
+    <ul
+      className={styles.checks}
+      aria-label={translate('Risk checks', 'features-other')}
+    >
       {preview.risk.checks.map(check => (
         <li key={check.check}>
           <span
@@ -153,8 +157,14 @@ function CloseDialog({
       );
       ctx.notifier.notify(
         result.orders.length
-          ? 'Close sent as a reduce-only order. The position updates when the venue fills it.'
-          : 'The close was blocked by risk checks.',
+          ? translate(
+              'Close sent as a reduce-only order. The position updates when the venue fills it.',
+              'features-other'
+            )
+          : translate(
+              'The close was blocked by risk checks.',
+              'features-other'
+            ),
         result.orders.length ? 'success' : 'error'
       );
       void runtime.refresh();
@@ -168,8 +178,12 @@ function CloseDialog({
   const summary = 'error' in plan ? plan.error : plan.summary;
   return (
     <ConfirmDialog
-      title="Close position"
-      confirmLabel={'error' in plan ? 'Close position' : summary}
+      title={translate('Close position', 'features-other')}
+      confirmLabel={
+        'error' in plan
+          ? translate('Close position', 'features-other')
+          : summary
+      }
       tone="ask"
       busy={busy}
       confirmDisabled={!preview?.allowed}
@@ -180,7 +194,11 @@ function CloseDialog({
         <InstrumentLabel instrumentId={position.instrument_id} />{' '}
         <SideText side={position.side} /> {position.quantity_base}
       </p>
-      <div className="j-segmented" role="group" aria-label="Amount to close">
+      <div
+        className="j-segmented"
+        role="group"
+        aria-label={translate('Amount to close', 'features-other')}
+      >
         {[
           ['0.25', '25%'],
           ['0.5', '50%'],
@@ -198,8 +216,10 @@ function CloseDialog({
         ))}
       </div>
       <p className="j-muted">
-        Reduce-only market order. It can only shrink this position, never flip
-        it.
+        {translate(
+          'Reduce-only market order. It can only shrink this position, never flip it.',
+          'features-other'
+        )}
       </p>
       {preview && <PreviewChecks preview={preview} />}
       {error && <Notice tone="danger">{error}</Notice>}
@@ -301,10 +321,15 @@ function ReverseDialog({
         setPlan({
           ...plan,
           step: 'DONE',
-          message:
+          message: translate(
             'Both steps were sent. Check Orders and Positions for the venue state.',
+            'features-other'
+          ),
         });
-        ctx.notifier.notify('Reverse completed in two steps.', 'success');
+        ctx.notifier.notify(
+          translate('Reverse completed in two steps.', 'features-other'),
+          'success'
+        );
       }
       void runtime.refresh();
     } catch (err) {
@@ -316,15 +341,21 @@ function ReverseDialog({
   const oppositeSide = position.side === 'long' ? 'short' : 'long';
   const label =
     plan?.step === 'CLOSE'
-      ? `Step 1: close ${position.side} ${position.quantity_base}`
+      ? translate('Step 1: close {{side}} {{quantity}}', 'features-other', {
+          side: position.side,
+          quantity: position.quantity_base,
+        })
       : plan?.step === 'OPEN'
-        ? `Step 2: open ${oppositeSide} ${plan.quantity}`
+        ? translate('Step 2: open {{side}} {{quantity}}', 'features-other', {
+            side: oppositeSide,
+            quantity: plan.quantity,
+          })
         : plan?.step === 'DONE'
-          ? 'Done'
-          : 'Waiting for flat';
+          ? translate('Done', 'features-other')
+          : translate('Waiting for flat', 'features-other');
   return (
     <ConfirmDialog
-      title="Reverse position"
+      title={translate('Reverse position', 'features-other')}
       confirmLabel={label}
       tone={
         plan?.step === 'OPEN'
@@ -348,8 +379,10 @@ function ReverseDialog({
       </p>
       <p data-testid="reverse-step">{plan?.message}</p>
       <p className="j-muted">
-        Venues do not reverse atomically, so the opposite order is only offered
-        after the position is confirmed flat.
+        {translate(
+          'Venues do not reverse atomically, so the opposite order is only offered after the position is confirmed flat.',
+          'features-other'
+        )}
       </p>
       {preview && plan?.step !== 'DONE' && <PreviewChecks preview={preview} />}
       {error && <Notice tone="danger">{error}</Notice>}
@@ -370,28 +403,43 @@ export function PositionsView({ctx, runtime}: PositionsViewProps): ReactNode {
     <div className={styles.view}>
       {state.error && (
         <Notice tone="danger">
-          Positions could not be refreshed: {state.error}
+          {translate(
+            'Positions could not be refreshed: {{error}}',
+            'features-other',
+            {error: state.error}
+          )}
         </Notice>
       )}
       {state.loaded && state.positions.length === 0 ? (
-        <EmptyState title="No open positions">
-          Filled orders open positions here, with entry, mark and unrealized
-          PnL.
+        <EmptyState title={translate('No open positions', 'features-other')}>
+          {translate(
+            'Filled orders open positions here, with entry, mark and unrealized PnL.',
+            'features-other'
+          )}
         </EmptyState>
       ) : (
-        <table className="j-table" aria-label="Positions">
+        <table
+          className="j-table"
+          aria-label={translate('Positions', 'features-other')}
+        >
           <thead>
             <tr>
-              <th>Instrument</th>
-              <th>Side</th>
-              <th className="j-num">Qty</th>
-              <th className="j-num">Entry</th>
-              <th className="j-num">Mark</th>
-              <th className="j-num">Unrealized</th>
-              <th className="j-num">Liq. (est.)</th>
-              <th>Mode</th>
+              <th>{translate('Instrument', 'features-other')}</th>
+              <th>{translate('Side', 'features-other')}</th>
+              <th className="j-num">{translate('Qty', 'features-other')}</th>
+              <th className="j-num">{translate('Entry', 'features-other')}</th>
+              <th className="j-num">{translate('Mark', 'features-other')}</th>
+              <th className="j-num">
+                {translate('Unrealized', 'features-other')}
+              </th>
+              <th className="j-num">
+                {translate('Liq. (est.)', 'features-other')}
+              </th>
+              <th>{translate('Mode', 'features-other')}</th>
               <th>
-                <span className={styles.srOnly}>Actions</span>
+                <span className={styles.srOnly}>
+                  {translate('Actions', 'features-other')}
+                </span>
               </th>
             </tr>
           </thead>
@@ -405,7 +453,10 @@ export function PositionsView({ctx, runtime}: PositionsViewProps): ReactNode {
                 <td>
                   <InstrumentLabel instrumentId={position.instrument_id} />
                   {position.stale && (
-                    <span className="j-badge j-badge--stale"> stale</span>
+                    <span className="j-badge j-badge--stale">
+                      {' '}
+                      {translate('stale', 'features-other')}
+                    </span>
                   )}
                 </td>
                 <td>
@@ -429,14 +480,14 @@ export function PositionsView({ctx, runtime}: PositionsViewProps): ReactNode {
                     className="j-btn j-btn--sm"
                     onClick={() => void setClosing(position)}
                   >
-                    Close
+                    {translate('Close', 'features-other')}
                   </button>
                   <button
                     type="button"
                     className="j-btn j-btn--sm j-btn--ghost"
                     onClick={() => void setReversing(position)}
                   >
-                    Reverse
+                    {translate('Reverse', 'features-other')}
                   </button>
                 </td>
               </tr>

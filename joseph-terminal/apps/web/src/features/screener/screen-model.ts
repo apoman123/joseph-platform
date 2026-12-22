@@ -23,7 +23,7 @@ import type {
   Timeframe,
   Venue,
 } from '@joseph/contracts';
-import {getActiveIntlTag} from '@joseph/i18n';
+import {getActiveIntlTag, translate} from '@joseph/i18n';
 
 /** Fixed metric column ids, in display order. */
 export const FIXED_COLUMNS = [
@@ -180,7 +180,7 @@ export function columnLabel(
   pins: readonly ScreenColumnPin[] = []
 ): string {
   const fixed = FIXED_LABELS[id];
-  if (fixed) return fixed;
+  if (fixed) return translate(fixed, 'features-other');
   const column = (screen.columns ?? []).find(c => c.column_id === id);
   if (!column) return id;
   return valueLabel(

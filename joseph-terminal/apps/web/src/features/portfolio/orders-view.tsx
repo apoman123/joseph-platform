@@ -19,6 +19,7 @@ import {
   orderTypeName,
 } from '@joseph/chart-trading';
 import type {Order} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {Fragment, useState, type ReactNode} from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {errorMessage} from '../trading/ui/hooks';
@@ -83,7 +84,10 @@ export function OrdersView({ctx, runtime, mode}: OrdersViewProps): ReactNode {
     try {
       await ctx.clients.execution.cancelOrder(order.order_id);
       ctx.notifier.notify(
-        'Cancel requested. The order is canceled once the venue confirms.',
+        translate(
+          'Cancel requested. The order is canceled once the venue confirms.',
+          'features-other'
+        ),
         'info'
       );
       setPending(null);
@@ -97,11 +101,21 @@ export function OrdersView({ctx, runtime, mode}: OrdersViewProps): ReactNode {
   if (state.loaded && orders.length === 0) {
     return (
       <EmptyState
-        title={mode === 'open' ? 'No open orders' : 'No finished orders yet'}
+        title={
+          mode === 'open'
+            ? translate('No open orders', 'features-other')
+            : translate('No finished orders yet', 'features-other')
+        }
       >
         {mode === 'open'
-          ? 'Orders you place from the ticket or the chart appear here with their venue state.'
-          : 'Filled, canceled and rejected orders are listed here.'}
+          ? translate(
+              'Orders you place from the ticket or the chart appear here with their venue state.',
+              'features-other'
+            )
+          : translate(
+              'Filled, canceled and rejected orders are listed here.',
+              'features-other'
+            )}
       </EmptyState>
     );
   }
@@ -109,28 +123,38 @@ export function OrdersView({ctx, runtime, mode}: OrdersViewProps): ReactNode {
     <div className={styles.view}>
       {state.error && (
         <Notice tone="danger">
-          Orders could not be refreshed: {state.error}
+          {translate(
+            'Orders could not be refreshed: {{error}}',
+            'features-other',
+            {error: state.error}
+          )}
         </Notice>
       )}
       {error && <Notice tone="danger">{error}</Notice>}
       <table
         className="j-table"
-        aria-label={mode === 'open' ? 'Open orders' : 'Order history'}
+        aria-label={
+          mode === 'open'
+            ? translate('Open orders', 'features-other')
+            : translate('Order history', 'features-other')
+        }
       >
         <thead>
           <tr>
-            <th>Created</th>
-            <th>Instrument</th>
-            <th>Side</th>
-            <th>Type</th>
-            <th className="j-num">Qty</th>
-            <th className="j-num">Filled</th>
-            <th className="j-num">Price</th>
-            <th>State</th>
-            <th>Mode</th>
+            <th>{translate('Created', 'features-other')}</th>
+            <th>{translate('Instrument', 'features-other')}</th>
+            <th>{translate('Side', 'features-other')}</th>
+            <th>{translate('Type', 'features-other')}</th>
+            <th className="j-num">{translate('Qty', 'features-other')}</th>
+            <th className="j-num">{translate('Filled', 'features-other')}</th>
+            <th className="j-num">{translate('Price', 'features-other')}</th>
+            <th>{translate('State', 'features-other')}</th>
+            <th>{translate('Mode', 'features-other')}</th>
             {mode === 'open' && (
               <th>
-                <span className={styles.srOnly}>Actions</span>
+                <span className={styles.srOnly}>
+                  {translate('Actions', 'features-other')}
+                </span>
               </th>
             )}
           </tr>
@@ -195,7 +219,7 @@ export function OrdersView({ctx, runtime, mode}: OrdersViewProps): ReactNode {
                         title={guard.reason ?? undefined}
                         onClick={() => void setPending(order)}
                       >
-                        Cancel
+                        {translate('Cancel', 'features-other')}
                       </button>
                     </td>
                   )}
@@ -212,8 +236,10 @@ export function OrdersView({ctx, runtime, mode}: OrdersViewProps): ReactNode {
       </table>
       {pending && (
         <ConfirmDialog
-          title="Cancel this order?"
-          confirmLabel={`Cancel ${describeOrder(pending)}`}
+          title={translate('Cancel this order?', 'features-other')}
+          confirmLabel={translate('Cancel {{order}}', 'features-other', {
+            order: describeOrder(pending),
+          })}
           tone="ask"
           busy={busy}
           onCancel={() => void setPending(null)}
@@ -224,8 +250,10 @@ export function OrdersView({ctx, runtime, mode}: OrdersViewProps): ReactNode {
             {describeOrder(pending)}.
           </p>
           <p>
-            Canceling does not undo fills that already happened. The venue
-            decides the final state.
+            {translate(
+              'Canceling does not undo fills that already happened. The venue decides the final state.',
+              'features-other'
+            )}
           </p>
         </ConfirmDialog>
       )}

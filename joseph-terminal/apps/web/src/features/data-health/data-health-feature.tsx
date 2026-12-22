@@ -11,6 +11,8 @@
 
 import type {VenueStatus} from '@joseph/contracts';
 import type {ReadableStore} from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
+import {useTranslation} from 'react-i18next';
 import {useStore, type WebFeature} from '../../shell/react-bindings';
 import {formatAge, formatUtcTime} from '../../shell/format';
 import {createLazyStore} from '../shell/lazy-store';
@@ -164,15 +166,31 @@ export function visibleFeedState(status: VenueStatus): string {
  * @return Short market coverage shown in the health table.
  */
 function coverageFor(name: string): string {
-  if (name === 'CCXT') return 'Crypto and RWA perpetuals · 5 exchanges';
-  if (name.startsWith('Deriv')) {
-    return 'FX, commodities, indices and crypto reference quotes';
+  if (name === 'CCXT') {
+    return translate(
+      'Crypto and RWA perpetuals · 5 exchanges',
+      'features-other'
+    );
   }
-  if (name.includes('public API')) return 'Exchange markets · public source';
-  if (name === 'Fugle') return 'Taiwan stocks and ETFs';
-  if (name === 'Alpaca IEX') return 'US stocks and ETFs';
-  if (name.startsWith('U.S. Treasury')) return 'US Treasury rates';
-  return 'Demo instruments';
+  if (name.startsWith('Deriv')) {
+    return translate(
+      'FX, commodities, indices and crypto reference quotes',
+      'features-other'
+    );
+  }
+  if (name.includes('public API')) {
+    return translate('Exchange markets · public source', 'features-other');
+  }
+  if (name === 'Fugle') {
+    return translate('Taiwan stocks and ETFs', 'features-other');
+  }
+  if (name === 'Alpaca IEX') {
+    return translate('US stocks and ETFs', 'features-other');
+  }
+  if (name.startsWith('U.S. Treasury')) {
+    return translate('US Treasury rates', 'features-other');
+  }
+  return translate('Demo instruments', 'features-other');
 }
 
 /**
@@ -223,7 +241,9 @@ export function dataHealthFeature(): WebFeature {
                   void set({
                     venues: null,
                     error:
-                      error instanceof Error ? error.message : 'Request failed',
+                      error instanceof Error
+                        ? error.message
+                        : translate('Request failed', 'features-other'),
                   })
               );
           void load();
@@ -241,14 +261,17 @@ export function dataHealthFeature(): WebFeature {
        *     failed.
        */
       function DataHealthPanel() {
+        const {t} = useTranslation('features-other');
         const {venues, error} = useStore(data);
         if (error) {
           return (
             <div className="j-empty" role="alert">
-              <strong>Venue status is unavailable</strong>
+              <strong>{t('Venue status is unavailable')}</strong>
               <p>
-                {error}. Check that the market engine is running and reachable
-                from this browser.
+                {t(
+                  '{{error}}. Check that the market engine is running and reachable from this browser.',
+                  {error}
+                )}
               </p>
             </div>
           );
@@ -256,27 +279,27 @@ export function dataHealthFeature(): WebFeature {
         if (!venues) {
           return (
             <p className="j-muted" style={{padding: 12}}>
-              Loading venue status…
+              {t('Loading venue status…')}
             </p>
           );
         }
         const now = Date.now();
         const feeds = groupedFeeds(venues);
         return (
-          <table className="j-table" aria-label="Venue data health">
+          <table className="j-table" aria-label={t('Venue data health')}>
             <thead>
               <tr>
-                <th>Markets</th>
-                <th>Data feed</th>
-                <th>Feed</th>
-                <th>Transport</th>
-                <th>Health</th>
-                <th className="j-num">Lag</th>
-                <th className="j-num">Reconnects</th>
-                <th className="j-num">Gaps</th>
-                <th>Last message</th>
-                <th>Native streams</th>
-                <th>Notes</th>
+                <th>{t('Markets')}</th>
+                <th>{t('Data feed')}</th>
+                <th>{t('Feed')}</th>
+                <th>{t('Transport')}</th>
+                <th>{t('Health')}</th>
+                <th className="j-num">{t('Lag')}</th>
+                <th className="j-num">{t('Reconnects')}</th>
+                <th className="j-num">{t('Gaps')}</th>
+                <th>{t('Last message')}</th>
+                <th>{t('Native streams')}</th>
+                <th>{t('Notes')}</th>
               </tr>
             </thead>
             <tbody>
@@ -301,14 +324,14 @@ export function dataHealthFeature(): WebFeature {
                     </td>
                     <td>
                       {visibleFeedState(status) === 'IDLE'
-                        ? 'on demand'
+                        ? t('on demand')
                         : status.health.transport
                             .replace('_', ' ')
                             .toLowerCase()}
                     </td>
                     <td>
                       {visibleFeedState(status) === 'IDLE'
-                        ? 'idle'
+                        ? t('idle')
                         : status.health.state.toLowerCase()}
                     </td>
                     <td className="j-num">
@@ -330,19 +353,23 @@ export function dataHealthFeature(): WebFeature {
                     </td>
                     <td>
                       {status.health.last_message_ms
-                        ? `${formatAge(now - status.health.last_message_ms)} ago`
+                        ? t('{{age}} ago', {
+                            age: formatAge(now - status.health.last_message_ms),
+                          })
                         : '—'}
                     </td>
-                    <td>{native || 'none (polling only)'}</td>
+                    <td>{native || t('none (polling only)')}</td>
                     <td className="j-muted">
                       {status.capabilities.requires_credentials &&
                       !status.capabilities.credentials_configured
-                        ? 'Configure the data-feed key in the market engine.'
+                        ? t('Configure the data-feed key in the market engine.')
                         : visibleFeedState(status) === 'IDLE'
-                          ? 'Starts when market data is requested.'
+                          ? t('Starts when market data is requested.')
                           : status.health.last_error
                             ? status.health.state === 'HEALTHY'
-                              ? `Previous issue: ${status.health.last_error}`
+                              ? t('Previous issue: {{error}}', {
+                                  error: status.health.last_error,
+                                })
                               : status.health.last_error
                             : (status.capabilities.notes[0] ?? '')}
                     </td>
@@ -359,16 +386,17 @@ export function dataHealthFeature(): WebFeature {
        * @return Inline status; empty while loading.
        */
       function VenueDots() {
+        const {t} = useTranslation('features-other');
         const {venues, error} = useStore(data);
         if (error) {
           return (
             <span className="statusbar__item j-neg">
-              Market engine unreachable
+              {t('Market engine unreachable')}
             </span>
           );
         }
         return (
-          <span className="statusbar__item" aria-label="Venue feeds">
+          <span className="statusbar__item" aria-label={t('Venue feeds')}>
             {groupedFeeds(venues ?? []).map(feed => {
               const status = currentStatus(feed);
               const state = visibleFeedState(status);
@@ -376,7 +404,15 @@ export function dataHealthFeature(): WebFeature {
                 <span
                   key={feed.name}
                   className={`venue-dot venue-dot--${state.toLowerCase().replace(' ', '-')}`}
-                  title={`${feed.name}: ${state}, ${state === 'IDLE' ? 'waiting for a request' : status.health.state.toLowerCase()}, as of ${formatUtcTime(status.health.as_of_ms, true)}`}
+                  title={t('{{name}}: {{state}}, {{detail}}, as of {{time}}', {
+                    name: feed.name,
+                    state,
+                    detail:
+                      state === 'IDLE'
+                        ? t('waiting for a request')
+                        : status.health.state.toLowerCase(),
+                    time: formatUtcTime(status.health.as_of_ms, true),
+                  })}
                 >
                   {feed.name}
                 </span>

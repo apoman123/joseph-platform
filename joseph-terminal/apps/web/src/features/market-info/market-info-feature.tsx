@@ -22,7 +22,9 @@ import {
   parseInstrumentId,
   VENUE_NAMES,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {useStore, type WebFeature} from '../../shell/react-bindings';
 import {useRuntime} from '../../shell/runtime-context';
 import {useBarCalendar} from '../../shell/market-status';
@@ -147,6 +149,7 @@ export function marketInfoFeature(): WebFeature {
        * @return Panel.
        */
       function MarketPanel() {
+        const {t} = useTranslation('features-other');
         const runtime = useRuntime();
         const selection = useStore(ctx.selection);
         const [data, setData] = useState<MarketData>({
@@ -191,7 +194,9 @@ export function marketInfoFeature(): WebFeature {
                   void setData(d => ({
                     ...d,
                     error:
-                      error instanceof Error ? error.message : 'Request failed',
+                      error instanceof Error
+                        ? error.message
+                        : translate('Request failed', 'features-other'),
                   }))
               );
           void load();
@@ -296,45 +301,49 @@ export function marketInfoFeature(): WebFeature {
                   className={`j-badge j-badge--${feedState?.toLowerCase()}`}
                 >
                   {feedState === 'CLOSED'
-                    ? 'Market closed'
+                    ? t('Market closed')
                     : feedState === 'STALE'
-                      ? `Stale ${formatAge(snapshot.data_age_ms)}`
+                      ? t('Stale {{age}}', {
+                          age: formatAge(snapshot.data_age_ms),
+                        })
                       : feedState === 'DEMO'
-                        ? 'Demo data'
+                        ? t('Demo data')
                         : feedState}
                 </span>
               )}
             </header>
             {error && (
               <div className="j-notice j-notice--danger" role="alert">
-                Couldn’t load the market snapshot: {error}
+                {t('Couldn’t load the market snapshot: {{error}}', {
+                  error,
+                })}
               </div>
             )}
             <dl className="kv">
               <Row
-                label={rate ? 'Yield' : 'Last'}
+                label={rate ? t('Yield') : t('Last')}
                 value={price(snapshot?.last)}
               />
               {perp && (
                 <>
-                  <Row label="Mark" value={price(snapshot?.mark)} />
-                  <Row label="Index" value={price(snapshot?.index)} />
+                  <Row label={t('Mark')} value={price(snapshot?.mark)} />
+                  <Row label={t('Index')} value={price(snapshot?.index)} />
                 </>
               )}
               {!rate && (
                 <>
                   <Row
-                    label="Bid"
+                    label={t('Bid')}
                     value={price(snapshot?.best_bid)}
                     tone="j-pos"
                   />
                   <Row
-                    label="Ask"
+                    label={t('Ask')}
                     value={price(snapshot?.best_ask)}
                     tone="j-neg"
                   />
                   <Row
-                    label="Spread"
+                    label={t('Spread')}
                     value={
                       snapshot?.spread_pct
                         ? `${formatDecimal(snapshot.spread_pct, 4)}%`
@@ -344,7 +353,7 @@ export function marketInfoFeature(): WebFeature {
                 </>
               )}
               <Row
-                label={perp ? '24h change' : 'Change'}
+                label={perp ? t('24h change') : t('Change')}
                 value={formatPct(snapshot?.change_24h_pct)}
                 tone={
                   snapshot?.change_24h_pct?.startsWith('-') ? 'j-neg' : 'j-pos'
@@ -352,7 +361,7 @@ export function marketInfoFeature(): WebFeature {
               />
               {!rate && (
                 <Row
-                  label={perp ? '24h turnover' : 'Turnover'}
+                  label={perp ? t('24h turnover') : t('Turnover')}
                   value={formatMoneyCompact(
                     snapshot?.turnover_24h_quote,
                     currency
@@ -361,7 +370,7 @@ export function marketInfoFeature(): WebFeature {
               )}
               {!rate && !perp && (
                 <Row
-                  label="Volume"
+                  label={t('Volume')}
                   value={formatVolume(
                     snapshot?.volume_24h_base == null
                       ? null
@@ -373,13 +382,13 @@ export function marketInfoFeature(): WebFeature {
               {perp && (
                 <>
                   <Row
-                    label="Open interest"
+                    label={t('Open interest')}
                     value={formatUsdCompact(
                       snapshot?.open_interest?.notional_usd
                     )}
                   />
                   <Row
-                    label="Funding (8h)"
+                    label={t('Funding (8h)')}
                     value={
                       snapshot?.funding
                         ? `${formatDecimal(snapshot.funding.normalized_8h_pct, 4)}%, ${snapshot.funding.kind.toLowerCase()}`
@@ -390,58 +399,67 @@ export function marketInfoFeature(): WebFeature {
               )}
             </dl>
             <h3 className="market-panel__sub">
-              {perp ? 'Contract' : rate ? 'Series' : 'Security'}
+              {perp ? t('Contract') : rate ? t('Series') : t('Security')}
             </h3>
             <dl className="kv">
-              <Row label="Instrument id" value={selection.instrumentId} plain />
+              <Row
+                label={t('Instrument id')}
+                value={selection.instrumentId}
+                plain
+              />
               {instrument?.listing_exchange && (
                 <Row
-                  label="Listed on"
+                  label={t('Listed on')}
                   value={instrument.listing_exchange}
                   plain
                 />
               )}
               {!perp && (
                 <Row
-                  label={rate ? 'Unit' : 'Currency'}
+                  label={rate ? t('Unit') : t('Currency')}
                   value={rate ? 'percent' : currency}
                   plain
                 />
               )}
               {hours && (
                 <Row
-                  label="Session"
+                  label={t('Session')}
                   value={`${clock(hours.openMinute)}–${clock(hours.closeMinute)} ${hours.timeZone} (${calendarId})`}
                   plain
                 />
               )}
               <Row
-                label="Tick size"
+                label={t('Tick size')}
                 value={instrument ? tickDescription(instrument) : '—'}
               />
               {!rate && (
-                <Row label="Lot size" value={instrument?.lot_size ?? '—'} />
+                <Row
+                  label={t('Lot size')}
+                  value={instrument?.lot_size ?? '—'}
+                />
               )}
               {instrument?.board_lot && (
                 <Row
-                  label="Board lot"
+                  label={t('Board lot')}
                   value={`${formatDecimal(instrument.board_lot, 0)} shares (1 張)`}
                 />
               )}
               {instrument?.price_limit_pct && (
                 <Row
-                  label="Daily price limit"
-                  value={`±${instrument.price_limit_pct}% of the reference price`}
+                  label={t('Daily price limit')}
+                  value={t('±{{pct}}% of the reference price', {
+                    pct: instrument.price_limit_pct,
+                  })}
                 />
               )}
               {perp && (
                 <>
                   <Row
-                    label="Min notional"
+                    label={t('Min notional')}
                     value={instrument?.min_notional ?? '—'}
                   />
                   <Row
-                    label="Max leverage"
+                    label={t('Max leverage')}
                     value={
                       instrument?.max_leverage
                         ? `${instrument.max_leverage}x`
@@ -449,7 +467,7 @@ export function marketInfoFeature(): WebFeature {
                     }
                   />
                   <Row
-                    label="Funding interval"
+                    label={t('Funding interval')}
                     value={
                       instrument?.funding_interval_hours
                         ? `${instrument.funding_interval_hours} h`
@@ -459,10 +477,10 @@ export function marketInfoFeature(): WebFeature {
                 </>
               )}
               <Row
-                label="Status"
+                label={t('Status')}
                 value={
                   rate
-                    ? 'published rate, not tradable'
+                    ? t('published rate, not tradable')
                     : (instrument?.status.toLowerCase() ?? '—')
                 }
               />

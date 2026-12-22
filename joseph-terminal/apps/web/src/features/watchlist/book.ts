@@ -20,6 +20,7 @@ import {
   type ReadableStore,
   type WritableStore,
 } from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import {instrumentsOf} from './sections';
 
 /** Instrument ids a list may hold (the service's pattern). */
@@ -64,7 +65,9 @@ function messageOf(error: unknown): string {
     // `ApiError` carries the service's contract error body.
     return (error as {body: {message: string}}).body.message;
   }
-  return error instanceof Error ? error.message : 'Request failed';
+  return error instanceof Error
+    ? error.message
+    : translate('Request failed', 'features-other');
 }
 
 /** The user's watchlists, kept in step with the market engine. */

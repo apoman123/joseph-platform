@@ -12,6 +12,7 @@
 
 'use client';
 import type {ScreenRow} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useState, type ReactNode} from 'react';
 import {InstrumentLabel} from '../trading/ui/primitives';
 import {formatCell} from './screen-model';
@@ -110,12 +111,14 @@ export function ResultsTable({
     >
       <table
         className={`j-table ${styles.table}`}
-        aria-label="Screener results"
+        aria-label={translate('Screener results', 'features-other')}
         aria-rowcount={rows.length + 1}
       >
         <thead>
           <tr>
-            <th className={styles.sticky}>Instrument</th>
+            <th className={styles.sticky}>
+              {translate('Instrument', 'features-other')}
+            </th>
             {columns.map(column => {
               const sorted = sortColumn === column.id;
               return (
@@ -161,7 +164,7 @@ export function ResultsTable({
                 aria-rowindex={first + offset + 2}
                 aria-selected={selected === id}
                 data-testid={`screener-row-${id}`}
-                title="Open on the chart"
+                title={translate('Open on the chart', 'features-other')}
                 onClick={open}
                 onKeyDown={e => e.key === 'Enter' && void open()}
               >

@@ -23,6 +23,7 @@ import {
   formatUtcDateTime,
 } from '@joseph/chart-trading';
 import type {AccountSummary} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import type {ReactNode} from 'react';
 import {useStore} from '../../shell/react-bindings';
 import {AccountStatusBadge} from '../trading/ui/account-status';
@@ -81,28 +82,37 @@ export function AccountsView({runtime}: ActivityViewProps): ReactNode {
   const state = useStore(runtime.state);
   if (state.loaded && state.accounts.length === 0) {
     return (
-      <EmptyState title="No trading accounts">
-        Accounts connected on the execution engine appear here: paper accounts,
-        crypto venues and brokers (Interactive Brokers, SinoPac, Cathay).
+      <EmptyState title={translate('No trading accounts', 'features-other')}>
+        {translate(
+          'Accounts connected on the execution engine appear here: paper accounts, crypto venues and brokers (Interactive Brokers, SinoPac, Cathay).',
+          'features-other'
+        )}
       </EmptyState>
     );
   }
   return (
     <div className={styles.view}>
       {state.error && <Notice tone="danger">{state.error}</Notice>}
-      <table className="j-table" aria-label="Accounts">
+      <table
+        className="j-table"
+        aria-label={translate('Accounts', 'features-other')}
+      >
         <thead>
           <tr>
-            <th>Account</th>
-            <th>Broker or venue</th>
-            <th>Trades</th>
-            <th>Connection</th>
-            <th>Credentials</th>
-            <th>Modes</th>
-            <th className="j-num">Equity</th>
-            <th className="j-num">Settled cash</th>
-            <th className="j-num">Unsettled</th>
-            <th>Last sync</th>
+            <th>{translate('Account', 'features-other')}</th>
+            <th>{translate('Broker or venue', 'features-other')}</th>
+            <th>{translate('Trades', 'features-other')}</th>
+            <th>{translate('Connection', 'features-other')}</th>
+            <th>{translate('Credentials', 'features-other')}</th>
+            <th>{translate('Modes', 'features-other')}</th>
+            <th className="j-num">{translate('Equity', 'features-other')}</th>
+            <th className="j-num">
+              {translate('Settled cash', 'features-other')}
+            </th>
+            <th className="j-num">
+              {translate('Unsettled', 'features-other')}
+            </th>
+            <th>{translate('Last sync', 'features-other')}</th>
           </tr>
         </thead>
         <tbody>
@@ -116,7 +126,10 @@ export function AccountsView({runtime}: ActivityViewProps): ReactNode {
                 <td>
                   <strong>{account.label}</strong>
                   {view.simulation && (
-                    <span className="j-badge j-badge--muted"> Simulation</span>
+                    <span className="j-badge j-badge--muted">
+                      {' '}
+                      {translate('Simulation', 'features-other')}
+                    </span>
                   )}
                 </td>
                 <td>{view.venueName}</td>
@@ -126,7 +139,7 @@ export function AccountsView({runtime}: ActivityViewProps): ReactNode {
                 </td>
                 <td data-testid="account-credentials">
                   {view.awaitingSdk
-                    ? 'No trading API yet'
+                    ? translate('No trading API yet', 'features-other')
                     : view.credentialsText}
                 </td>
                 <td>
@@ -134,11 +147,11 @@ export function AccountsView({runtime}: ActivityViewProps): ReactNode {
                     ? account.modes
                         .map(mode =>
                           mode === 'LIVE'
-                            ? 'Live'
+                            ? translate('Live', 'features-other')
                             : mode.charAt(0) + mode.slice(1).toLowerCase()
                         )
                         .join(', ')
-                    : 'None'}
+                    : translate('None', 'features-other')}
                 </td>
                 <td className="j-num">{money(account, account.equity)}</td>
                 <td className="j-num" data-testid="account-settled">
@@ -163,10 +176,10 @@ export function AccountsView({runtime}: ActivityViewProps): ReactNode {
         </tbody>
       </table>
       <p className="j-muted">
-        Broker credentials are configured on the execution server, never in the
-        browser. Live orders need the execution engine to enable LIVE for an
-        account; the ticket then asks you to arm it and confirms each LIVE
-        order.
+        {translate(
+          'Broker credentials are configured on the execution server, never in the browser. Live orders need the execution engine to enable LIVE for an account; the ticket then asks you to arm it and confirms each LIVE order.',
+          'features-other'
+        )}
       </p>
     </div>
   );
