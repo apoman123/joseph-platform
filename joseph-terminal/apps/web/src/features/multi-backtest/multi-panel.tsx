@@ -12,6 +12,7 @@
  */
 
 'use client';
+import {translate} from '@joseph/i18n';
 import type {ReactNode} from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {InstrumentPicker} from './instrument-picker';
@@ -42,14 +43,16 @@ export function MultiBacktestPanel({
   return (
     <section
       className={`j-panel ${styles.panel}`}
-      aria-label="Multi backtest"
+      aria-label={translate('Multi backtest', 'features-other')}
       data-testid="multi-backtest.panel"
     >
       <header className="j-panel__header">
-        <h2>Multi backtest</h2>
+        <h2>{translate('Multi backtest', 'features-other')}</h2>
         <span className={styles.grow} />
         {ctx.clients.demo && (
-          <span className="j-badge j-badge--demo">Demo</span>
+          <span className="j-badge j-badge--demo">
+            {translate('Demo', 'features-other')}
+          </span>
         )}
       </header>
       <div className={styles.body}>
@@ -59,7 +62,9 @@ export function MultiBacktestPanel({
         <MultiHistoryList ctx={ctx} />
         {state.requestedRunId !== null && (
           <p data-testid="multi-backtest.requested">
-            Requested run: {state.requestedRunId}
+            {translate('Requested run: {{runId}}', 'features-other', {
+              runId: state.requestedRunId,
+            })}
           </p>
         )}
       </div>

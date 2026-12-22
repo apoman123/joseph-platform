@@ -19,6 +19,7 @@ import type {
   StrategyMarksStyle,
   StudyStrategySettings,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useState, type ReactNode} from 'react';
 import {ScriptDialog} from '../../shell/script-dialog';
 import {
@@ -80,11 +81,11 @@ export function StrategyPropertiesDialog({
     }));
   const number = (key: string, label: string, step: string, min = 0) => (
     <label className="j-field">
-      <span className="j-label">{label}</span>
+      <span className="j-label">{translate(label, 'features-other')}</span>
       <input
         className="j-input j-tabular"
         type="number"
-        aria-label={label}
+        aria-label={translate(label, 'features-other')}
         min={min}
         step={step}
         value={typeof arg(key) === 'number' ? String(arg(key)) : ''}
@@ -99,26 +100,29 @@ export function StrategyPropertiesDialog({
         checked={arg(key) === true}
         onChange={e => void set(key, e.target.checked)}
       />
-      {label}
+      {translate(label, 'features-other')}
     </label>
   );
   const color = (key: keyof StrategyMarksStyle, label: string) => (
     <label className="j-field">
-      <span className="j-label">{label}</span>
+      <span className="j-label">{translate(label, 'features-other')}</span>
       <input
         className={styles.color}
         type="color"
-        aria-label={label}
+        aria-label={translate(label, 'features-other')}
         value={String(form.marks[key])}
         onChange={e => void setMarks({[key]: e.target.value})}
       />
     </label>
   );
   return (
-    <ScriptDialog title={`${name} properties`} onClose={onClose}>
+    <ScriptDialog
+      title={translate('{{name}} properties', 'features-other', {name})}
+      onClose={onClose}
+    >
       <form
         className={styles.dialogBody}
-        aria-label="Strategy properties"
+        aria-label={translate('Strategy properties', 'features-other')}
         onSubmit={event => {
           event.preventDefault();
           if (problems.length) return;
@@ -126,19 +130,24 @@ export function StrategyPropertiesDialog({
         }}
       >
         <fieldset className={styles.fieldset}>
-          <legend>Capital and order size</legend>
+          <legend>
+            {translate('Capital and order size', 'features-other')}
+          </legend>
           {number('initial_capital', 'Initial capital', 'any', 0)}
           <label className="j-field">
-            <span className="j-label">Base currency</span>
+            <span className="j-label">
+              {translate('Base currency', 'features-other')}
+            </span>
             <select
               className="j-select"
-              aria-label="Base currency"
+              aria-label={translate('Base currency', 'features-other')}
               value={String(arg('currency') ?? '')}
               onChange={e => void set('currency', e.target.value)}
             >
               {CURRENCIES.map(code => (
                 <option key={code || 'default'} value={code}>
-                  {code || 'Default (symbol currency)'}
+                  {code ||
+                    translate('Default (symbol currency)', 'features-other')}
                 </option>
               ))}
             </select>
@@ -146,74 +155,93 @@ export function StrategyPropertiesDialog({
           <div className={styles.pair}>
             {number('default_qty_value', 'Order size', 'any', 0)}
             <label className="j-field">
-              <span className="j-label">Order size type</span>
+              <span className="j-label">
+                {translate('Order size type', 'features-other')}
+              </span>
               <select
                 className="j-select"
-                aria-label="Order size type"
+                aria-label={translate('Order size type', 'features-other')}
                 value={String(arg('default_qty_type'))}
                 onChange={e => void set('default_qty_type', e.target.value)}
               >
-                <option value="fixed">Contracts</option>
-                <option value="cash">Cash</option>
-                <option value="percent_of_equity">% of equity</option>
+                <option value="fixed">
+                  {translate('Contracts', 'features-other')}
+                </option>
+                <option value="cash">
+                  {translate('Cash', 'features-other')}
+                </option>
+                <option value="percent_of_equity">
+                  {translate('% of equity', 'features-other')}
+                </option>
               </select>
             </label>
           </div>
           {number('pyramiding', 'Pyramiding (orders)', '1', 0)}
         </fieldset>
         <fieldset className={styles.fieldset}>
-          <legend>Costs</legend>
+          <legend>{translate('Costs', 'features-other')}</legend>
           <div className={styles.pair}>
             {number('commission_value', 'Commission', 'any', 0)}
             <label className="j-field">
-              <span className="j-label">Commission type</span>
+              <span className="j-label">
+                {translate('Commission type', 'features-other')}
+              </span>
               <select
                 className="j-select"
-                aria-label="Commission type"
+                aria-label={translate('Commission type', 'features-other')}
                 value={String(arg('commission_type'))}
                 onChange={e => void set('commission_type', e.target.value)}
               >
                 <option value="percent">%</option>
-                <option value="cash_per_contract">Per contract</option>
-                <option value="cash_per_order">Per order</option>
+                <option value="cash_per_contract">
+                  {translate('Per contract', 'features-other')}
+                </option>
+                <option value="cash_per_order">
+                  {translate('Per order', 'features-other')}
+                </option>
               </select>
             </label>
           </div>
           {number('slippage', 'Slippage (ticks)', '1', 0)}
         </fieldset>
         <fieldset className={styles.fieldset}>
-          <legend>Margin</legend>
+          <legend>{translate('Margin', 'features-other')}</legend>
           <div className={styles.pair}>
             {number('margin_long', 'Margin for long positions (%)', 'any', 0)}
             {number('margin_short', 'Margin for short positions (%)', 'any', 0)}
           </div>
         </fieldset>
         <fieldset className={styles.fieldset}>
-          <legend>Recalculate</legend>
+          <legend>{translate('Recalculate', 'features-other')}</legend>
           {check('calc_on_order_fills', 'After order is filled')}
           {check('calc_on_every_tick', 'On every tick')}
         </fieldset>
         <fieldset className={styles.fieldset}>
-          <legend>Fill orders</legend>
+          <legend>{translate('Fill orders', 'features-other')}</legend>
           {check('use_bar_magnifier', 'Use bar magnifier')}
           {check('process_orders_on_close', 'On bar close')}
           <label
             className="j-check"
-            title="Runs always fill on the symbol's standard OHLC bars, whatever the chart type."
+            title={translate(
+              "Runs always fill on the symbol's standard OHLC bars, whatever the chart type.",
+              'features-other'
+            )}
           >
             <input type="checkbox" checked disabled readOnly />
-            Using standard OHLC
+            {translate('Using standard OHLC', 'features-other')}
           </label>
         </fieldset>
         <fieldset className={styles.fieldset}>
-          <legend>Backtest range (UTC)</legend>
+          <legend>{translate('Backtest range (UTC)', 'features-other')}</legend>
           <div className={styles.pair}>
             <label className="j-field">
-              <span className="j-label">From</span>
+              <span className="j-label">
+                {translate('From', 'features-other')}
+              </span>
               <input
                 className="j-input"
                 type="datetime-local"
-                aria-label="Backtest from"
+                aria-label={translate('Backtest from', 'features-other')}
                 value={toDateInput(form.fromMs)}
                 onChange={e =>
                   void setForm(current => ({
@@ -224,11 +252,13 @@ export function StrategyPropertiesDialog({
               />
             </label>
             <label className="j-field">
-              <span className="j-label">To</span>
+              <span className="j-label">
+                {translate('To', 'features-other')}
+              </span>
               <input
                 className="j-input"
                 type="datetime-local"
-                aria-label="Backtest to"
+                aria-label={translate('Backtest to', 'features-other')}
                 value={toDateInput(form.toMs)}
                 onChange={e =>
                   void setForm(current => ({
@@ -240,8 +270,10 @@ export function StrategyPropertiesDialog({
             </label>
           </div>
           <p className="j-muted">
-            Empty runs over every bar the chart loads. A range runs the strategy
-            on the bars inside it only.
+            {translate(
+              'Empty runs over every bar the chart loads. A range runs the strategy on the bars inside it only.',
+              'features-other'
+            )}
           </p>
         </fieldset>
         <fieldset className={styles.fieldset}>
@@ -289,18 +321,18 @@ export function StrategyPropertiesDialog({
             className="j-btn j-btn--ghost j-btn--sm"
             onClick={() => void onApply(null)}
           >
-            Reset to script values
+            {translate('Reset to script values', 'features-other')}
           </button>
           <span className={styles.grow} />
           <button type="button" className="j-btn j-btn--sm" onClick={onClose}>
-            Cancel
+            {translate('Cancel', 'features-other')}
           </button>
           <button
             type="submit"
             className="j-btn j-btn--primary j-btn--sm"
             disabled={problems.length > 0}
           >
-            OK
+            {translate('OK', 'features-other')}
           </button>
         </div>
       </form>

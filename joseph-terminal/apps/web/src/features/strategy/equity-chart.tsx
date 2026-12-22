@@ -18,6 +18,7 @@
 
 'use client';
 import type {BacktestReport} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useMemo, useRef, useState, type ReactNode} from 'react';
 import {
   equitySeries,
@@ -153,7 +154,10 @@ export function EquityChart({
   if (count < 2) {
     return (
       <p className="j-muted" data-testid="equity-chart-empty">
-        The equity chart needs at least two bars.
+        {translate(
+          'The equity chart needs at least two bars.',
+          'features-other'
+        )}
       </p>
     );
   }
@@ -164,7 +168,7 @@ export function EquityChart({
       <div className={styles.equityToolbar}>
         <div
           role="group"
-          aria-label="Equity chart lines"
+          aria-label={translate('Equity chart lines', 'features-other')}
           className={styles.legend}
         >
           {(
@@ -184,30 +188,38 @@ export function EquityChart({
                 className={`${styles.swatch} ${swatch}`}
                 aria-hidden="true"
               />
-              {label}
+              {translate(label, 'features-other')}
             </button>
           ))}
         </div>
         <span className={styles.grow} />
-        <div className="j-segmented" role="group" aria-label="Equity unit">
+        <div
+          className="j-segmented"
+          role="group"
+          aria-label={translate('Equity unit', 'features-other')}
+        >
           <button
             type="button"
             aria-pressed={unit === 'absolute'}
             onClick={() => void setUnit('absolute')}
           >
-            Absolute
+            {translate('Absolute', 'features-other')}
           </button>
           <button
             type="button"
             aria-pressed={unit === 'percent'}
             onClick={() => void setUnit('percent')}
           >
-            Percent
+            {translate('Percent', 'features-other')}
           </button>
         </div>
         <label
           className="j-check"
-          title={canLog ? undefined : 'Log scale needs values above zero'}
+          title={
+            canLog
+              ? undefined
+              : translate('Log scale needs values above zero', 'features-other')
+          }
         >
           <input
             type="checkbox"
@@ -215,7 +227,7 @@ export function EquityChart({
             disabled={!canLog}
             onChange={e => void setLog(e.target.checked)}
           />
-          Log scale
+          {translate('Log scale', 'features-other')}
         </label>
         {zoom && (
           <button
@@ -223,7 +235,7 @@ export function EquityChart({
             className="j-btn j-btn--sm"
             onClick={() => void setZoom(null)}
           >
-            Reset zoom
+            {translate('Reset zoom', 'features-other')}
           </button>
         )}
       </div>
@@ -234,7 +246,7 @@ export function EquityChart({
           viewBox={`0 0 ${WIDTH} ${HEIGHT + STRIP}`}
           preserveAspectRatio="none"
           role="img"
-          aria-label="Equity chart"
+          aria-label={translate('Equity chart', 'features-other')}
           data-testid="equity-svg"
           onPointerDown={e => {
             e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -362,16 +374,24 @@ export function EquityChart({
       {hovered && (
         <div className={styles.tooltip} data-testid="equity-tooltip">
           <span>{dateText(hovered.time_ms)}</span>
-          <span>Equity {money(series.equity[hover ?? 0] ?? Number.NaN)}</span>
           <span>
-            Buy &amp; hold {money(series.buyHold[hover ?? 0] ?? Number.NaN)}
+            {translate('Equity {{value}}', 'features-other', {
+              value: money(series.equity[hover ?? 0] ?? Number.NaN),
+            })}
           </span>
           <span>
-            Drawdown {money(series.drawdown[hover ?? 0] ?? Number.NaN)}
+            {translate('Buy & hold {{value}}', 'features-other', {
+              value: money(series.buyHold[hover ?? 0] ?? Number.NaN),
+            })}
+          </span>
+          <span>
+            {translate('Drawdown {{value}}', 'features-other', {
+              value: money(series.drawdown[hover ?? 0] ?? Number.NaN),
+            })}
           </span>
           {closed.length > 0 && (
             <span>
-              Closed:{' '}
+              {translate('Closed:', 'features-other')}{' '}
               {closed
                 .map(
                   trade =>
@@ -388,14 +408,22 @@ export function EquityChart({
             {dateText(stats.fromMs)} – {dateText(stats.toMs)}
           </span>
           <span>
-            P&amp;L {formatMoney(stats.pnl, currency)} (
-            {formatPercent(stats.pnlPct)})
+            {translate('P&L {{pnl}} ({{pct}})', 'features-other', {
+              pnl: formatMoney(stats.pnl, currency),
+              pct: formatPercent(stats.pnlPct),
+            })}
           </span>
           <span>
-            Max drawdown {formatMoney(stats.maxDrawdown, currency)} (
-            {formatPercent(stats.maxDrawdownPct)})
+            {translate('Max drawdown {{value}} ({{pct}})', 'features-other', {
+              value: formatMoney(stats.maxDrawdown, currency),
+              pct: formatPercent(stats.maxDrawdownPct),
+            })}
           </span>
-          <span>Trades closed {stats.trades}</span>
+          <span>
+            {translate('Trades closed {{count}}', 'features-other', {
+              count: stats.trades,
+            })}
+          </span>
         </div>
       )}
     </div>

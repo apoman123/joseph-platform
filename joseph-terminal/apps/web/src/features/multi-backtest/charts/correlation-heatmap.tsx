@@ -13,6 +13,7 @@
 
 'use client';
 import type {MultiCorrelation} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import type {ReactNode} from 'react';
 import {
   correlationColor,
@@ -51,7 +52,12 @@ export function CorrelationHeatmap({
   if (grid.labels.length === 0) {
     return (
       <div data-testid="correlation-empty">
-        <p className="j-muted">The run carries no instruments to correlate.</p>
+        <p className="j-muted">
+          {translate(
+            'The run carries no instruments to correlate.',
+            'features-other'
+          )}
+        </p>
       </div>
     );
   }
@@ -60,11 +66,25 @@ export function CorrelationHeatmap({
     <div className={styles.heatmapBlock}>
       <div className={styles.heatmapHead}>
         <span className="j-muted" data-testid="correlation-summary">
-          {`Average pairwise ${fraction(correlation.average_pairwise, 0)} · diversification ${fraction(correlation.diversification_score, 0)}`}
+          {translate(
+            'Average pairwise {{average}} · diversification {{score}}',
+            'features-other',
+            {
+              average: fraction(correlation.average_pairwise, 0),
+              score: fraction(correlation.diversification_score, 0),
+            }
+          )}
         </span>
         {grid.capped && (
           <span className="j-muted" data-testid="correlation-capped">
-            {`Showing the first ${grid.labels.length} of ${grid.total} instruments.`}
+            {translate(
+              'Showing the first {{shown}} of {{total}} instruments.',
+              'features-other',
+              {
+                shown: grid.labels.length,
+                total: grid.total,
+              }
+            )}
           </span>
         )}
       </div>
@@ -72,7 +92,10 @@ export function CorrelationHeatmap({
         <div
           className={styles.heatmapGrid}
           role="table"
-          aria-label="Instrument correlation matrix"
+          aria-label={translate(
+            'Instrument correlation matrix',
+            'features-other'
+          )}
         >
           <div
             className={styles.heatmapHeadRow}

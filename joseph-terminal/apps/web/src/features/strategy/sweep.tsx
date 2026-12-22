@@ -13,6 +13,7 @@
 
 import {useMemo, useState, type ReactNode} from 'react';
 import {formatFixed} from '@joseph/chart-trading';
+import {translate} from '@joseph/i18n';
 import type {
   ScriptBatchRun,
   StrategyScript,
@@ -201,7 +202,10 @@ export function SweepSection({
   if (!names.length) {
     return (
       <p className="j-muted" data-testid="sweep-empty">
-        This strategy declares no inputs, so it has nothing to sweep.
+        {translate(
+          'This strategy declares no inputs, so it has nothing to sweep.',
+          'features-other'
+        )}
       </p>
     );
   }
@@ -209,11 +213,21 @@ export function SweepSection({
   const runSweep = async () => {
     setError(null);
     if (!aValues.length) {
-      setError('Enter the first axis values, comma separated.');
+      setError(
+        translate(
+          'Enter the first axis values, comma separated.',
+          'features-other'
+        )
+      );
       return;
     }
     if (nameB && !bValues.length) {
-      setError('Enter the second axis values, comma separated.');
+      setError(
+        translate(
+          'Enter the second axis values, comma separated.',
+          'features-other'
+        )
+      );
       return;
     }
     const combos: Array<[unknown, unknown]> = nameB
@@ -221,7 +235,14 @@ export function SweepSection({
       : aValues.map(a => [a, null] as [unknown, unknown]);
     if (combos.length > MAX_STUDIES) {
       setError(
-        `One sweep runs at most ${MAX_STUDIES} studies; this grid has ${combos.length}.`
+        translate(
+          'One sweep runs at most {{max}} studies; this grid has {{count}}.',
+          'features-other',
+          {
+            max: MAX_STUDIES,
+            count: combos.length,
+          }
+        )
       );
       return;
     }
@@ -292,17 +313,24 @@ export function SweepSection({
 
   return (
     <fieldset className={styles.section} data-testid="sweep">
-      <legend className="j-label">Parameter sweep</legend>
+      <legend className="j-label">
+        {translate('Parameter sweep', 'features-other')}
+      </legend>
       <p className="j-muted">
-        Runs this strategy once per grid point through a single batch fetch of
-        the same candles — at most {MAX_STUDIES} studies per sweep.
+        {translate(
+          'Runs this strategy once per grid point through a single batch fetch of the same candles — at most {{max}} studies per sweep.',
+          'features-other',
+          {max: MAX_STUDIES}
+        )}
       </p>
       <div className={styles.row2}>
         <label className="j-field">
-          <span className="j-label">First axis</span>
+          <span className="j-label">
+            {translate('First axis', 'features-other')}
+          </span>
           <select
             className="j-select"
-            aria-label="Sweep first axis"
+            aria-label={translate('Sweep first axis', 'features-other')}
             value={nameA}
             onChange={e => {
               setAxisA(e.target.value);
@@ -317,29 +345,33 @@ export function SweepSection({
           </select>
         </label>
         <label className="j-field">
-          <span className="j-label">Values</span>
+          <span className="j-label">
+            {translate('Values', 'features-other')}
+          </span>
           <input
             className="j-input"
-            aria-label="First axis values"
+            aria-label={translate('First axis values', 'features-other')}
             value={valuesA}
             onChange={e => void setValuesA(e.target.value)}
-            placeholder="e.g. 5, 10, 20"
+            placeholder={translate('e.g. 5, 10, 20', 'features-other')}
           />
         </label>
       </div>
       <div className={styles.row2}>
         <label className="j-field">
-          <span className="j-label">Second axis</span>
+          <span className="j-label">
+            {translate('Second axis', 'features-other')}
+          </span>
           <select
             className="j-select"
-            aria-label="Sweep second axis"
+            aria-label={translate('Sweep second axis', 'features-other')}
             value={nameB}
             onChange={e => {
               setAxisB(e.target.value);
               setSweep(null);
             }}
           >
-            <option value="">None</option>
+            <option value="">{translate('None', 'features-other')}</option>
             {names
               .filter(name => name !== nameA)
               .map(name => (
@@ -350,14 +382,16 @@ export function SweepSection({
           </select>
         </label>
         <label className="j-field">
-          <span className="j-label">Values</span>
+          <span className="j-label">
+            {translate('Values', 'features-other')}
+          </span>
           <input
             className="j-input"
-            aria-label="Second axis values"
+            aria-label={translate('Second axis values', 'features-other')}
             value={valuesB}
             onChange={e => void setValuesB(e.target.value)}
             disabled={!nameB}
-            placeholder="e.g. 50, 100"
+            placeholder={translate('e.g. 50, 100', 'features-other')}
           />
         </label>
       </div>
@@ -368,7 +402,9 @@ export function SweepSection({
           disabled={running || refusal !== null}
           onClick={() => void runSweep()}
         >
-          {running ? 'Sweeping…' : 'Run sweep'}
+          {running
+            ? translate('Sweeping…', 'features-other')
+            : translate('Run sweep', 'features-other')}
         </button>
         <label className="j-check">
           <input
@@ -376,34 +412,46 @@ export function SweepSection({
             checked={keep}
             onChange={e => void setKeep(e.target.checked)}
           />
-          Keep runs in history
+          {translate('Keep runs in history', 'features-other')}
         </label>
       </div>
       {error && <Notice tone="danger">{error}</Notice>}
       {sweep && (
         <div data-testid="sweep-heatmap">
           <label className="j-field">
-            <span className="j-label">Metric</span>
+            <span className="j-label">
+              {translate('Metric', 'features-other')}
+            </span>
             <select
               className="j-select"
-              aria-label="Sweep metric"
+              aria-label={translate('Sweep metric', 'features-other')}
               value={metric}
               onChange={e => void setMetric(e.target.value as SweepMetric)}
             >
               {METRICS.map(([key, label]) => (
                 <option key={key} value={key}>
-                  {label}
+                  {translate(label, 'features-other')}
                 </option>
               ))}
             </select>
           </label>
           {sweep.errors.length > 0 && (
             <Notice tone="warning">
-              {sweep.errors.length} of{' '}
-              {sweep.aValues.length * (sweep.axisB ? sweep.bValues.length : 1)}{' '}
-              studies failed: {sweep.errors[0]}
+              {translate(
+                '{{failed}} of {{total}} studies failed: {{first}}',
+                'features-other',
+                {
+                  failed: sweep.errors.length,
+                  total:
+                    sweep.aValues.length *
+                    (sweep.axisB ? sweep.bValues.length : 1),
+                  first: sweep.errors[0],
+                }
+              )}
               {sweep.errors.length > 1
-                ? ` (+${sweep.errors.length - 1} more)`
+                ? translate(' (+{{count}} more)', 'features-other', {
+                    count: sweep.errors.length - 1,
+                  })
                 : ''}
             </Notice>
           )}
@@ -439,8 +487,17 @@ export function SweepSection({
                         style={{background: cellColor(value, max, metric)}}
                         title={
                           value === null
-                            ? `${when}: no value`
-                            : `${when}: ${metricLabel} ${formatMetric(value, metric)}`
+                            ? translate(
+                                '{{when}}: no value',
+                                'features-other',
+                                {
+                                  when,
+                                }
+                              )
+                            : `${when}: ${translate(metricLabel, 'features-other')} ${formatMetric(
+                                value,
+                                metric
+                              )}`
                         }
                       >
                         {formatMetric(value, metric)}

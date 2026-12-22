@@ -21,6 +21,7 @@ import type {
   Timeframe,
 } from '@joseph/contracts';
 import {createStore, type WritableStore} from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import type {WebFeatureContext} from '../../shell/react-bindings';
 import {errorMessage} from '../trading/ui/hooks';
 import {runFieldsOf} from './strategy-properties';
@@ -270,18 +271,27 @@ export function runRefusal(
 ): string | null {
   if (!script || script.origin !== 'tenant') return null;
   if (demo) {
-    return 'Owned strategies need the market engine; DEMO never fabricates executed script results.';
+    return translate(
+      'Owned strategies need the market engine; DEMO never fabricates executed script results.',
+      'features-other'
+    );
   }
   if (script.language === 'rust') {
     return rustEnabled
       ? null
-      : 'Running Rust needs the Rust script sandbox: set JOSEPH_SCRIPT_RUST_DIR to a writable directory with a wasm32 toolchain (README).';
+      : translate(
+          'Running Rust needs the Rust script sandbox: set JOSEPH_SCRIPT_RUST_DIR to a writable directory with a wasm32 toolchain (README).',
+          'features-other'
+        );
   }
   // Pine runs in the Market service itself; it needs no runtime.
   if (script.language === 'pine') return null;
   return runtimeEnabled
     ? null
-    : 'Execution requires JOSEPH_SCRIPT_RUNTIME=docker and the prebuilt runner image (README).';
+    : translate(
+        'Execution requires JOSEPH_SCRIPT_RUNTIME=docker and the prebuilt runner image (README).',
+        'features-other'
+      );
 }
 
 /**

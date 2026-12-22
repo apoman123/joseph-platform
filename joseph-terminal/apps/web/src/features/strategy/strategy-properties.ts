@@ -18,6 +18,7 @@ import type {
   StrategyMarksStyle,
   StudyStrategySettings,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 
 /** A `strategy()` argument value. */
 export type PropertyValue = string | number | boolean;
@@ -181,30 +182,43 @@ export function formProblems(form: PropertiesForm): string[] {
   };
   const capital = number('initial_capital');
   if (!(capital > 0 && capital <= 1e15)) {
-    problems.push('Initial capital must be above zero.');
+    problems.push(
+      translate('Initial capital must be above zero.', 'features-other')
+    );
   }
   if (!(number('default_qty_value') > 0)) {
-    problems.push('Order size must be above zero.');
+    problems.push(
+      translate('Order size must be above zero.', 'features-other')
+    );
   }
   const pyramiding = number('pyramiding');
   if (!(pyramiding >= 0 && pyramiding <= 1000)) {
-    problems.push('Pyramiding must be 0 to 1,000 orders.');
+    problems.push(
+      translate('Pyramiding must be 0 to 1,000 orders.', 'features-other')
+    );
   }
   if (!(number('commission_value') >= 0)) {
-    problems.push('Commission cannot be negative.');
+    problems.push(
+      translate('Commission cannot be negative.', 'features-other')
+    );
   }
   if (!(number('slippage') >= 0)) {
-    problems.push('Slippage cannot be negative.');
+    problems.push(translate('Slippage cannot be negative.', 'features-other'));
   }
   for (const key of ['margin_long', 'margin_short']) {
     const margin = number(key);
     if (!(margin >= 0 && margin <= 100)) {
-      problems.push('Margin must be 0% to 100%.');
+      problems.push(translate('Margin must be 0% to 100%.', 'features-other'));
       break;
     }
   }
   if (form.fromMs !== null && form.toMs !== null && form.fromMs >= form.toMs) {
-    problems.push('The backtest range must end after it starts.');
+    problems.push(
+      translate(
+        'The backtest range must end after it starts.',
+        'features-other'
+      )
+    );
   }
   return problems;
 }

@@ -16,6 +16,7 @@ import {
   type StrategyScript,
 } from '@joseph/contracts';
 import {formatFixed} from '@joseph/chart-trading';
+import {translate} from '@joseph/i18n';
 import type {ReactNode} from 'react';
 import styles from './strategy.module.css';
 
@@ -155,7 +156,10 @@ function EquityOverlay({
   if (!times.length) {
     return (
       <p className="j-muted" data-testid="compare-equity-empty">
-        None of the compared runs stored an equity curve.
+        {translate(
+          'None of the compared runs stored an equity curve.',
+          'features-other'
+        )}
       </p>
     );
   }
@@ -185,7 +189,10 @@ function EquityOverlay({
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         className={styles.compareSvg}
         role="img"
-        aria-label="Equity overlay of the compared runs"
+        aria-label={translate(
+          'Equity overlay of the compared runs',
+          'features-other'
+        )}
         preserveAspectRatio="none"
       >
         {grid.map((value, index) => (
@@ -255,20 +262,27 @@ export function ComparisonView({
   return (
     <div className={styles.section} data-testid="run-comparison">
       <div className={styles.compareHead}>
-        <h3 className="j-label">Comparing {runs.length} runs</h3>
+        <h3 className="j-label">
+          {translate('Comparing {{count}} runs', 'features-other', {
+            count: runs.length,
+          })}
+        </h3>
         <button
           type="button"
           className="j-btn j-btn--sm"
           onClick={onClose}
           data-testid="compare-close"
         >
-          Close comparison
+          {translate('Close comparison', 'features-other')}
         </button>
       </div>
-      <table className="j-table" aria-label="Parameter diff">
+      <table
+        className="j-table"
+        aria-label={translate('Parameter diff', 'features-other')}
+      >
         <thead>
           <tr>
-            <th scope="col">Parameter</th>
+            <th scope="col">{translate('Parameter', 'features-other')}</th>
             {labels.map((label, index) => (
               <th key={index} scope="col">
                 {label}
@@ -290,7 +304,7 @@ export function ComparisonView({
           {SETTINGS.map(([key, label]) => (
             <ParameterRow
               key={key}
-              label={label}
+              label={translate(label, 'features-other')}
               values={runs.map(run => {
                 const value = run.settings?.[key];
                 return value === undefined ? null : String(value);
@@ -299,10 +313,13 @@ export function ComparisonView({
           ))}
         </tbody>
       </table>
-      <table className="j-table" aria-label="Metrics comparison">
+      <table
+        className="j-table"
+        aria-label={translate('Metrics comparison', 'features-other')}
+      >
         <thead>
           <tr>
-            <th scope="col">Metric</th>
+            <th scope="col">{translate('Metric', 'features-other')}</th>
             {labels.map((label, index) => (
               <th key={index} scope="col">
                 {label}

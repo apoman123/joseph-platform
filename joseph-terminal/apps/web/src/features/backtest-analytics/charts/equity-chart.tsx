@@ -32,6 +32,7 @@ import {
   xAt,
   yScale,
 } from '../chart-model';
+import {translate} from '@joseph/i18n';
 import {formatSeriesValue} from '../format';
 import styles from './charts.module.css';
 
@@ -133,9 +134,11 @@ export function EquityChart(props: EquityChartProps): ReactNode {
   if (equity.length === 0) {
     return (
       <figure className={styles.card} data-testid="equity-chart">
-        <figcaption className={styles.chartTitle}>Equity curve</figcaption>
+        <figcaption className={styles.chartTitle}>
+          {translate('Equity curve', 'features-other')}
+        </figcaption>
         <div className={styles.emptyState} data-testid="equity-empty">
-          No equity series in this run.
+          {translate('No equity series in this run.', 'features-other')}
         </div>
       </figure>
     );
@@ -149,7 +152,9 @@ export function EquityChart(props: EquityChartProps): ReactNode {
     <figure className={styles.card} data-testid="equity-chart">
       <div className={styles.chartHeader}>
         <figcaption className={styles.chartTitle}>
-          {hasBenchmark ? 'Equity vs benchmark' : 'Equity curve'}
+          {hasBenchmark
+            ? translate('Equity vs benchmark', 'features-other')
+            : translate('Equity curve', 'features-other')}
         </figcaption>
         <div className={styles.legend}>
           <span className={styles.key}>
@@ -159,7 +164,8 @@ export function EquityChart(props: EquityChartProps): ReactNode {
           {hasBenchmark && (
             <span className={styles.key}>
               <span className={styles.swatchBenchmark} aria-hidden="true" />
-              {props.bundle.meta.benchmark_symbol ?? 'Benchmark'}
+              {props.bundle.meta.benchmark_symbol ??
+                translate('Benchmark', 'features-other')}
             </span>
           )}
         </div>
@@ -171,7 +177,7 @@ export function EquityChart(props: EquityChartProps): ReactNode {
             data-testid="equity-log-toggle"
             onChange={event => void setLog(event.target.checked)}
           />
-          <span>log</span>
+          <span>{translate('log', 'features-other')}</span>
         </label>
       </div>
       <svg
@@ -179,7 +185,7 @@ export function EquityChart(props: EquityChartProps): ReactNode {
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         className={styles.chartSvg}
         role="img"
-        aria-label="Equity curve chart"
+        aria-label={translate('Equity curve chart', 'features-other')}
         data-testid="equity-svg"
         onPointerMove={onMove}
         onPointerLeave={() => void setHover(null)}
@@ -237,8 +243,14 @@ export function EquityChart(props: EquityChartProps): ReactNode {
         <span>{dateLabel(pointAt(equity, 0)[0])}</span>
         <span>{dateLabel(pointAt(equity, equity.length - 1)[0])}</span>
         <span>
-          {equity.length} bars
-          {overlayCount > 0 ? ` · ${overlayCount} benchmark bars` : ''}
+          {translate('{{count}} bars', 'features-other', {
+            count: equity.length,
+          })}
+          {overlayCount > 0
+            ? translate(' · {{count}} benchmark bars', 'features-other', {
+                count: overlayCount,
+              })
+            : ''}
         </span>
       </div>
       {hover !== null && (
@@ -250,7 +262,9 @@ export function EquityChart(props: EquityChartProps): ReactNode {
           </div>
           {hover.benchmark !== null && (
             <div>
-              {props.bundle.meta.benchmark_symbol ?? 'Benchmark'}:{' '}
+              {props.bundle.meta.benchmark_symbol ??
+                translate('Benchmark', 'features-other')}
+              {': '}
               {formatSeriesValue(hover.benchmark, 'currency', currency)}
             </div>
           )}

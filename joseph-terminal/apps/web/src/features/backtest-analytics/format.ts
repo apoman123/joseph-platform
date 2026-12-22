@@ -13,7 +13,7 @@
  */
 
 import type {MetricFormat} from './contract';
-import {getActiveIntlTag} from '@joseph/i18n';
+import {getActiveIntlTag, translate} from '@joseph/i18n';
 
 /** The typographic minus the terminal uses for negative numbers. */
 const MINUS = '−';
@@ -70,7 +70,7 @@ export function formatMetricValue(
     case 'ratio':
       return formatNumber(value, 2);
     case 'days':
-      return `${formatNumber(value, null)} days`;
+      return `${formatNumber(value, null)} ${translate('days', 'features-other')}`;
     case 'currency':
       return currency
         ? `${formatNumber(value, 2)} ${currency}`

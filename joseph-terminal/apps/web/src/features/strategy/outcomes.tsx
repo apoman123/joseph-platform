@@ -19,6 +19,7 @@ import type {
   BacktestRiskTail,
   BacktestTradeRow,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import type {ReactNode} from 'react';
 import {
   dateTime,
@@ -56,15 +57,22 @@ export interface OutcomesProps {
  */
 function tailTile(label: string, tail: BacktestRiskTail | null): ReactNode {
   return (
-    <div className={styles.tile} title={`${label} of the run's returns`}>
-      <span className="j-label">{label}</span>
+    <div
+      className={styles.tile}
+      title={translate("{{label}} of the run's returns", 'features-other', {
+        label: translate(label, 'features-other'),
+      })}
+    >
+      <span className="j-label">{translate(label, 'features-other')}</span>
       <strong className="j-tabular">
         {tail === null
           ? '—'
           : `${formatPercent(tail.var * 100)} / ${formatPercent(tail.cvar * 100)}`}
       </strong>
       <span className={styles.sub}>
-        VaR / CVaR at {tail?.confidence ?? '—'}%
+        {translate('VaR / CVaR at {{confidence}}%', 'features-other', {
+          confidence: tail?.confidence ?? '—',
+        })}
       </span>
     </div>
   );
@@ -82,7 +90,7 @@ export function OutcomesChart({report, currency}: OutcomesProps): ReactNode {
   if (!outcomes) {
     return (
       <p className="j-muted" data-testid="outcomes-empty">
-        Not enough data for trade outcomes.
+        {translate('Not enough data for trade outcomes.', 'features-other')}
       </p>
     );
   }
@@ -92,9 +100,14 @@ export function OutcomesChart({report, currency}: OutcomesProps): ReactNode {
       <div className={styles.headline} data-testid="outcomes-tiles">
         <div
           className={styles.tile}
-          title="The share of bars closed with a position"
+          title={translate(
+            'The share of bars closed with a position',
+            'features-other'
+          )}
         >
-          <span className="j-label">Time in market</span>
+          <span className="j-label">
+            {translate('Time in market', 'features-other')}
+          </span>
           <strong className="j-tabular">
             {formatPercent(outcomes.time_in_market)}
           </strong>
@@ -103,33 +116,54 @@ export function OutcomesChart({report, currency}: OutcomesProps): ReactNode {
         {tailTile('Equity', outcomes.equity_returns)}
         <div
           className={styles.tile}
-          title="Recovery factor: net profit over the max drawdown"
+          title={translate(
+            'Recovery factor: net profit over the max drawdown',
+            'features-other'
+          )}
         >
-          <span className="j-label">Recovery factor</span>
+          <span className="j-label">
+            {translate('Recovery factor', 'features-other')}
+          </span>
           <strong className="j-tabular">
             {formatPlain(report.return_of_max_drawdown, 2)}
           </strong>
-          <span className={styles.sub}>Net profit / max drawdown</span>
+          <span className={styles.sub}>
+            {translate('Net profit / max drawdown', 'features-other')}
+          </span>
         </div>
         <div
           className={styles.tile}
-          title="Pain index: the mean drawdown from the equity curve's running peak"
+          title={translate(
+            "Pain index: the mean drawdown from the equity curve's running peak",
+            'features-other'
+          )}
         >
-          <span className="j-label">Pain index</span>
+          <span className="j-label">
+            {translate('Pain index', 'features-other')}
+          </span>
           <strong className="j-tabular">
             {formatMoney(outcomes.pain_index, currency)}
           </strong>
-          <span className={styles.sub}>Mean drawdown from peak</span>
+          <span className={styles.sub}>
+            {translate('Mean drawdown from peak', 'features-other')}
+          </span>
         </div>
         <div
           className={styles.tile}
-          title="Ulcer index: the root mean square of the equity curve's drawdown percentages"
+          title={translate(
+            "Ulcer index: the root mean square of the equity curve's drawdown percentages",
+            'features-other'
+          )}
         >
-          <span className="j-label">Ulcer index</span>
+          <span className="j-label">
+            {translate('Ulcer index', 'features-other')}
+          </span>
           <strong className="j-tabular">
             {formatPercent(outcomes.ulcer_index)}
           </strong>
-          <span className={styles.sub}>RMS drawdown depth</span>
+          <span className={styles.sub}>
+            {translate('RMS drawdown depth', 'features-other')}
+          </span>
         </div>
       </div>
       <div className={styles.analysisGrid}>
@@ -158,7 +192,7 @@ function DurationHistogram({
   if (!durations.length) {
     return (
       <p className="j-muted" data-testid="outcomes-durations-empty">
-        No closed trades to distribute.
+        {translate('No closed trades to distribute.', 'features-other')}
       </p>
     );
   }
@@ -180,7 +214,7 @@ function DurationHistogram({
         viewBox={`0 0 ${svgWidth} ${svgHeight}`}
         className={styles.histogramSvg}
         role="img"
-        aria-label="Trade duration distribution"
+        aria-label={translate('Trade duration distribution', 'features-other')}
         preserveAspectRatio="none"
       >
         {counts.map((count, i) => {
@@ -194,18 +228,42 @@ function DurationHistogram({
               width={Math.max(1, barWidth - 2)}
               height={height}
             >
-              <title>{`${i * width}–${(i + 1) * width - 1} bars: ${count} ${
-                count === 1 ? 'trade' : 'trades'
-              }`}</title>
+              <title>
+                {count === 1
+                  ? translate(
+                      '{{from}}–{{to}} bars: {{count}} trade',
+                      'features-other',
+                      {
+                        from: i * width,
+                        to: (i + 1) * width - 1,
+                        count,
+                      }
+                    )
+                  : translate(
+                      '{{from}}–{{to}} bars: {{count}} trades',
+                      'features-other',
+                      {
+                        from: i * width,
+                        to: (i + 1) * width - 1,
+                        count,
+                      }
+                    )}
+              </title>
             </rect>
           );
         })}
       </svg>
       <div className={styles.histogramAxis} aria-hidden="true">
-        <span>0 bars</span>
-        <span>{`${buckets * width} bars`}</span>
+        <span>{translate('0 bars', 'features-other')}</span>
+        <span>
+          {translate('{{count}} bars', 'features-other', {
+            count: buckets * width,
+          })}
+        </span>
       </div>
-      <span className={styles.sub}>Duration of the closed trades, in bars</span>
+      <span className={styles.sub}>
+        {translate('Duration of the closed trades, in bars', 'features-other')}
+      </span>
     </div>
   );
 }
@@ -227,7 +285,7 @@ function Scatter({
   if (!trades.length) {
     return (
       <p className="j-muted" data-testid="outcomes-scatter-empty">
-        No closed trades to scatter.
+        {translate('No closed trades to scatter.', 'features-other')}
       </p>
     );
   }
@@ -245,7 +303,10 @@ function Scatter({
         viewBox={`0 0 ${SCATTER_WIDTH} ${SCATTER_HEIGHT}`}
         className={styles.scatterSvg}
         role="img"
-        aria-label="Maximum adverse and favourable excursion per trade"
+        aria-label={translate(
+          'Maximum adverse and favourable excursion per trade',
+          'features-other'
+        )}
         preserveAspectRatio="none"
       >
         {trades.map(row => {
@@ -289,7 +350,10 @@ function Scatter({
         </text>
       </svg>
       <span className={styles.sub}>
-        Worst open loss (MAE, left) against best open gain (MFE, up), by outcome
+        {translate(
+          'Worst open loss (MAE, left) against best open gain (MFE, up), by outcome',
+          'features-other'
+        )}
       </span>
     </div>
   );
@@ -318,7 +382,7 @@ function Exposure({report}: {report: BacktestReport}): ReactNode {
         viewBox={`0 0 ${EXPOSURE_WIDTH} ${EXPOSURE_HEIGHT}`}
         className={styles.exposureSvg}
         role="img"
-        aria-label="Position at each bar close"
+        aria-label={translate('Position at each bar close', 'features-other')}
         preserveAspectRatio="none"
       >
         {points.map((point, i) => {
@@ -333,10 +397,16 @@ function Exposure({report}: {report: BacktestReport}): ReactNode {
               width={Math.max(0.5, barWidth)}
               height={height}
             >
-              <title>{`${dateTime(point.time_ms)}: ${formatPlain(
-                point.position,
-                2
-              )} contracts`}</title>
+              <title>
+                {translate(
+                  '{{time}}: {{contracts}} contracts',
+                  'features-other',
+                  {
+                    time: dateTime(point.time_ms),
+                    contracts: formatPlain(point.position, 2),
+                  }
+                )}
+              </title>
             </rect>
           );
         })}
@@ -350,7 +420,10 @@ function Exposure({report}: {report: BacktestReport}): ReactNode {
         />
       </svg>
       <span className={styles.sub}>
-        Position at each bar close: long above, short below the zero line
+        {translate(
+          'Position at each bar close: long above, short below the zero line',
+          'features-other'
+        )}
       </span>
     </div>
   );

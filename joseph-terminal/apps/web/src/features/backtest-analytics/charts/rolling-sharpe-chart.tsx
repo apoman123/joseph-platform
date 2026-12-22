@@ -31,6 +31,7 @@ import {
   xAt,
   yScale,
 } from '../chart-model';
+import {translate} from '@joseph/i18n';
 import {formatSeriesValue} from '../format';
 import styles from './charts.module.css';
 
@@ -92,9 +93,11 @@ export function RollingSharpeChart(props: RollingSharpeChartProps): ReactNode {
   if (series.length === 0) {
     return (
       <figure className={styles.card} data-testid="rolling-sharpe-chart">
-        <figcaption className={styles.chartTitle}>Rolling Sharpe</figcaption>
+        <figcaption className={styles.chartTitle}>
+          {translate('Rolling Sharpe', 'features-other')}
+        </figcaption>
         <div className={styles.emptyState} data-testid="rolling-sharpe-empty">
-          No rolling-Sharpe series in this run.
+          {translate('No rolling-Sharpe series in this run.', 'features-other')}
         </div>
       </figure>
     );
@@ -105,10 +108,14 @@ export function RollingSharpeChart(props: RollingSharpeChartProps): ReactNode {
   return (
     <figure className={styles.card} data-testid="rolling-sharpe-chart">
       <div className={styles.chartHeader}>
-        <figcaption className={styles.chartTitle}>Rolling Sharpe</figcaption>
+        <figcaption className={styles.chartTitle}>
+          {translate('Rolling Sharpe', 'features-other')}
+        </figcaption>
         <span className={styles.stat}>
-          latest {formatSeriesValue(last[1], 'ratio', '')} on{' '}
-          {dateLabel(last[0])}
+          {translate('latest {{value}} on {{date}}', 'features-other', {
+            value: formatSeriesValue(last[1], 'ratio', ''),
+            date: dateLabel(last[0]),
+          })}
         </span>
       </div>
       <svg
@@ -116,7 +123,7 @@ export function RollingSharpeChart(props: RollingSharpeChartProps): ReactNode {
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         className={styles.chartSvg}
         role="img"
-        aria-label="Rolling Sharpe chart"
+        aria-label={translate('Rolling Sharpe chart', 'features-other')}
         data-testid="rolling-sharpe-svg"
         onPointerMove={onMove}
         onPointerLeave={() => void setHoverIndex(null)}

@@ -18,6 +18,7 @@ import type {
   Timeframe,
   WalkForwardResponse,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useState, type ReactNode} from 'react';
 import {type WebFeatureContext} from '../../shell/react-bindings';
 import {Notice} from '../trading/ui/primitives';
@@ -97,7 +98,7 @@ function WalkForwardReport({result}: {result: WalkForwardResponse}): ReactNode {
   const description = rest.join(' -- ');
   const metric = (label: string, value: string) => (
     <div className={styles.metric}>
-      <span className="j-label">{label}</span>
+      <span className="j-label">{translate(label, 'features-other')}</span>
       <strong className="j-tabular">{value}</strong>
     </div>
   );
@@ -135,27 +136,45 @@ function WalkForwardReport({result}: {result: WalkForwardResponse}): ReactNode {
         {metric('Buy & hold', pct(result.buy_and_hold_return_pct))}
       </div>
       <p className="j-muted">
-        {result.total_candles} bars · {formatUtcDateTime(result.from_ms)} –{' '}
-        {formatUtcDateTime(result.to_ms)} · capital{' '}
-        {fixed(result.initial_capital, 0)} · commission{' '}
-        {fixed(result.commission_pct, 2)}% · slippage{' '}
-        {fixed(result.slippage_pct, 2)}% per side
+        {translate(
+          '{{bars}} bars · {{from}} – {{to}} · capital {{capital}} · commission {{commission}}% · slippage {{slippage}}% per side',
+          'features-other',
+          {
+            bars: result.total_candles,
+            from: formatUtcDateTime(result.from_ms),
+            to: formatUtcDateTime(result.to_ms),
+            capital: fixed(result.initial_capital, 0),
+            commission: fixed(result.commission_pct, 2),
+            slippage: fixed(result.slippage_pct, 2),
+          }
+        )}
       </p>
       {result.insufficient_data_folds > 0 && (
         <Notice tone="warning">
-          {result.insufficient_data_folds} of {result.folds.length} folds could
-          not warm up in their test window and left the average out.
+          {translate(
+            '{{count}} of {{total}} folds could not warm up in their test window and left the average out.',
+            'features-other',
+            {
+              count: result.insufficient_data_folds,
+              total: result.folds.length,
+            }
+          )}
         </Notice>
       )}
-      <table className="j-table" aria-label="Walk-forward folds">
+      <table
+        className="j-table"
+        aria-label={translate('Walk-forward folds', 'features-other')}
+      >
         <thead>
           <tr>
-            <th>Fold</th>
-            <th>Train window</th>
-            <th className="j-num">Train ret</th>
-            <th>Test window</th>
-            <th className="j-num">Test ret</th>
-            <th className="j-num">Score</th>
+            <th>{translate('Fold', 'features-other')}</th>
+            <th>{translate('Train window', 'features-other')}</th>
+            <th className="j-num">
+              {translate('Train ret', 'features-other')}
+            </th>
+            <th>{translate('Test window', 'features-other')}</th>
+            <th className="j-num">{translate('Test ret', 'features-other')}</th>
+            <th className="j-num">{translate('Score', 'features-other')}</th>
           </tr>
         </thead>
         <tbody>
@@ -163,7 +182,14 @@ function WalkForwardReport({result}: {result: WalkForwardResponse}): ReactNode {
             <tr key={fold.fold} data-testid={`walk-forward-fold-${fold.fold}`}>
               <td>{fold.fold}</td>
               <td
-                title={`${fold.train_trades} trades · Sharpe ${fixed(fold.train_sharpe, 2)}`}
+                title={translate(
+                  '{{count}} trades · Sharpe {{sharpe}}',
+                  'features-other',
+                  {
+                    count: fold.train_trades,
+                    sharpe: fixed(fold.train_sharpe, 2),
+                  }
+                )}
               >
                 {day(fold.train_from_ms)} – {day(fold.train_to_ms)} ·{' '}
                 {fold.train_candles} bars
@@ -174,7 +200,14 @@ function WalkForwardReport({result}: {result: WalkForwardResponse}): ReactNode {
                 {pct(fold.train_return_pct)}
               </td>
               <td
-                title={`${fold.test_trades} trades · Sharpe ${fixed(fold.test_sharpe, 2)}`}
+                title={translate(
+                  '{{count}} trades · Sharpe {{sharpe}}',
+                  'features-other',
+                  {
+                    count: fold.test_trades,
+                    sharpe: fixed(fold.test_sharpe, 2),
+                  }
+                )}
               >
                 {day(fold.test_from_ms)} – {day(fold.test_to_ms)} ·{' '}
                 {fold.test_candles} bars
@@ -188,7 +221,10 @@ function WalkForwardReport({result}: {result: WalkForwardResponse}): ReactNode {
                 className="j-num"
                 title={
                   fold.insufficient_data
-                    ? 'insufficient data: the test window could not warm up'
+                    ? translate(
+                        'insufficient data: the test window could not warm up',
+                        'features-other'
+                      )
                     : undefined
                 }
               >
@@ -229,7 +265,15 @@ export function WalkForwardSection({
     const nSplits = Number(splits);
     const trainRatio = Number(ratio);
     if (!Number.isInteger(nSplits) || nSplits < 2 || nSplits > MAX_SPLITS) {
-      setError(`Folds must be a whole number between 2 and ${MAX_SPLITS}.`);
+      setError(
+        translate(
+          'Folds must be a whole number between 2 and {{max}}.',
+          'features-other',
+          {
+            max: MAX_SPLITS,
+          }
+        )
+      );
       return;
     }
     if (
@@ -238,7 +282,14 @@ export function WalkForwardSection({
       trainRatio > MAX_TRAIN_RATIO
     ) {
       setError(
-        `The train share must be between ${MIN_TRAIN_RATIO} and ${MAX_TRAIN_RATIO}.`
+        translate(
+          'The train share must be between {{min}} and {{max}}.',
+          'features-other',
+          {
+            min: MIN_TRAIN_RATIO,
+            max: MAX_TRAIN_RATIO,
+          }
+        )
       );
       return;
     }
@@ -275,23 +326,28 @@ export function WalkForwardSection({
 
   return (
     <fieldset className={styles.section} data-testid="walk-forward">
-      <legend className="j-label">Walk-forward validation</legend>
+      <legend className="j-label">
+        {translate('Walk-forward validation', 'features-other')}
+      </legend>
       <p className="j-muted">
-        Splits the history into folds and runs {script.title} in-sample and
-        out-of-sample on each, scoring how well the test window held up against
-        the train window. The engine runs every slice with the strategy&apos;s
-        warmup history in front of it.
+        {translate(
+          "Splits the history into folds and runs {{title}} in-sample and out-of-sample on each, scoring how well the test window held up against the train window. The engine runs every slice with the strategy's warmup history in front of it.",
+          'features-other',
+          {title: script.title}
+        )}
       </p>
       <div className={styles.row2}>
         <label className="j-field">
-          <span className="j-label">Folds</span>
+          <span className="j-label">
+            {translate('Folds', 'features-other')}
+          </span>
           <input
             className="j-input j-tabular"
             type="number"
             min={2}
             max={MAX_SPLITS}
             step={1}
-            aria-label="Walk-forward folds"
+            aria-label={translate('Walk-forward folds', 'features-other')}
             value={splits}
             onChange={e => {
               setSplits(e.target.value);
@@ -300,14 +356,16 @@ export function WalkForwardSection({
           />
         </label>
         <label className="j-field">
-          <span className="j-label">Train share</span>
+          <span className="j-label">
+            {translate('Train share', 'features-other')}
+          </span>
           <input
             className="j-input j-tabular"
             type="number"
             min={MIN_TRAIN_RATIO}
             max={MAX_TRAIN_RATIO}
             step={0.05}
-            aria-label="Walk-forward train share"
+            aria-label={translate('Walk-forward train share', 'features-other')}
             value={ratio}
             onChange={e => {
               setRatio(e.target.value);
@@ -323,7 +381,9 @@ export function WalkForwardSection({
           disabled={running || refusal !== null}
           onClick={() => void run()}
         >
-          {running ? 'Validating…' : 'Run walk-forward'}
+          {running
+            ? translate('Validating…', 'features-other')
+            : translate('Run walk-forward', 'features-other')}
         </button>
       </div>
       {error && <Notice tone="danger">{error}</Notice>}

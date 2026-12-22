@@ -13,6 +13,7 @@
  */
 
 'use client';
+import {translate} from '@joseph/i18n';
 import type {ReactNode} from 'react';
 import {
   dateLabel,
@@ -54,9 +55,14 @@ export function PooledEquityChart({
   if (points.length === 0) {
     return (
       <figure className={styles.chartCard} data-testid="pooled-equity-chart">
-        <figcaption className={styles.chartTitle}>Pooled equity</figcaption>
+        <figcaption className={styles.chartTitle}>
+          {translate('Pooled equity', 'features-other')}
+        </figcaption>
         <p className="j-muted" data-testid="pooled-equity-empty">
-          The bundle carries no pooled equity points.
+          {translate(
+            'The bundle carries no pooled equity points.',
+            'features-other'
+          )}
         </p>
       </figure>
     );
@@ -72,17 +78,22 @@ export function PooledEquityChart({
   const last = points[points.length - 1];
   return (
     <figure className={styles.chartCard} data-testid="pooled-equity-chart">
-      <figcaption className={styles.chartTitle}>Pooled equity</figcaption>
+      <figcaption className={styles.chartTitle}>
+        {translate('Pooled equity', 'features-other')}
+      </figcaption>
       {truncated && (
         <p className="j-muted" data-testid="pooled-equity-truncated">
-          The curve was stride-sampled to the bundle cap of 5,000 points.
+          {translate(
+            'The curve was stride-sampled to the bundle cap of 5,000 points.',
+            'features-other'
+          )}
         </p>
       )}
       <svg
         className={styles.chartSvg}
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         role="img"
-        aria-label="Pooled equity curve"
+        aria-label={translate('Pooled equity curve', 'features-other')}
       >
         {yTicks.map(tick => (
           <g key={tick}>

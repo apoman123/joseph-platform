@@ -19,6 +19,7 @@ import type {
   StrategyScript,
 } from '@joseph/contracts';
 import {formatFixed, formatUtcDateTime} from '@joseph/chart-trading';
+import {translate} from '@joseph/i18n';
 import {useCallback, useEffect, useState, type ReactNode} from 'react';
 import {EmptyState, Notice} from '../trading/ui/primitives';
 import {errorMessage} from '../trading/ui/hooks';
@@ -170,35 +171,53 @@ export function HistoryTab({
           onClick={() => void runCompare()}
           data-testid="history-compare"
         >
-          Compare{compareIds.length ? ` (${compareIds.length})` : ''}
+          {translate('Compare', 'features-other')}
+          {compareIds.length ? ` (${compareIds.length})` : ''}
         </button>
         <span className="j-muted">
-          Select up to {MAX_COMPARE} runs to compare side by side.
+          {translate(
+            'Select up to {{max}} runs to compare side by side.',
+            'features-other',
+            {max: MAX_COMPARE}
+          )}
         </span>
       </div>
       {error && <Notice tone="danger">{error}</Notice>}
       {busy && !runs.length ? (
-        <p className="j-muted">Loading stored runs…</p>
+        <p className="j-muted">
+          {translate('Loading stored runs…', 'features-other')}
+        </p>
       ) : loaded && !runs.length ? (
-        <EmptyState title="No stored runs">
-          Runs kept with <em>Keep runs in history</em> on the Backtest tab
-          (single runs and parameter sweeps) land here.
+        <EmptyState title={translate('No stored runs', 'features-other')}>
+          {translate(
+            'Runs kept with Keep runs in history on the Backtest tab (single runs and parameter sweeps) land here.',
+            'features-other'
+          )}
         </EmptyState>
       ) : (
-        <table className="j-table" aria-label="Stored backtest runs">
+        <table
+          className="j-table"
+          aria-label={translate('Stored backtest runs', 'features-other')}
+        >
           <thead>
             <tr>
-              <th scope="col" aria-label="Compare" />
-              <th scope="col">Created</th>
-              <th scope="col">Script</th>
-              <th scope="col">Instrument</th>
-              <th scope="col">TF</th>
+              <th
+                scope="col"
+                aria-label={translate('Compare', 'features-other')}
+              />
+              <th scope="col">{translate('Created', 'features-other')}</th>
+              <th scope="col">{translate('Script', 'features-other')}</th>
+              <th scope="col">{translate('Instrument', 'features-other')}</th>
+              <th scope="col">{translate('TF', 'features-other')}</th>
               {SUMMARY.map(([, label]) => (
                 <th key={label} scope="col">
-                  {label}
+                  {translate(label, 'features-other')}
                 </th>
               ))}
-              <th scope="col" aria-label="Actions" />
+              <th
+                scope="col"
+                aria-label={translate('Actions', 'features-other')}
+              />
             </tr>
           </thead>
           <tbody>
@@ -207,7 +226,13 @@ export function HistoryTab({
                 <td>
                   <input
                     type="checkbox"
-                    aria-label={`Compare ${titleOf(run.script_id)}`}
+                    aria-label={translate(
+                      'Compare {{script}}',
+                      'features-other',
+                      {
+                        script: titleOf(run.script_id),
+                      }
+                    )}
                     checked={compareIds.includes(run.run_id)}
                     disabled={
                       !compareIds.includes(run.run_id) &&
@@ -238,7 +263,7 @@ export function HistoryTab({
                     className="j-btn j-btn--sm"
                     onClick={() => void controller.openSaved(run.run_id)}
                   >
-                    Open report
+                    {translate('Open report', 'features-other')}
                   </button>{' '}
                   <button
                     type="button"
@@ -246,7 +271,7 @@ export function HistoryTab({
                     disabled={busy}
                     onClick={() => void remove(run.run_id)}
                   >
-                    Delete
+                    {translate('Delete', 'features-other')}
                   </button>
                 </td>
               </tr>
@@ -255,34 +280,53 @@ export function HistoryTab({
         </table>
       )}
       <section
-        aria-label="Multi runs"
+        aria-label={translate('Multi runs', 'features-other')}
         className={styles.historyMulti}
         data-testid="multi-runs"
       >
         <div className={styles.historyMultiHead}>
-          <h3>Multi runs</h3>
+          <h3>{translate('Multi runs', 'features-other')}</h3>
           {multiLoaded && multiRuns.length > 0 && (
-            <span className="j-muted">{multiRuns.length} stored</span>
+            <span className="j-muted">
+              {translate('{{count}} stored', 'features-other', {
+                count: multiRuns.length,
+              })}
+            </span>
           )}
         </div>
         {multiError !== null && <Notice tone="danger">{multiError}</Notice>}
         {multiBusy && !multiLoaded ? (
-          <p className="j-muted">Loading multi-runs…</p>
+          <p className="j-muted">
+            {translate('Loading multi-runs…', 'features-other')}
+          </p>
         ) : multiLoaded && multiRuns.length === 0 ? (
-          <EmptyState title="No multi-runs">
-            Multi-instrument backtests you launch land here.
+          <EmptyState title={translate('No multi-runs', 'features-other')}>
+            {translate(
+              'Multi-instrument backtests you launch land here.',
+              'features-other'
+            )}
           </EmptyState>
         ) : (
           multiRuns.length > 0 && (
             <div className={styles.historyTableScroll}>
-              <table className="j-table" aria-label="Multi backtest runs">
+              <table
+                className="j-table"
+                aria-label={translate('Multi backtest runs', 'features-other')}
+              >
                 <thead>
                   <tr>
-                    <th scope="col">Created</th>
-                    <th scope="col">Script</th>
-                    <th scope="col">Instruments</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" aria-label="Actions" />
+                    <th scope="col">
+                      {translate('Created', 'features-other')}
+                    </th>
+                    <th scope="col">{translate('Script', 'features-other')}</th>
+                    <th scope="col">
+                      {translate('Instruments', 'features-other')}
+                    </th>
+                    <th scope="col">{translate('Status', 'features-other')}</th>
+                    <th
+                      scope="col"
+                      aria-label={translate('Actions', 'features-other')}
+                    />
                   </tr>
                 </thead>
                 <tbody>
@@ -297,7 +341,11 @@ export function HistoryTab({
                       <td>{run.script_id}</td>
                       <td className="j-tabular">
                         {run.completed}/{run.instruments}
-                        {run.failed > 0 ? ` (${run.failed} failed)` : ''}
+                        {run.failed > 0
+                          ? translate(' ({{count}} failed)', 'features-other', {
+                              count: run.failed,
+                            })
+                          : ''}
                       </td>
                       <td>{run.status}</td>
                       <td>
@@ -311,7 +359,7 @@ export function HistoryTab({
                             })
                           }
                         >
-                          Open report
+                          {translate('Open report', 'features-other')}
                         </button>
                       </td>
                     </tr>

@@ -19,6 +19,7 @@ import type {
   BacktestRollingPoint,
   BacktestRollingSeries,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useRef, useState, type ReactNode} from 'react';
 import {formatMoney, formatPercent} from './report-model';
 import styles from './report.module.css';
@@ -167,7 +168,7 @@ export function RollingChart({
   if (available.length === 0) {
     return (
       <p className="j-muted" data-testid="rolling-empty">
-        Not enough data for rolling windows.
+        {translate('Not enough data for rolling windows.', 'features-other')}
       </p>
     );
   }
@@ -190,19 +191,28 @@ export function RollingChart({
   return (
     <div className={styles.equity} data-testid="rolling">
       <div className={styles.equityToolbar}>
-        <div className={styles.legend} aria-label="Rolling windows">
+        <div
+          className={styles.legend}
+          aria-label={translate('Rolling windows', 'features-other')}
+        >
           {available.map(entry => (
             <span key={entry.key} className={styles.swatchLegend}>
               <span
                 className={`${styles.swatch} ${entry.swatch}`}
                 aria-hidden="true"
               />
-              {entry.key === 'trades' ? 'Trade windows' : 'Bar windows'}
+              {entry.key === 'trades'
+                ? translate('Trade windows', 'features-other')
+                : translate('Bar windows', 'features-other')}
             </span>
           ))}
         </div>
         <span className={styles.grow} />
-        <div role="group" aria-label="Rolling metric" className="j-segmented">
+        <div
+          role="group"
+          aria-label={translate('Rolling metric', 'features-other')}
+          className="j-segmented"
+        >
           {METRICS.map(name => (
             <button
               key={name}
@@ -210,7 +220,7 @@ export function RollingChart({
               aria-pressed={metric === name}
               onClick={() => void setMetric(name)}
             >
-              {LABELS[name]}
+              {translate(LABELS[name], 'features-other')}
             </button>
           ))}
         </div>
@@ -223,7 +233,7 @@ export function RollingChart({
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           preserveAspectRatio="none"
           role="img"
-          aria-label="Rolling windows chart"
+          aria-label={translate('Rolling windows chart', 'features-other')}
           data-testid="rolling-svg"
           onPointerMove={e => {
             const box = svg.current?.getBoundingClientRect();
@@ -266,8 +276,13 @@ export function RollingChart({
         <div className={styles.tooltip} data-testid="rolling-tooltip">
           {hovered.map(entry => (
             <span key={entry.key}>
-              {entry.key === 'trades' ? 'Trade' : 'Bar'} window:{' '}
-              {fmt(entry.value)}
+              {entry.key === 'trades'
+                ? translate('Trade window: {{value}}', 'features-other', {
+                    value: fmt(entry.value),
+                  })
+                : translate('Bar window: {{value}}', 'features-other', {
+                    value: fmt(entry.value),
+                  })}
             </span>
           ))}
         </div>

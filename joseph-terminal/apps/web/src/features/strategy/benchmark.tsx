@@ -16,6 +16,7 @@
 
 'use client';
 import type {BacktestReport} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import type {ReactNode} from 'react';
 import {formatPercent, formatPlain} from './report-model';
 import styles from './report.module.css';
@@ -59,7 +60,7 @@ export function BenchmarkChart({report}: BenchmarkProps): ReactNode {
   if (!bench) {
     return (
       <p className="j-muted" data-testid="benchmark-empty">
-        The run names no benchmark symbol.
+        {translate('The run names no benchmark symbol.', 'features-other')}
       </p>
     );
   }
@@ -74,49 +75,79 @@ export function BenchmarkChart({report}: BenchmarkProps): ReactNode {
       <div className={styles.headline} data-testid="benchmark-tiles">
         <div
           className={styles.tile}
-          title="The benchmark symbol the run compares against"
+          title={translate(
+            'The benchmark symbol the run compares against',
+            'features-other'
+          )}
         >
-          <span className="j-label">Benchmark</span>
+          <span className="j-label">
+            {translate('Benchmark', 'features-other')}
+          </span>
           <strong>{bench.instrument}</strong>
         </div>
         <div
           className={styles.tile}
-          title="Alpha: the strategy's mean return minus beta times the benchmark's, per bar"
+          title={translate(
+            "Alpha: the strategy's mean return minus beta times the benchmark's, per bar",
+            'features-other'
+          )}
         >
-          <span className="j-label">Alpha</span>
+          <span className="j-label">
+            {translate('Alpha', 'features-other')}
+          </span>
           <strong className="j-tabular">
             {bench.alpha === null ? '—' : formatPercent(bench.alpha * 100)}
           </strong>
-          <span className={styles.sub}>Mean return excess, per bar</span>
+          <span className={styles.sub}>
+            {translate('Mean return excess, per bar', 'features-other')}
+          </span>
         </div>
         <div
           className={styles.tile}
-          title="Beta: the covariance of the two return series over the benchmark's variance"
+          title={translate(
+            "Beta: the covariance of the two return series over the benchmark's variance",
+            'features-other'
+          )}
         >
-          <span className="j-label">Beta</span>
+          <span className="j-label">{translate('Beta', 'features-other')}</span>
           <strong className="j-tabular">
             {bench.beta === null ? '—' : formatPlain(bench.beta, 2)}
           </strong>
-          <span className={styles.sub}>Sensitivity to the benchmark</span>
+          <span className={styles.sub}>
+            {translate('Sensitivity to the benchmark', 'features-other')}
+          </span>
         </div>
         <div
           className={styles.tile}
-          title="Information ratio: the mean of the two return series' differences over their spread"
+          title={translate(
+            "Information ratio: the mean of the two return series' differences over their spread",
+            'features-other'
+          )}
         >
-          <span className="j-label">Information ratio</span>
+          <span className="j-label">
+            {translate('Information ratio', 'features-other')}
+          </span>
           <strong className="j-tabular">
             {bench.information_ratio === null
               ? '—'
               : formatPlain(bench.information_ratio, 2)}
           </strong>
-          <span className={styles.sub}>Excess return over spread</span>
+          <span className={styles.sub}>
+            {translate('Excess return over spread', 'features-other')}
+          </span>
         </div>
       </div>
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         className={styles.comparisonSvg}
         role="img"
-        aria-label={`Strategy equity versus ${bench.instrument}`}
+        aria-label={translate(
+          'Strategy equity versus {{instrument}}',
+          'features-other',
+          {
+            instrument: bench.instrument,
+          }
+        )}
         preserveAspectRatio="none"
       >
         <polyline
@@ -136,7 +167,7 @@ export function BenchmarkChart({report}: BenchmarkProps): ReactNode {
             className={`${styles.swatch} ${styles.swatchStrategy}`}
             aria-hidden="true"
           />
-          Strategy equity
+          {translate('Strategy equity', 'features-other')}
         </span>
         <span className={styles.swatchLegend}>
           <span

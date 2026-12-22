@@ -14,6 +14,7 @@
 
 'use client';
 import type {BacktestMonteCarlo} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useRef, useState, type ReactNode} from 'react';
 import {formatMoney, formatPercent} from './report-model';
 import styles from './report.module.css';
@@ -113,7 +114,7 @@ export function MonteCarloChart({
   if (!mc || n === 0) {
     return (
       <p className="j-muted" data-testid="monte-carlo-empty">
-        No closed trades to permute.
+        {translate('No closed trades to permute.', 'features-other')}
       </p>
     );
   }
@@ -121,7 +122,10 @@ export function MonteCarloChart({
   return (
     <div className={styles.equity} data-testid="monte-carlo">
       <div className={styles.equityToolbar}>
-        <div className={styles.legend} aria-label="Monte Carlo bands">
+        <div
+          className={styles.legend}
+          aria-label={translate('Monte Carlo bands', 'features-other')}
+        >
           {(
             [
               ['P5', styles.swatchMcEdge],
@@ -140,24 +144,37 @@ export function MonteCarloChart({
         </div>
         <span className={styles.grow} />
         <span className={styles.sub}>
-          {mc.draws} draws, seed {mc.seed}
+          {translate('{{count}} draws, seed {{seed}}', 'features-other', {
+            count: mc.draws,
+            seed: mc.seed,
+          })}
         </span>
       </div>
       <div className={styles.mcTiles} data-testid="monte-carlo-tiles">
         <div className={styles.tile}>
-          Risk of ruin
+          {translate('Risk of ruin', 'features-other')}
           <span className={styles.sub}>
-            {formatPercent(mc.risk_of_ruin * 100)} of draws at or below zero
+            {translate(
+              '{{percent}} of draws at or below zero',
+              'features-other',
+              {
+                percent: formatPercent(mc.risk_of_ruin * 100),
+              }
+            )}
           </span>
         </div>
         <div className={styles.tile}>
-          Final equity {money(mc.final_equity.p50)}
+          {translate('Final equity {{value}}', 'features-other', {
+            value: money(mc.final_equity.p50),
+          })}
           <span className={styles.sub}>
             P5 {money(mc.final_equity.p5)} · P95 {money(mc.final_equity.p95)}
           </span>
         </div>
         <div className={styles.tile}>
-          Max drawdown {money(mc.max_drawdown.p50)}
+          {translate('Max drawdown {{value}}', 'features-other', {
+            value: money(mc.max_drawdown.p50),
+          })}
           <span className={styles.sub}>
             P5 {money(mc.max_drawdown.p5)} · P95 {money(mc.max_drawdown.p95)}
           </span>
@@ -170,7 +187,10 @@ export function MonteCarloChart({
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           preserveAspectRatio="none"
           role="img"
-          aria-label="Monte Carlo equity fan chart"
+          aria-label={translate(
+            'Monte Carlo equity fan chart',
+            'features-other'
+          )}
           data-testid="monte-carlo-svg"
           onPointerMove={e => {
             const box = svg.current?.getBoundingClientRect();
@@ -216,13 +236,22 @@ export function MonteCarloChart({
         </div>
       </div>
       <div className={styles.dates} aria-hidden="true">
-        <span>0 trades</span>
-        <span>{n} trades</span>
+        <span>{translate('0 trades', 'features-other')}</span>
+        <span>
+          {translate('{{count}} trades', 'features-other', {count: n})}
+        </span>
       </div>
       {hovered && (
         <div className={styles.tooltip} data-testid="monte-carlo-tooltip">
           <span>
-            After {hovered.index} of {n} trades
+            {translate(
+              'After {{index}} of {{total}} trades',
+              'features-other',
+              {
+                index: hovered.index,
+                total: n,
+              }
+            )}
           </span>
           <span>P5 {money(mc.bands.p5[hovered.index] ?? Number.NaN)}</span>
           <span>Median {money(mc.bands.p50[hovered.index] ?? Number.NaN)}</span>

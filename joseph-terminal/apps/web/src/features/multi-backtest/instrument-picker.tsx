@@ -19,6 +19,7 @@ import {
   type Venue,
   type Watchlist,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {
@@ -161,10 +162,14 @@ export function InstrumentPicker({
   return (
     <section
       className={styles.section}
-      aria-label="Instrument picker"
+      aria-label={translate('Instrument picker', 'features-other')}
       data-testid="multi-picker"
     >
-      <div className={styles.tabs} role="tablist" aria-label="Market groups">
+      <div
+        className={styles.tabs}
+        role="tablist"
+        aria-label={translate('Market groups', 'features-other')}
+      >
         {MARKET_GROUPS.map(entry => (
           <button
             key={entry.id}
@@ -184,17 +189,21 @@ export function InstrumentPicker({
       </div>
       <div className={styles.row}>
         <label className="j-field">
-          <span className="j-label">Venue</span>
+          <span className="j-label">
+            {translate('Venue', 'features-other')}
+          </span>
           <select
             className="j-select"
-            aria-label="Venue"
+            aria-label={translate('Venue', 'features-other')}
             data-testid="picker-venue"
             value={venue}
             onChange={event =>
               void setVenue(event.target.value as Venue | 'all')
             }
           >
-            <option value="all">All venues</option>
+            <option value="all">
+              {translate('All venues', 'features-other')}
+            </option>
             {venueOptions.map(option => (
               <option key={option} value={option}>
                 {VENUE_NAMES[option]}
@@ -203,11 +212,13 @@ export function InstrumentPicker({
           </select>
         </label>
         <label className="j-field">
-          <span className="j-label">Search</span>
+          <span className="j-label">
+            {translate('Search', 'features-other')}
+          </span>
           <input
             className="j-input"
-            aria-label="Search instruments"
-            placeholder="Symbol, coin or name"
+            aria-label={translate('Search instruments', 'features-other')}
+            placeholder={translate('Symbol, coin or name', 'features-other')}
             value={query}
             onChange={event => void setQuery(event.target.value)}
           />
@@ -234,7 +245,13 @@ export function InstrumentPicker({
                 <input
                   type="checkbox"
                   checked={selected}
-                  aria-label={`Select ${instrument.instrument_id}`}
+                  aria-label={translate(
+                    'Select {{instrument}}',
+                    'features-other',
+                    {
+                      instrument: instrument.instrument_id,
+                    }
+                  )}
                   data-testid={`picker-check-${instrument.instrument_id}`}
                   onChange={() =>
                     void store.toggleInstrument(instrument.instrument_id)
@@ -254,19 +271,27 @@ export function InstrumentPicker({
         {results !== null && results.length === 0 && (
           <li className="j-muted" data-testid="picker-no-results">
             {query.trim()
-              ? `No instruments match “${query}”.`
-              : 'No instruments in this group.'}
+              ? translate(
+                  'No instruments match “{{query}}”.',
+                  'features-other',
+                  {
+                    query,
+                  }
+                )
+              : translate('No instruments in this group.', 'features-other')}
           </li>
         )}
       </ul>
       <div
         className={styles.chips}
         role="group"
-        aria-label="Instrument groups"
+        aria-label={translate('Instrument groups', 'features-other')}
         data-testid="picker-chips"
       >
         {state.groups === null ? (
-          <span className="j-muted">Loading groups…</span>
+          <span className="j-muted">
+            {translate('Loading groups…', 'features-other')}
+          </span>
         ) : (
           chips.map(chip => {
             const resolved = state.resolutions[chip.id];
@@ -283,12 +308,17 @@ export function InstrumentPicker({
                 </button>
                 {chip.topNRule && (
                   <label className={styles.topN}>
-                    <span className="sr-only">Top N membership cap</span>
+                    <span className="sr-only">
+                      {translate('Top N membership cap', 'features-other')}
+                    </span>
                     <input
                       className="j-input j-tabular"
                       type="number"
                       min={1}
-                      aria-label="Top N membership cap"
+                      aria-label={translate(
+                        'Top N membership cap',
+                        'features-other'
+                      )}
                       data-testid="group-top-n"
                       value={state.topN ?? ''}
                       onChange={event =>
@@ -306,8 +336,14 @@ export function InstrumentPicker({
                     className="j-muted"
                     data-testid={`group-resolved-${chip.id}`}
                   >
-                    {resolved.count} instruments · resolved{' '}
-                    {stampText(resolved.resolvedAtMs)}
+                    {translate(
+                      '{{count}} instruments · resolved {{stamp}}',
+                      'features-other',
+                      {
+                        count: resolved.count,
+                        stamp: stampText(resolved.resolvedAtMs),
+                      }
+                    )}
                   </span>
                 )}
               </span>
@@ -328,7 +364,7 @@ export function InstrumentPicker({
           data-testid="watchlist-import-toggle"
           onClick={openImport}
         >
-          Import from watchlist
+          {translate('Import from watchlist', 'features-other')}
         </button>
         {importOpen && (
           <ul className={styles.importMenu} data-testid="watchlist-import-menu">
@@ -347,13 +383,17 @@ export function InstrumentPicker({
                   data-testid="watchlist-import-retry"
                   onClick={loadLists}
                 >
-                  Retry
+                  {translate('Retry', 'features-other')}
                 </button>
               </li>
             ) : lists === null ? (
-              <li className="j-muted">Loading…</li>
+              <li className="j-muted">
+                {translate('Loading…', 'features-other')}
+              </li>
             ) : lists.length === 0 ? (
-              <li className="j-muted">No saved watchlists.</li>
+              <li className="j-muted">
+                {translate('No saved watchlists.', 'features-other')}
+              </li>
             ) : (
               lists.map(list => (
                 <li key={list.watchlist_id}>
@@ -376,7 +416,7 @@ export function InstrumentPicker({
       <div data-testid="picker-selection">
         <div className={styles.selectionHead}>
           <strong>
-            Selected{' '}
+            {translate('Selected', 'features-other')}{' '}
             <span data-testid="picker-selection-count">
               {state.selection.length}
             </span>
@@ -388,7 +428,7 @@ export function InstrumentPicker({
               data-testid="selection-clear"
               onClick={store.clearSelection}
             >
-              Clear all
+              {translate('Clear all', 'features-other')}
             </button>
           )}
         </div>
@@ -402,7 +442,13 @@ export function InstrumentPicker({
               <button
                 type="button"
                 className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                aria-label={`Remove ${instrumentId}`}
+                aria-label={translate(
+                  'Remove {{instrument}}',
+                  'features-other',
+                  {
+                    instrument: instrumentId,
+                  }
+                )}
                 data-testid={`selection-remove-${instrumentId}`}
                 onClick={() => void store.removeInstrument(instrumentId)}
               >

@@ -16,6 +16,7 @@
 
 'use client';
 
+import {translate} from '@joseph/i18n';
 import {useMemo, type ReactNode} from 'react';
 import {useStore} from '../../shell/react-bindings';
 import type {AnalyticsBundle, AnalyticsMetric} from './contract';
@@ -98,7 +99,14 @@ export function MetricsTable(props: MetricsTableProps): ReactNode {
     <div className={styles.table} data-testid="metrics-table">
       <div className={styles.summary}>
         <span data-testid="metrics-summary">
-          Showing {summary.visible} of {summary.total} metrics
+          {translate(
+            'Showing {{visible}} of {{total}} metrics',
+            'features-other',
+            {
+              visible: summary.visible,
+              total: summary.total,
+            }
+          )}
         </span>
         <button
           type="button"
@@ -106,7 +114,7 @@ export function MetricsTable(props: MetricsTableProps): ReactNode {
           data-testid="visibility-reset"
           onClick={() => void controller.reset()}
         >
-          Reset
+          {translate('Reset', 'features-other')}
         </button>
       </div>
       {categories.map(category => {
@@ -138,13 +146,16 @@ export function MetricsTable(props: MetricsTableProps): ReactNode {
                 <span className={styles.categoryCount}>
                   {categoryVisible
                     ? `${shownRows.length}/${rows.length}`
-                    : 'hidden'}
+                    : translate('hidden', 'features-other')}
                 </span>
               </button>
             </header>
             {categoryVisible && rows.length === 0 && (
               <p className={styles.emptyCategory}>
-                No metrics in this category for this run.
+                {translate(
+                  'No metrics in this category for this run.',
+                  'features-other'
+                )}
               </p>
             )}
             {categoryVisible && rows.length > 0 && (
@@ -152,12 +163,16 @@ export function MetricsTable(props: MetricsTableProps): ReactNode {
                 <table className="j-table">
                   <thead>
                     <tr>
-                      <th scope="col">Metric</th>
+                      <th scope="col">
+                        {translate('Metric', 'features-other')}
+                      </th>
                       <th scope="col" className="j-num">
-                        Value
+                        {translate('Value', 'features-other')}
                       </th>
                       <th scope="col" className={styles.actionsColumn}>
-                        <span className="j-label">Show</span>
+                        <span className="j-label">
+                          {translate('Show', 'features-other')}
+                        </span>
                       </th>
                     </tr>
                   </thead>
@@ -186,7 +201,13 @@ export function MetricsTable(props: MetricsTableProps): ReactNode {
                             <input
                               type="checkbox"
                               checked
-                              aria-label={`Hide ${metric.label}`}
+                              aria-label={translate(
+                                'Hide {{label}}',
+                                'features-other',
+                                {
+                                  label: metric.label,
+                                }
+                              )}
                               data-testid={`metric-toggle-${key}`}
                               onChange={() => void controller.toggleMetric(key)}
                             />
@@ -202,7 +223,9 @@ export function MetricsTable(props: MetricsTableProps): ReactNode {
                     data-testid={`hidden-strip-${category.key}`}
                   >
                     <span className={styles.hiddenLabel}>
-                      Hidden ({hiddenRows.length}):
+                      {translate('Hidden ({{count}}):', 'features-other', {
+                        count: hiddenRows.length,
+                      })}
                     </span>
                     {hiddenRows.map(({key, metric}) => (
                       <button

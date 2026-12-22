@@ -31,6 +31,7 @@ import {
   xAt,
   yScale,
 } from '../chart-model';
+import {translate} from '@joseph/i18n';
 import {formatSeriesValue} from '../format';
 import styles from './charts.module.css';
 
@@ -97,9 +98,11 @@ export function DrawdownChart(props: DrawdownChartProps): ReactNode {
   if (series.length === 0) {
     return (
       <figure className={styles.card} data-testid="drawdown-chart">
-        <figcaption className={styles.chartTitle}>Drawdown</figcaption>
+        <figcaption className={styles.chartTitle}>
+          {translate('Drawdown', 'features-other')}
+        </figcaption>
         <div className={styles.emptyState} data-testid="drawdown-empty">
-          No drawdown series in this run.
+          {translate('No drawdown series in this run.', 'features-other')}
         </div>
       </figure>
     );
@@ -111,11 +114,13 @@ export function DrawdownChart(props: DrawdownChartProps): ReactNode {
     <figure className={styles.card} data-testid="drawdown-chart">
       <div className={styles.chartHeader}>
         <figcaption className={styles.chartTitle}>
-          Drawdown (underwater)
+          {translate('Drawdown (underwater)', 'features-other')}
         </figcaption>
         <span className={styles.stat}>
-          max {formatSeriesValue(deepest[1], 'pct', '')} on{' '}
-          {dateLabel(deepest[0])}
+          {translate('max {{value}} on {{date}}', 'features-other', {
+            value: formatSeriesValue(deepest[1], 'pct', ''),
+            date: dateLabel(deepest[0]),
+          })}
         </span>
       </div>
       <svg
@@ -123,7 +128,7 @@ export function DrawdownChart(props: DrawdownChartProps): ReactNode {
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         className={styles.chartSvg}
         role="img"
-        aria-label="Drawdown underwater chart"
+        aria-label={translate('Drawdown underwater chart', 'features-other')}
         data-testid="drawdown-svg"
         onPointerMove={onMove}
         onPointerLeave={() => void setHoverIndex(null)}

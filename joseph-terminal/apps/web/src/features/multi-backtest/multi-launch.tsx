@@ -15,6 +15,7 @@
 
 'use client';
 import {TIMEFRAMES, type Timeframe} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useEffect, type ReactNode} from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {StrategyPropertiesDialog} from '../strategy/strategy-properties-dialog';
@@ -63,14 +64,16 @@ export function MultiLaunch({store}: MultiLaunchProps): ReactNode {
   return (
     <section
       className={styles.section}
-      aria-label="Launch control"
+      aria-label={translate('Launch control', 'features-other')}
       data-testid="multi-launch"
     >
       <label className="j-field">
-        <span className="j-label">Strategy script</span>
+        <span className="j-label">
+          {translate('Strategy script', 'features-other')}
+        </span>
         <select
           className="j-select"
-          aria-label="Strategy script"
+          aria-label={translate('Strategy script', 'features-other')}
           data-testid="multi-script-select"
           value={state.scriptId ?? ''}
           onChange={event => void store.selectScript(event.target.value)}
@@ -78,7 +81,7 @@ export function MultiLaunch({store}: MultiLaunchProps): ReactNode {
           {ORIGINS.map(([origin, label]) => {
             const rows = state.scripts.filter(row => row.origin === origin);
             return rows.length > 0 ? (
-              <optgroup key={origin} label={label}>
+              <optgroup key={origin} label={translate(label, 'features-other')}>
                 {rows.map(row => (
                   <option
                     key={row.script_id}
@@ -96,10 +99,12 @@ export function MultiLaunch({store}: MultiLaunchProps): ReactNode {
       </label>
       <div className={styles.row}>
         <label className="j-field">
-          <span className="j-label">Timeframe</span>
+          <span className="j-label">
+            {translate('Timeframe', 'features-other')}
+          </span>
           <select
             className="j-select"
-            aria-label="Timeframe"
+            aria-label={translate('Timeframe', 'features-other')}
             data-testid="multi-tf-select"
             value={state.tf}
             onChange={event =>
@@ -114,13 +119,15 @@ export function MultiLaunch({store}: MultiLaunchProps): ReactNode {
           </select>
         </label>
         <label className="j-field">
-          <span className="j-label">Closed bars</span>
+          <span className="j-label">
+            {translate('Closed bars', 'features-other')}
+          </span>
           <input
             className="j-input j-tabular"
             type="number"
             min={50}
             max={2000}
-            aria-label="Closed bars"
+            aria-label={translate('Closed bars', 'features-other')}
             data-testid="multi-bars"
             value={state.bars}
             onChange={event => void store.setBars(Number(event.target.value))}
@@ -134,15 +141,16 @@ export function MultiLaunch({store}: MultiLaunchProps): ReactNode {
           data-testid="multi-properties"
           onClick={store.openDialog}
         >
-          Properties…
+          {translate('Properties…', 'features-other')}
         </button>
         {state.settings !== null && (
           <span className="j-muted" data-testid="multi-settings-summary">
-            Properties applied
+            {translate('Properties applied', 'features-other')}
             {from !== null || to !== null
-              ? ` · range ${from !== null ? dayText(from) : '…'} → ${
-                  to !== null ? dayText(to) : '…'
-                } UTC`
+              ? translate(' · range {{from}} → {{to}} UTC', 'features-other', {
+                  from: from !== null ? dayText(from) : '…',
+                  to: to !== null ? dayText(to) : '…',
+                })
               : ''}
           </span>
         )}
@@ -155,13 +163,15 @@ export function MultiLaunch({store}: MultiLaunchProps): ReactNode {
           disabled={!ready || state.launching}
           onClick={() => void store.launch()}
         >
-          {state.launching ? 'Launching…' : 'Run multi-backtest'}
+          {state.launching
+            ? translate('Launching…', 'features-other')
+            : translate('Run multi-backtest', 'features-other')}
         </button>
         {!ready && (
           <span className="j-muted">
             {state.scriptId === null
-              ? 'Load a strategy script first.'
-              : 'Select at least one instrument.'}
+              ? translate('Load a strategy script first.', 'features-other')
+              : translate('Select at least one instrument.', 'features-other')}
           </span>
         )}
       </div>

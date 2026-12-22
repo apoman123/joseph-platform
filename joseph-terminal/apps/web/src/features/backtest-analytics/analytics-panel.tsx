@@ -16,6 +16,7 @@
 
 'use client';
 
+import {translate} from '@joseph/i18n';
 import {useEffect, useMemo, useState, type ReactNode} from 'react';
 import {
   createMockAnalyticsSource,
@@ -70,7 +71,9 @@ function useBundle(
       .catch((error: unknown) => {
         if (!active) return;
         const message =
-          error instanceof Error ? error.message : 'The analytics load failed.';
+          error instanceof Error
+            ? error.message
+            : translate('The analytics load failed.', 'features-other');
         setState({status: 'error', message});
       });
     return () => {
@@ -126,7 +129,9 @@ export function AnalyticsPanel(props: AnalyticsPanelProps): ReactNode {
       URL.revokeObjectURL(url);
     } catch (error: unknown) {
       setExportError(
-        error instanceof Error ? error.message : 'The export failed.'
+        error instanceof Error
+          ? error.message
+          : translate('The export failed.', 'features-other')
       );
     } finally {
       setExporting(false);
@@ -140,7 +145,15 @@ export function AnalyticsPanel(props: AnalyticsPanelProps): ReactNode {
           <span className={styles.symbol}>{meta.symbol}</span>
           <span className={styles.strategy}>{meta.strategy_id}</span>
           <span className={styles.range}>
-            {meta.start} → {meta.end} · {meta.bars} bars
+            {translate(
+              '{{start}} → {{end}} · {{bars}} bars',
+              'features-other',
+              {
+                start: meta.start,
+                end: meta.end,
+                bars: meta.bars,
+              }
+            )}
           </span>
           {source.exportTearsheet !== undefined && (
             <button
@@ -150,7 +163,9 @@ export function AnalyticsPanel(props: AnalyticsPanelProps): ReactNode {
               disabled={exporting}
               onClick={() => void handleExport()}
             >
-              {exporting ? 'Exporting…' : 'Export report'}
+              {exporting
+                ? translate('Exporting…', 'features-other')
+                : translate('Export report', 'features-other')}
             </button>
           )}
         </header>
@@ -162,7 +177,7 @@ export function AnalyticsPanel(props: AnalyticsPanelProps): ReactNode {
       )}
       {state.status === 'loading' && (
         <div className={styles.notice} data-testid="panel-loading">
-          Loading analytics…
+          {translate('Loading analytics…', 'features-other')}
         </div>
       )}
       {state.status === 'error' && (

@@ -19,6 +19,7 @@ import type {
   BacktestSeasonEntryCell,
   BacktestSeasonMonth,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import type {ReactNode} from 'react';
 import {formatMoney} from './report-model';
 import styles from './report.module.css';
@@ -89,9 +90,26 @@ function bucketTitle(
   winners: number,
   currency: string
 ): string {
-  return `${when}: ${formatMoney(net, currency)} over ${trades} ${
-    trades === 1 ? 'trade' : 'trades'
-  }, ${winners} won`;
+  return trades === 1
+    ? translate(
+        '{{when}}: {{amount}} over 1 trade, {{winners}} won',
+        'features-other',
+        {
+          when,
+          amount: formatMoney(net, currency),
+          winners,
+        }
+      )
+    : translate(
+        '{{when}}: {{amount}} over {{count}} trades, {{winners}} won',
+        'features-other',
+        {
+          when,
+          amount: formatMoney(net, currency),
+          count: trades,
+          winners,
+        }
+      );
 }
 
 /**
@@ -109,7 +127,7 @@ export function SeasonalityChart({
   if (!seasonality) {
     return (
       <p className="j-muted" data-testid="seasonality-empty">
-        Not enough data for seasonality.
+        {translate('Not enough data for seasonality.', 'features-other')}
       </p>
     );
   }
@@ -168,7 +186,7 @@ export function SeasonalityChart({
                   cell.winners,
                   currency
                 )
-              : `${when}: no trades`
+              : translate('{{when}}: no trades', 'features-other', {when})
           }
         />
       );
@@ -186,7 +204,7 @@ export function SeasonalityChart({
       <table className={styles.seasonMonths} data-testid="seasonality-months">
         <thead>
           <tr>
-            <th aria-label="Year" />
+            <th aria-label={translate('Year', 'features-other')} />
             {MONTH_NAMES.map(name => (
               <th key={name} scope="col">
                 {name}
@@ -216,7 +234,9 @@ export function SeasonalityChart({
                             cell.winners,
                             currency
                           )
-                        : `${name} ${year.year}: no trades`
+                        : translate('{{when}}: no trades', 'features-other', {
+                            when: `${name} ${year.year}`,
+                          })
                     }
                   />
                 );
@@ -229,7 +249,10 @@ export function SeasonalityChart({
         className={styles.seasonWeekdays}
         data-testid="seasonality-weekdays"
         role="img"
-        aria-label="Realized profit and loss by weekday"
+        aria-label={translate(
+          'Realized profit and loss by weekday',
+          'features-other'
+        )}
       >
         {seasonality.weekdays.map(day => (
           <div
@@ -267,7 +290,10 @@ export function SeasonalityChart({
         className={styles.seasonGrid}
         data-testid="seasonality-entry"
         role="img"
-        aria-label="Profit and loss by entry hour and weekday"
+        aria-label={translate(
+          'Profit and loss by entry hour and weekday',
+          'features-other'
+        )}
       >
         {grid}
       </div>

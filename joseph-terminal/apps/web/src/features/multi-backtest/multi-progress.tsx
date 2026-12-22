@@ -16,6 +16,7 @@
 
 'use client';
 import type {MultiClient, MultiRun} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {errorMessage} from '../trading/ui/hooks';
@@ -132,13 +133,25 @@ export function MultiProgress({ctx, store}: MultiProgressProps): ReactNode {
   const failed = outcomes.filter(item => item.error !== null).length;
   const headline =
     run === null
-      ? `Polling ${state.activeRunId}…`
-      : `${run.status} · ${done}/${selected.length} complete` +
-        (failed > 0 ? `, ${failed} failed` : '');
+      ? translate('Polling {{runId}}…', 'features-other', {
+          runId: state.activeRunId,
+        })
+      : translate(
+          '{{status}} · {{done}}/{{total}} complete',
+          'features-other',
+          {
+            status: run.status,
+            done,
+            total: selected.length,
+          }
+        ) +
+        (failed > 0
+          ? translate(', {{count}} failed', 'features-other', {count: failed})
+          : '');
   return (
     <section
       className={styles.section}
-      aria-label="Multi-run progress"
+      aria-label={translate('Multi-run progress', 'features-other')}
       data-testid="multi-progress"
     >
       <div className={styles.progressHead}>
@@ -154,7 +167,7 @@ export function MultiProgress({ctx, store}: MultiProgressProps): ReactNode {
               })
             }
           >
-            Open aggregate report
+            {translate('Open aggregate report', 'features-other')}
           </button>
         )}
         {working && (
@@ -165,7 +178,9 @@ export function MultiProgress({ctx, store}: MultiProgressProps): ReactNode {
             disabled={cancelling}
             onClick={() => void store.cancelRun()}
           >
-            {cancelling ? 'Cancelling…' : 'Cancel run'}
+            {cancelling
+              ? translate('Cancelling…', 'features-other')
+              : translate('Cancel run', 'features-other')}
           </button>
         )}
       </div>
@@ -247,7 +262,7 @@ export function MultiProgress({ctx, store}: MultiProgressProps): ReactNode {
                       })
                     }
                   >
-                    Open report
+                    {translate('Open report', 'features-other')}
                   </button>
                 </>
               )}
@@ -257,7 +272,9 @@ export function MultiProgress({ctx, store}: MultiProgressProps): ReactNode {
       </ul>
       {working && (
         <p className="j-muted" data-testid="multi-progress-working">
-          Polling every {MULTI_POLL_MS / 1000} s…
+          {translate('Polling every {{seconds}} s…', 'features-other', {
+            seconds: MULTI_POLL_MS / 1000,
+          })}
         </p>
       )}
     </section>

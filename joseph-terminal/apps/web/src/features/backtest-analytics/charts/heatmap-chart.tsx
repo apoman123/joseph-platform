@@ -17,6 +17,7 @@
 
 import {useMemo, type ReactNode} from 'react';
 import type {AnalyticsBundle} from '../contract';
+import {translate} from '@joseph/i18n';
 import {formatSeriesValue} from '../format';
 import styles from './charts.module.css';
 
@@ -133,9 +134,11 @@ export function HeatmapChart(props: HeatmapChartProps): ReactNode {
   if (rows.length === 0) {
     return (
       <figure className={styles.card} data-testid="heatmap-chart">
-        <figcaption className={styles.chartTitle}>Monthly returns</figcaption>
+        <figcaption className={styles.chartTitle}>
+          {translate('Monthly returns', 'features-other')}
+        </figcaption>
         <div className={styles.emptyState} data-testid="heatmap-empty">
-          No monthly returns in this run.
+          {translate('No monthly returns in this run.', 'features-other')}
         </div>
       </figure>
     );
@@ -144,16 +147,24 @@ export function HeatmapChart(props: HeatmapChartProps): ReactNode {
   return (
     <figure className={styles.card} data-testid="heatmap-chart">
       <div className={styles.chartHeader}>
-        <figcaption className={styles.chartTitle}>Monthly returns</figcaption>
+        <figcaption className={styles.chartTitle}>
+          {translate('Monthly returns', 'features-other')}
+        </figcaption>
         <span className={styles.stat}>
-          worst month {formatSeriesValue(-maxAbs, 'pct', '')} · best month{' '}
-          {formatSeriesValue(maxAbs, 'pct', '')}
+          {translate(
+            'worst month {{worst}} · best month {{best}}',
+            'features-other',
+            {
+              worst: formatSeriesValue(-maxAbs, 'pct', ''),
+              best: formatSeriesValue(maxAbs, 'pct', ''),
+            }
+          )}
         </span>
       </div>
       <div
         className={styles.heatmapGrid}
         role="table"
-        aria-label="Monthly returns heatmap"
+        aria-label={translate('Monthly returns heatmap', 'features-other')}
         data-testid="heatmap-grid"
       >
         <div className={styles.heatmapHeadRow} role="row">
@@ -179,7 +190,7 @@ export function HeatmapChart(props: HeatmapChartProps): ReactNode {
                 role="cell"
                 aria-label={
                   cell.value === null
-                    ? 'no data'
+                    ? translate('no data', 'features-other')
                     : `${cell.monthKey}: ${formatSeriesValue(cell.value, 'pct', '')}`
                 }
                 title={

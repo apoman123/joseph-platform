@@ -23,6 +23,7 @@ import {
   type MultiClient,
   type MultiRun,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useEffect, useState, type ReactNode} from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {EmptyState, Notice} from '../trading/ui/primitives';
@@ -132,14 +133,17 @@ function DataTable({title, testId, headers, rows}: DataTableProps): ReactNode {
   if (rows.length === 0) return null;
   return (
     <div className={styles.section} data-testid={testId}>
-      <h3>{title}</h3>
+      <h3>{translate(title, 'features-other')}</h3>
       <div className={styles.tableScroll}>
-        <table className="j-table" aria-label={title}>
+        <table
+          className="j-table"
+          aria-label={translate(title, 'features-other')}
+        >
           <thead>
             <tr>
               {headers.map(header => (
                 <th key={header} scope="col">
-                  {header}
+                  {translate(header, 'features-other')}
                 </th>
               ))}
             </tr>
@@ -230,7 +234,7 @@ function TimeBars({
   );
   return (
     <div className={styles.section} data-testid={testId}>
-      <h3>{title}</h3>
+      <h3>{translate(title, 'features-other')}</h3>
       {rows.map(row => (
         <BarRow
           key={row.key}
@@ -269,7 +273,9 @@ function SummaryTab({bundle}: SummaryTabProps): ReactNode {
       <div className={styles.tiles} data-testid="report-headline">
         {headlineTiles(bundle).map(tile => (
           <div key={tile.label} className={styles.tile}>
-            <span className="j-label">{tile.label}</span>
+            <span className="j-label">
+              {translate(tile.label, 'features-other')}
+            </span>
             <strong className={`j-tabular ${tile.tone ?? ''}`}>
               {tile.value}
             </strong>
@@ -281,14 +287,17 @@ function SummaryTab({bundle}: SummaryTabProps): ReactNode {
         truncated={bundle.pooled_equity.truncated}
       />
       <div className={styles.section} data-testid="report-leaderboard">
-        <h3>Leaderboard</h3>
+        <h3>{translate('Leaderboard', 'features-other')}</h3>
         <div className={styles.tableScroll}>
-          <table className="j-table" aria-label="Leaderboard">
+          <table
+            className="j-table"
+            aria-label={translate('Leaderboard', 'features-other')}
+          >
             <thead>
               <tr>
-                <th scope="col">Metric</th>
-                <th scope="col">Best</th>
-                <th scope="col">Worst</th>
+                <th scope="col">{translate('Metric', 'features-other')}</th>
+                <th scope="col">{translate('Best', 'features-other')}</th>
+                <th scope="col">{translate('Worst', 'features-other')}</th>
               </tr>
             </thead>
             <tbody>
@@ -297,7 +306,9 @@ function SummaryTab({bundle}: SummaryTabProps): ReactNode {
                   key={entry.metric}
                   data-testid={`leaderboard-${entry.metric}`}
                 >
-                  <td>{metricLabel(entry.metric)}</td>
+                  <td>
+                    {translate(metricLabel(entry.metric), 'features-other')}
+                  </td>
                   <td>
                     {entry.best === null
                       ? MISSING_TEXT
@@ -439,7 +450,7 @@ function SummaryTab({bundle}: SummaryTabProps): ReactNode {
           'Win rate',
         ]}
         rows={tags.by_exit_reason.map(row => [
-          row.tag === '' ? '(open)' : row.tag,
+          row.tag === '' ? translate('(open)', 'features-other') : row.tag,
           String(row.count),
           String(row.wins),
           String(row.losses),
@@ -471,9 +482,11 @@ function SummaryTab({bundle}: SummaryTabProps): ReactNode {
         ])}
       />
       <div className={styles.section} data-testid="report-exposure">
-        <h3>Exposure</h3>
+        <h3>{translate('Exposure', 'features-other')}</h3>
         {exposure.per_instrument.length === 0 ? (
-          <p className="j-muted">No exposure was recorded.</p>
+          <p className="j-muted">
+            {translate('No exposure was recorded.', 'features-other')}
+          </p>
         ) : (
           exposure.per_instrument.map(row => (
             <BarRow
@@ -487,11 +500,18 @@ function SummaryTab({bundle}: SummaryTabProps): ReactNode {
           ))
         )}
         <p className="j-muted" data-testid="report-exposure-concurrent">
-          Max concurrent {exposure.concurrent.max_concurrent} · average{' '}
-          {fixed(exposure.concurrent.avg_concurrent, 2)} · time with any
-          position{' '}
-          {fixed(exposure.concurrent.time_with_any_position_ms / 3_600_000, 1)}{' '}
-          h
+          {translate(
+            'Max concurrent {{max}} · average {{average}} · time with any position {{hours}} h',
+            'features-other',
+            {
+              max: exposure.concurrent.max_concurrent,
+              average: fixed(exposure.concurrent.avg_concurrent, 2),
+              hours: fixed(
+                exposure.concurrent.time_with_any_position_ms / 3_600_000,
+                1
+              ),
+            }
+          )}
         </p>
       </div>
       <DataTable
@@ -513,25 +533,37 @@ function SummaryTab({bundle}: SummaryTabProps): ReactNode {
           fixed(row.entry_price, 2),
           fixed(row.quantity, 4),
           fixed(row.pnl, 2),
-          row.exit_reason === '' ? '(open)' : row.exit_reason,
+          row.exit_reason === ''
+            ? translate('(open)', 'features-other')
+            : row.exit_reason,
         ])}
       />
       <div className={styles.section} data-testid="report-drawdown">
-        <h3>Drawdowns</h3>
+        <h3>{translate('Drawdowns', 'features-other')}</h3>
         <p data-testid="report-drawdown-pooled">
-          Pooled max drawdown {fraction(drawdown.pooled_max_drawdown)}
+          {translate('Pooled max drawdown {{value}}', 'features-other', {
+            value: fraction(drawdown.pooled_max_drawdown),
+          })}
         </p>
         {drawdown.pooled_episodes.length > 0 && (
           <div className={styles.tableScroll}>
-            <table className="j-table" aria-label="Pooled drawdown episodes">
+            <table
+              className="j-table"
+              aria-label={translate(
+                'Pooled drawdown episodes',
+                'features-other'
+              )}
+            >
               <thead>
                 <tr>
-                  <th scope="col">Start</th>
-                  <th scope="col">Valley</th>
-                  <th scope="col">End</th>
-                  <th scope="col">Days</th>
-                  <th scope="col">Max DD</th>
-                  <th scope="col">Max DD (99%)</th>
+                  <th scope="col">{translate('Start', 'features-other')}</th>
+                  <th scope="col">{translate('Valley', 'features-other')}</th>
+                  <th scope="col">{translate('End', 'features-other')}</th>
+                  <th scope="col">{translate('Days', 'features-other')}</th>
+                  <th scope="col">{translate('Max DD', 'features-other')}</th>
+                  <th scope="col">
+                    {translate('Max DD (99%)', 'features-other')}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -628,24 +660,33 @@ function PerSymbolTab({
   return (
     <div className={styles.reportTab} data-testid="report-per-symbol">
       <div className={styles.tableScroll}>
-        <table className="j-table" aria-label="Per-symbol results">
+        <table
+          className="j-table"
+          aria-label={translate('Per-symbol results', 'features-other')}
+        >
           <thead>
             <tr>
               {SYMBOL_COLUMNS.map(column => (
                 <th key={column.label} scope="col">
                   {column.key === null ? (
-                    column.label
+                    translate(column.label, 'features-other')
                   ) : (
                     <button
                       type="button"
                       className={styles.sortButton}
-                      aria-label={`Sort by ${column.label}`}
+                      aria-label={translate(
+                        'Sort by {{label}}',
+                        'features-other',
+                        {
+                          label: translate(column.label, 'features-other'),
+                        }
+                      )}
                       data-testid={`sort-${column.key}`}
                       onClick={() =>
                         void onSort(column.key as PerSymbolSortKey)
                       }
                     >
-                      {column.label}
+                      {translate(column.label, 'features-other')}
                       {sortKey === column.key
                         ? sortDirection === 'asc'
                           ? ' ▲'
@@ -655,7 +696,7 @@ function PerSymbolTab({
                   )}
                 </th>
               ))}
-              <th scope="col">Actions</th>
+              <th scope="col">{translate('Actions', 'features-other')}</th>
             </tr>
           </thead>
           <tbody>
@@ -693,7 +734,7 @@ function PerSymbolTab({
                           })
                         }
                       >
-                        Open report
+                        {translate('Open report', 'features-other')}
                       </button>
                     ) : (
                       <span
@@ -702,7 +743,7 @@ function PerSymbolTab({
                       >
                         {outcome !== undefined && outcome.error !== null
                           ? outcome.error
-                          : 'No stored run'}
+                          : translate('No stored run', 'features-other')}
                       </span>
                     )}{' '}
                     <button
@@ -713,7 +754,7 @@ function PerSymbolTab({
                         void ctx.select({instrumentId: row.instrument_id})
                       }
                     >
-                      Show on chart
+                      {translate('Show on chart', 'features-other')}
                     </button>
                   </td>
                 </tr>
@@ -810,30 +851,36 @@ export function MultiReportPanel({
   return (
     <section
       className={`j-panel ${styles.panel}`}
-      aria-label="Multi Report"
+      aria-label={translate('Multi Report', 'features-other')}
       data-testid="multi-report.panel"
     >
       <header className="j-panel__header">
-        <h2>Multi Report</h2>
+        <h2>{translate('Multi Report', 'features-other')}</h2>
         <span className={styles.grow} />
         {ctx.clients.demo && (
-          <span className="j-badge j-badge--demo">Demo</span>
+          <span className="j-badge j-badge--demo">
+            {translate('Demo', 'features-other')}
+          </span>
         )}
       </header>
       <div className="j-panel__body">
         {state.requestedRunId === null ? (
-          <EmptyState title="No multi-run open">
-            Open a multi-run from the progress view or the history list to read
-            its pooled aggregate report.
+          <EmptyState title={translate('No multi-run open', 'features-other')}>
+            {translate(
+              'Open a multi-run from the progress view or the history list to read its pooled aggregate report.',
+              'features-other'
+            )}
           </EmptyState>
         ) : (
           <>
             <p data-testid="multi-report.requested">
-              Aggregate report for {state.requestedRunId}.
+              {translate('Aggregate report for {{runId}}.', 'features-other', {
+                runId: state.requestedRunId,
+              })}
             </p>
             {loading && (
               <p className="j-muted" data-testid="multi-report-loading">
-                Loading the aggregate report…
+                {translate('Loading the aggregate report…', 'features-other')}
               </p>
             )}
             {error !== null && (
@@ -851,8 +898,11 @@ export function MultiReportPanel({
             {run !== null && run.status !== 'complete' && (
               <div data-testid="multi-report-incomplete">
                 <Notice tone="warning">
-                  This run is {run.status}; the aggregate report appears once it
-                  completes.
+                  {translate(
+                    'This run is {{status}}; the aggregate report appears once it completes.',
+                    'features-other',
+                    {status: run.status}
+                  )}
                 </Notice>
               </div>
             )}
@@ -861,7 +911,7 @@ export function MultiReportPanel({
                 <div
                   className="j-tabs"
                   role="tablist"
-                  aria-label="Report sections"
+                  aria-label={translate('Report sections', 'features-other')}
                 >
                   {(
                     [
@@ -878,7 +928,7 @@ export function MultiReportPanel({
                       data-testid={`report-tab-${id}`}
                       onClick={() => void setTab(id)}
                     >
-                      {label}
+                      {translate(label, 'features-other')}
                     </button>
                   ))}
                 </div>
