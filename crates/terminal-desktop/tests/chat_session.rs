@@ -233,13 +233,25 @@ fn the_queue_drains_after_the_turn() {
     });
     // The command layer drives the drain after the ran turn (on its own
     // thread); the test calls it directly for determinism.
-    drain_turns(&runtime, "thread-1", &seen.on_drained(), &seen.on_failed());
+    drain_turns(
+        &runtime,
+        "thread-1",
+        &seen.on_event(),
+        &seen.on_drained(),
+        &seen.on_failed(),
+    );
     let drained = seen.drained.lock().expect("drained");
     assert_eq!(drained.len(), 1, "the queued turn ran");
     assert_eq!(
         drained[0].result.as_ref().and_then(|r| r.text.as_deref()),
         Some("late answer")
     );
+    // The drained turn streamed like a direct send: the sink saw
+    // exactly the outcome's events (the stopped first turn streamed
+    // none — the fake writes only after its sleep).
+    let events = seen.events.lock().expect("events");
+    assert_eq!(*events, drained[0].events, "the drain streamed the turn");
+    assert!(!events.is_empty());
     drop(drained);
     assert!(seen.failed.lock().expect("failed").is_empty());
     let state = runtime.state("thread-1").expect("state");
@@ -300,8 +312,17 @@ fn a_drain_failure_is_reported_not_swallowed() {
         }
     });
     assert!(runtime.forget("thread-1"));
-    drain_turns(&runtime, "thread-1", &seen.on_drained(), &seen.on_failed());
+    drain_turns(
+        &runtime,
+        "thread-1",
+        &seen.on_event(),
+        &seen.on_drained(),
+        &seen.on_failed(),
+    );
     assert!(seen.drained.lock().expect("drained").is_empty());
+    // No turn ran, so nothing streamed: the failure lands before a
+    // process exists.
+    assert!(seen.events.lock().expect("events").is_empty());
     let failed = seen.failed.lock().expect("failed");
     assert_eq!(failed.len(), 1);
     assert!(failed[0].contains("has not been started"), "{}", failed[0]);

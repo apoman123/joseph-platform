@@ -18,14 +18,16 @@
 //! already uses:
 //!
 //! - [`AGENT_EVENT`]: one parsed [`AgentEvent`] of a running turn
-//!   ([`ChatEvent`]), as [`SessionRuntime::send_streaming`] reads it.
-//!   The callback runs on the runtime's reader thread, so the wrapper
-//!   only serializes and emits — it must not panic or block long.
+//!   ([`ChatEvent`]), as [`SessionRuntime::send_streaming`] and
+//!   [`SessionRuntime::run_queued_streaming`] read it — a direct send
+//!   and a drained turn stream on the same channel. The callback runs
+//!   on the runtime's reader thread, so the wrapper only serializes and
+//!   emits — it must not panic or block long.
 //! - [`AGENT_TURN_FINISHED`]: the [`TurnOutcome`] of a turn that
-//!   drained from the queue ([`ChatTurnFinished`]). Drained turns do
-//!   not stream deltas — [`SessionRuntime::run_queued`] takes no sink —
-//!   so their whole outcome arrives at once; a seam for a sink-carrying
-//!   drain.
+//!   drained from the queue ([`ChatTurnFinished`]). The drained turn
+//!   streamed its events on [`AGENT_EVENT`] while it ran, like a direct
+//!   send; the outcome still arrives once, after the stream ends, so
+//!   the delivery stays disjoint.
 //! - [`AGENT_TURN_FAILED`]: a queued turn could not run (the CLI went
 //!   away, the chat was forgotten); the prompt keeps its queue place
 //!   ([`ChatTurnFailed`]).
@@ -223,21 +225,27 @@ pub fn drive_send(
 }
 
 /// Drains the chat's queue: runs the queued prompts one at a time,
-/// handing each completed turn's outcome to `on_drained`, and reports
-/// the first failure to `on_failed` (the prompt keeps its queue place,
-/// so the drain stops instead of spinning).
+/// streaming each parsed [`AgentEvent`] to `on_event` as it is read —
+/// the same channel a direct send streams on
+/// ([`SessionRuntime::run_queued_streaming`]) — handing each completed
+/// turn's outcome to `on_drained`, and reporting the first failure to
+/// `on_failed` (the prompt keeps its queue place, so the drain stops
+/// instead of spinning).
 ///
 /// The command layer runs this on its own thread after each ran turn;
 /// a prompt queued while a turn runs is therefore always picked up by
-/// the thread that just finished that turn.
+/// the thread that just finished that turn. The callbacks run on the
+/// drain thread (`on_drained`, `on_failed`) and on the runtime's reader
+/// thread (`on_event`): they must not panic or block long.
 pub fn drain_turns(
     runtime: &SessionRuntime,
     chat_id: &str,
+    on_event: &(dyn Fn(&AgentEvent) + Send + Sync),
     on_drained: &(dyn Fn(&TurnOutcome) + Send + Sync),
     on_failed: &(dyn Fn(&str) + Send + Sync),
 ) {
     loop {
-        match runtime.run_queued(chat_id) {
+        match runtime.run_queued_streaming(chat_id, on_event) {
             Ok(Some(outcome)) => on_drained(&outcome),
             Ok(None) => break,
             Err(err) => {

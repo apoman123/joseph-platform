@@ -45,6 +45,9 @@
 //!   [`AgentEvent`] to the caller's callback as it is read, so the
 //!   desktop command surface (B2) can forward events to the panel (B3)
 //!   without waiting for the turn to end.
+//!   [`SessionRuntime::run_queued_streaming`] does the same for the turn
+//!   a queue drain runs, so a drained turn streams to the panel exactly
+//!   like a direct send.
 //!
 //! The deadline is per turn ([`AgentSettings::timeout_secs`]); a turn
 //! past it is killed and reported as [`AgentError::TimedOut`], like the
@@ -256,8 +259,9 @@ pub enum SendReceipt {
     /// The turn ran to completion on the calling thread.
     Ran(TurnOutcome),
     /// The prompt joined the chat's queue behind the running turn;
-    /// [`SessionRuntime::run_queued`] drains it. `position` is the
-    /// prompt's 1-based place in the queue.
+    /// [`SessionRuntime::run_queued`] or
+    /// [`SessionRuntime::run_queued_streaming`] drains it. `position` is
+    /// the prompt's 1-based place in the queue.
     Queued {
         /// Holds the 1-based queue position.
         position: usize,
@@ -498,6 +502,39 @@ impl SessionRuntime {
     /// The errors of [`SessionRuntime::send`], minus [`AgentError::BadPrompt`]
     /// (queued prompts were validated when they were sent).
     pub fn run_queued(&self, panel_thread_id: &str) -> Result<Option<TurnOutcome>, AgentError> {
+        self.run_queued_inner(panel_thread_id, None)
+    }
+
+    /// Runs the next queued prompt like [`SessionRuntime::run_queued`],
+    /// handing every parsed [`AgentEvent`] to `emit` as it is read, so a
+    /// drained turn streams to the panel exactly like a direct send
+    /// ([`SessionRuntime::send_streaming`]). The callback runs on the
+    /// runtime's reader thread: it must be thread-safe and must not
+    /// panic or block long. Only the events stream — the queue's
+    /// semantics (FIFO, the prompt keeping its place on a spawn failure,
+    /// the `None` when busy or empty) are [`SessionRuntime::run_queued`]'s.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`SessionRuntime::run_queued`].
+    pub fn run_queued_streaming(
+        &self,
+        panel_thread_id: &str,
+        emit: &(dyn Fn(&AgentEvent) + Send + Sync),
+    ) -> Result<Option<TurnOutcome>, AgentError> {
+        self.run_queued_inner(panel_thread_id, Some(emit))
+    }
+
+    /// The shared body of [`SessionRuntime::run_queued`] and
+    /// [`SessionRuntime::run_queued_streaming`]: pop the queue's front
+    /// when the chat is idle, spawn its turn with `sink` as the event
+    /// stream's sink, and run it; the prompt keeps its place when
+    /// spawning fails.
+    fn run_queued_inner(
+        &self,
+        panel_thread_id: &str,
+        sink: Option<&(dyn Fn(&AgentEvent) + Send + Sync)>,
+    ) -> Result<Option<TurnOutcome>, AgentError> {
         let mut chats = self.lock();
         let chat = chats
             .get_mut(panel_thread_id)
@@ -521,7 +558,7 @@ impl SessionRuntime {
             panel_thread_id,
             running,
             &prompt,
-            None,
+            sink,
         )?))
     }
 

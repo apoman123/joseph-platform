@@ -63,6 +63,26 @@ if [ "$n" -le 1 ]; then sleep 5; fi
 printf '%s\n' '{"type":"result","session_id":"ses-slow","exit_code":0,"text":"late answer","tokens":{"input":0,"output":0,"total":0,"cache_read":0,"cache_write":0},"duration_ms":1,"timestamp":1}'
 "#;
 
+/// A fake `hermes` whose first turn is slow and whose later turns emit
+/// a delta and then wait on a `gate` file in the chat's folder: the
+/// test watches the stream arrive while the process is still alive,
+/// then lets the turn finish (or kills it, mid-drain).
+const GATED_STREAM_FAKE: &str = r#"#!/bin/sh
+n=0
+if [ -f turn-count ]; then n=$(cat turn-count); fi
+n=$((n+1))
+echo "$n" > turn-count
+echo "args:$*" >&2
+cat > /dev/null
+if [ "$n" -le 1 ]; then sleep 5; fi
+printf '%s\n' '{"type":"system","subtype":"init","model":"test-model","session_id":"ses-1","timestamp":1}'
+printf '%s\n' '{"type":"text","text":"streamed","timestamp":2}'
+if [ "$n" -gt 1 ]; then
+  while [ ! -f gate ]; do sleep 1; done
+fi
+printf '%s\n' '{"type":"result","session_id":"ses-1","exit_code":0,"text":"streamed answer","tokens":{"input":0,"output":0,"total":0,"cache_read":0,"cache_write":0},"duration_ms":1,"timestamp":3}'
+"#;
+
 /// A fake `hermes` whose stream carries lines the adapter does not know.
 const NOISY_FAKE: &str = r#"#!/bin/sh
 echo "args:$*" >&2
@@ -443,6 +463,10 @@ fn start_gates_the_runtime() {
         runtime.run_queued("thread-1"),
         Err(AgentError::NotStarted(_))
     ));
+    assert!(matches!(
+        runtime.run_queued_streaming("thread-1", &|_| {}),
+        Err(AgentError::NotStarted(_))
+    ));
     assert!(runtime.state("thread-1").is_none());
     assert!(!runtime.stop("thread-1"));
     assert!(!runtime.forget("thread-1"));
@@ -642,4 +666,188 @@ fn streaming_sink_sees_every_event() {
     let seen = seen.lock().expect("collector");
     assert_eq!(*seen, outcome.events);
     assert!(!seen.is_empty());
+}
+
+/// Returns a runtime over the gated-stream fake with a roomy deadline.
+fn gated_stream_runtime() -> SessionRuntime {
+    SessionRuntime::new(AgentSettings {
+        enabled: true,
+        kind: AgentKind::Hermes,
+        timeout_secs: 60,
+        ..AgentSettings::default()
+    })
+}
+
+/// Sends a first prompt to `thread-1`, waits until its turn runs, queues
+/// a second prompt behind it and stops the first turn: the chat is left
+/// idle with exactly one prompt queued (the stop's contract: queued
+/// prompts stay queued).
+fn queue_one_behind_a_stopped_first_turn(runtime: &SessionRuntime) {
+    std::thread::scope(|scope| {
+        let sender = scope.spawn(|| runtime.send("thread-1", "first").expect("sends"));
+        let started = Instant::now();
+        loop {
+            if runtime
+                .state("thread-1")
+                .is_some_and(|state| state.phase == ChatPhase::Running)
+            {
+                break;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "the turn should be running"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(matches!(
+            runtime.send("thread-1", "second"),
+            Ok(SendReceipt::Queued { position: 1 })
+        ));
+        assert!(runtime.stop("thread-1"));
+        match sender.join().expect("the sender thread") {
+            SendReceipt::Ran(outcome) => assert!(outcome.stopped),
+            other => panic!("expected a ran turn, got {other:?}"),
+        }
+    });
+}
+
+/// Checks the drained-turn deltas seam: a turn the drain runs streams
+/// its events to the sink while its process is still alive — the fake
+/// holds the queued turn at its gate right after the delta, so the test
+/// sees the stream mid-turn, not batched at the end — and the streamed
+/// events match the outcome's exactly, in stream order, like the direct
+/// send of [`streaming_sink_sees_every_event`].
+#[test]
+fn a_drained_turn_streams_deltas_like_a_direct_send() {
+    let _serial = serial();
+    let bin = tempfile::tempdir().expect("temp dir");
+    install(bin.path(), "hermes", GATED_STREAM_FAKE);
+    let work = tempfile::tempdir().expect("temp dir");
+    let runtime = gated_stream_runtime();
+    runtime
+        .start("thread-1", work.path(), &parent_env(bin.path()))
+        .expect("starts");
+    queue_one_behind_a_stopped_first_turn(&runtime);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let collector = {
+        let seen = Arc::clone(&seen);
+        move |event: &AgentEvent| seen.lock().expect("sink").push(event.clone())
+    };
+    std::thread::scope(|scope| {
+        let drain = scope.spawn(|| {
+            runtime
+                .run_queued_streaming("thread-1", &collector)
+                .expect("drains")
+                .expect("the queued turn")
+        });
+        // Wait for the delta while the turn still runs.
+        let started = Instant::now();
+        loop {
+            let streamed = seen
+                .lock()
+                .expect("events")
+                .iter()
+                .any(|event| matches!(event, AgentEvent::TextDelta(_)));
+            if streamed {
+                break;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "the delta should stream while the turn runs"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!(
+            runtime.state("thread-1").expect("state").phase,
+            ChatPhase::Running,
+            "the delta arrived mid-turn: the process waits at its gate"
+        );
+        // Let the turn finish and the drain land.
+        fs::write(work.path().join("gate"), "").expect("the gate");
+        let outcome = drain.join().expect("the drain thread");
+        let seen = seen.lock().expect("events");
+        assert_eq!(*seen, outcome.events, "the stream matches the outcome");
+        let answer: String = seen
+            .iter()
+            .filter_map(|event| match event {
+                AgentEvent::TextDelta(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(answer, "streamed");
+        assert!(
+            outcome
+                .result
+                .as_ref()
+                .is_some_and(|result| result.text.as_deref() == Some("streamed answer")),
+            "{:?}",
+            outcome.result
+        );
+    });
+    let state = runtime.state("thread-1").expect("state");
+    assert_eq!(state.phase, ChatPhase::Idle);
+    assert_eq!(state.queued, 0);
+    assert_eq!(state.turns, 2);
+}
+
+/// Checks the stop during a drained turn: killing the draining turn
+/// ends it with the stopped flag and no result, the sink delivered
+/// exactly what the process wrote before the kill (the fake's init and
+/// delta), and the chat state lands as the stop's contract prescribes.
+#[test]
+fn a_stop_during_the_drain_streams_what_arrived() {
+    let _serial = serial();
+    let bin = tempfile::tempdir().expect("temp dir");
+    install(bin.path(), "hermes", GATED_STREAM_FAKE);
+    let work = tempfile::tempdir().expect("temp dir");
+    let runtime = gated_stream_runtime();
+    runtime
+        .start("thread-1", work.path(), &parent_env(bin.path()))
+        .expect("starts");
+    queue_one_behind_a_stopped_first_turn(&runtime);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let collector = {
+        let seen = Arc::clone(&seen);
+        move |event: &AgentEvent| seen.lock().expect("sink").push(event.clone())
+    };
+    std::thread::scope(|scope| {
+        let drain = scope.spawn(|| {
+            runtime
+                .run_queued_streaming("thread-1", &collector)
+                .expect("drains")
+                .expect("the queued turn")
+        });
+        // Wait for the stream to arrive, then kill the turn mid-drain.
+        let started = Instant::now();
+        loop {
+            let streamed = seen
+                .lock()
+                .expect("events")
+                .iter()
+                .any(|event| matches!(event, AgentEvent::TextDelta(_)));
+            if streamed {
+                break;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "the delta should stream while the turn runs"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(runtime.stop("thread-1"));
+        let outcome = drain.join().expect("the drain thread");
+        assert!(outcome.stopped);
+        assert!(outcome.result.is_none(), "the kill ends the turn");
+        let seen = seen.lock().expect("events");
+        assert_eq!(*seen, outcome.events, "the stream matches the outcome");
+        assert_eq!(
+            seen.len(),
+            2,
+            "the init and the delta are what arrived: {seen:?}"
+        );
+    });
+    let state = runtime.state("thread-1").expect("state");
+    assert_eq!(state.phase, ChatPhase::Idle);
+    assert_eq!(state.queued, 0);
+    assert_eq!(state.turns, 2);
 }

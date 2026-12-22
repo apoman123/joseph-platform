@@ -647,9 +647,9 @@ async fn agent_session_start(
 /// main thread and streams its parsed events as
 /// `joseph-desktop://agent-event` while it runs. The result carries the
 /// ran turn's outcome or the prompt's queue place: turns that drained
-/// from the queue afterwards arrive as
-/// `joseph-desktop://agent-turn-finished`, and a queued turn that
-/// could not run as `joseph-desktop://agent-turn-failed`.
+/// from the queue afterwards stream their events on the same channel
+/// and arrive as `joseph-desktop://agent-turn-finished`, and a queued
+/// turn that could not run as `joseph-desktop://agent-turn-failed`.
 ///
 /// # Errors
 ///
@@ -690,6 +690,19 @@ async fn agent_session_send(
                 chat_session::drain_turns(
                     &runtime,
                     &drain_chat,
+                    &|event| {
+                        // A drained turn streams like a direct send:
+                        // the same channel, the same payload. The
+                        // callback runs on the runtime's reader thread.
+                        let _ = tauri::Emitter::emit(
+                            &drain_app,
+                            chat_session::AGENT_EVENT,
+                            chat_session::ChatEvent {
+                                chat_id: drain_chat.clone(),
+                                event: event.clone(),
+                            },
+                        );
+                    },
                     &|outcome| {
                         let _ = tauri::Emitter::emit(
                             &drain_app,
