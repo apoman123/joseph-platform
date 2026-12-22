@@ -50,11 +50,16 @@ export interface AgentConversationProps {
 
 /**
  * Renders one streamed segment: a run of answer text or a tool call
- * with its result.
+ * with its result. Exported for the execution surface, whose thread
+ * folds the same event shapes the ACP host re-emits.
  * @param props Segment.
  * @return Segment element.
  */
-function ChatSegmentView({segment}: {segment: ChatSegment}): ReactElement {
+export function ChatSegmentView({
+  segment,
+}: {
+  segment: ChatSegment;
+}): ReactElement {
   if (segment.kind === 'text') {
     return (
       <div className={styles.text} data-testid="agent-msg-text">

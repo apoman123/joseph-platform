@@ -1498,6 +1498,347 @@ export interface AgentChatClient {
   ): Promise<() => void>;
 }
 
+/**
+ * The phase of an ACP-hosted chat: prompts run while the agent streams,
+ * and a dangerous-command approval card pauses the turn (and the turn's
+ * deadline) while it waits on the user.
+ */
+export type AgentAcpPhase = 'idle' | 'running' | 'awaiting_approval';
+
+/**
+ * One permission option the agent offered with a dangerous-command
+ * approval request. The option ids are the protocol's stable vocabulary
+ * (`allow_once`, `allow_session`, `allow_always`, `deny`, `deny_always`);
+ * the kind is the protocol's hint about the option's nature.
+ */
+export interface AgentAcpPermissionOption {
+  /** The option id the decision carries back. */
+  option_id: string;
+  /** The protocol's hint (`allow_once`, `allow_always`, `reject_once`, `reject_always`). */
+  kind: string;
+  /** The human-readable label the agent wrote for the panel. */
+  name: string;
+}
+
+/**
+ * One dangerous-command approval ask, exactly as the desktop host
+ * serializes it (`joseph-desktop://agent-permission-request`). The
+ * command is the full text the agent wants to run — never truncated —
+ * and the option set is the request's own: an answer must carry one of
+ * the offered option ids.
+ */
+export interface AgentAcpPermissionRequest {
+  /** The JSON-RPC id of the request; the decision echoes it. */
+  request_id: number;
+  /** The ACP session the request arrived for. */
+  session_id: string;
+  /** The agent's tool-call id of the ask. */
+  tool_call_id: string;
+  /** The tool kind (`execute`, `edit`, …), when reported. */
+  kind: string | null;
+  /** The agent's title for the ask, when reported. */
+  title: string | null;
+  /** The full command the agent wants to run, when the ask carries one. */
+  command: string | null;
+  /** The agent's description of the action, when reported. */
+  description: string | null;
+  /**
+   * The raw input the agent attached (Hermes: `{command, description}`
+   * for commands, `{tool, arguments}` for file edits). Hermes's asks are
+   * always plain objects; anything else is protocol drift and is
+   * refused by the bridge readers rather than guessed.
+   */
+  raw_input: Record<string, unknown> | null;
+  /** The options the panel may choose from, in the agent's order. */
+  options: readonly AgentAcpPermissionOption[];
+}
+
+/**
+ * How a pending approval card stopped pending: the user answered with
+ * one of the offered options, Hermes's approvals timeout self-denied
+ * it, the server went away with the card open, or the host denied a
+ * request whose session it could not map to a chat (fail-closed).
+ */
+export type AgentAcpResolution =
+  | {by: 'user'; option_id: string}
+  | {by: 'timeout'}
+  | {by: 'server_gone'}
+  | {by: 'unmapped_session'};
+
+/** One plan entry of an ACP plan update. */
+export interface AgentAcpPlanEntry {
+  /** What the task aims to accomplish. */
+  content: string;
+  /** The priority (`high`, `medium`, `low`). */
+  priority: string;
+  /** The status (`pending`, `in_progress`, `completed`). */
+  status: string;
+}
+
+/**
+ * One usage update: the context window's fill and the cumulative
+ * session cost, when reported.
+ */
+export interface AgentAcpUsageUpdate {
+  /** The tokens currently in context. */
+  used: number;
+  /** The total context window size in tokens. */
+  size: number;
+  /** The cumulative session cost, as arbitrary JSON; null when unreported. */
+  cost: unknown;
+}
+
+/** One session mode the agent offers. */
+export interface AgentAcpSessionMode {
+  /** The mode id. */
+  id: string;
+  /** The mode's display name. */
+  name: string;
+  /** The mode's description. */
+  description: string;
+}
+
+/**
+ * One session-mode update: the mode now in effect and the modes the
+ * agent offers, when it listed them.
+ */
+export interface AgentAcpModeUpdate {
+  /** The mode id now in effect (`default`, `accept_edits`, `dont_ask`). */
+  current_mode_id: string;
+  /** The modes the agent offers, when it listed them. */
+  available_modes: readonly AgentAcpSessionMode[];
+}
+
+/**
+ * One info update of an ACP session, exactly as the desktop host
+ * serializes it (`joseph-desktop://agent-acp-info`): an internally
+ * tagged union on `kind`.
+ */
+export type AgentAcpInfoUpdate =
+  | ({kind: 'usage'} & AgentAcpUsageUpdate)
+  | {kind: 'plan'; entries: readonly AgentAcpPlanEntry[]}
+  | ({kind: 'mode'} & AgentAcpModeUpdate);
+
+/**
+ * A snapshot of one ACP-hosted chat, exactly as the desktop host
+ * serializes it (the `agent_acp_state` result and the
+ * `joseph-desktop://agent-acp-session` event).
+ */
+export interface AgentAcpChatState {
+  /** The chat the panel thread id names. */
+  chat_id: string;
+  /** The ACP session id the chat is attached to. */
+  session_id: string;
+  /** The session's working folder (the chat's). */
+  workdir: string;
+  /** Whether a turn runs or a card waits. */
+  phase: AgentAcpPhase;
+  /** The session mode in effect, when reported. */
+  mode: string | null;
+  /** How many prompts the agent has in flight for the chat. */
+  prompts_in_flight: number;
+  /** How many permission cards wait on the user. */
+  pending_permissions: number;
+  /** How many turns the chat has completed. */
+  turns: number;
+  /** How many session updates the host does not map (drift stays visible). */
+  ignored_updates: number;
+  /** The server generation hosting the session. */
+  server_generation: number;
+  /** Whether the last start re-attached an existing ACP session. */
+  reattached: boolean;
+}
+
+/**
+ * What one finished ACP turn returned: the agent's stop reason
+ * (`end_turn`, `cancelled`, `refusal`, `max_tokens`, `max_turn_requests`)
+ * and the turn's token counts, when the agent reported them.
+ */
+export interface AgentAcpTurnReceipt {
+  /** The agent's stop reason. */
+  stop_reason: string;
+  /** The turn's token counts, when reported. */
+  usage: AgentTokenUsage | null;
+}
+
+/** Facts about the ACP server from its handshake. */
+export interface AgentAcpServerInfo {
+  /** The agent's name, when reported. */
+  name: string | null;
+  /** The agent's version, when reported. */
+  version: string | null;
+  /** The protocol version the agent answered with. */
+  protocol_version: number;
+}
+
+/**
+ * The read-only ACP status the panel shows (`agent_acp_status`): the
+ * server's lifecycle facts, the chats the host knows and the server's
+ * capped stderr tail.
+ */
+export interface AgentAcpStatus {
+  /** Whether the user turned the bridge on. */
+  enabled: boolean;
+  /** The backend name the web contract uses. */
+  kind: AgentBackend;
+  /** The Hermes profile name, or null for the default. */
+  hermes_profile: string | null;
+  /** Whether the server process is running. */
+  server_running: boolean;
+  /** The current server generation (0 when none ran yet). */
+  server_generation: number;
+  /** The handshake facts, when the server completed one. */
+  agent: AgentAcpServerInfo | null;
+  /** The ids of the chats the host knows. */
+  chats: readonly string[];
+  /** The tail of the server's stderr (its diagnostics), capped. */
+  stderr_tail: string;
+}
+
+/**
+ * One server lifecycle event, exactly as the desktop host serializes it
+ * inside the `joseph-desktop://agent-acp-server` payload: the server
+ * completed its handshake, or its process went away.
+ */
+export type AgentAcpServerEvent =
+  | {event: 'started'; generation: number; info: AgentAcpServerInfo}
+  | {event: 'gone'; generation: number; stderr: string};
+
+/**
+ * The `approvals` settings of one Hermes profile, as the desktop host
+ * surfaces them (`agent_acp_policy`). Read-only: the panel displays the
+ * profile's stance and never changes it.
+ */
+export interface AgentAcpPolicy {
+  /** The profile name the settings were read from, or null for the default. */
+  profile: string | null;
+  /** The config file the settings were read from. */
+  config_path: string;
+  /** Whether the config file exists and was read. */
+  found: boolean;
+  /** `approvals.mode` (`manual`, `smart` or `off`), or null when unset. */
+  mode: string | null;
+  /** `approvals.timeout` in seconds, or null when unset (Hermes defaults to 300). */
+  timeout_secs: number | null;
+  /** `approvals.single_query_mode` (`approve` or `deny`), or null when unset. */
+  single_query_mode: string | null;
+  /** `approvals.cron_mode` (`approve` or `deny`), or null when unset. */
+  cron_mode: string | null;
+  /** `approvals.unattended_mode` (`approve` or `deny`), or null when unset. */
+  unattended_mode: string | null;
+  /** The user's `approvals.deny` globs — commands blocked unconditionally. */
+  deny_globs: readonly string[];
+  /** Why the file could not be read or parsed, when it could not. */
+  read_error: string | null;
+}
+
+/**
+ * One delivery from the ACP event channels: a streamed turn event (the
+ * ACP host reuses the existing agent-event channel), an approval ask or
+ * its resolution, an info update, a session-state snapshot, or the
+ * server lifecycle (which carries no chat id).
+ */
+export type AgentAcpMessage =
+  | {kind: 'event'; event: AgentChatEvent}
+  | {kind: 'permission-request'; request: AgentAcpPermissionRequest}
+  | {
+      kind: 'permission-resolved';
+      requestId: number;
+      resolution: AgentAcpResolution;
+    }
+  | {kind: 'info'; update: AgentAcpInfoUpdate}
+  | {kind: 'session'; state: AgentAcpChatState}
+  | {kind: 'server'; event: AgentAcpServerEvent};
+
+/**
+ * Access to the Joseph desktop app's ACP execution surface (Tier-3
+ * execution with approvals): the lifecycle commands, the approvals
+ * policy, the decision on a pending approval card, and the event
+ * subscription. Every method is optional: without it (or when the
+ * source refuses the call) the execution panel shows the honest
+ * unavailable states instead of a fabricated conversation, and an
+ * approval card that does nothing is never rendered.
+ */
+export interface AgentAcpClient {
+  /**
+   * Reads the read-only ACP status.
+   * @return The status: the server's lifecycle facts and chats.
+   */
+  readAcpStatus?(): Promise<AgentAcpStatus>;
+  /**
+   * Starts the chat in the ACP transport; the shell derives the chat's
+   * working folder and the ACP session.
+   * @param chatId Chat id following the session-name rule.
+   * @return The chat's state snapshot.
+   */
+  startAcp?(chatId: string): Promise<AgentAcpChatState>;
+  /**
+   * Sends `prompt` to the chat's ACP session and waits for the turn;
+   * the turn's events stream on the subscription while it runs, and the
+   * deadline pauses while an approval card waits on the user.
+   * @param chatId Chat id.
+   * @param prompt The prompt text.
+   * @return The turn receipt: the stop reason and the token counts.
+   */
+  sendAcp?(chatId: string, prompt: string): Promise<AgentAcpTurnReceipt>;
+  /**
+   * Stops the chat's running turn (the protocol's cancel), best effort.
+   * @param chatId Chat id.
+   * @return Whether the chat had something to cancel.
+   */
+  stopAcp?(chatId: string): Promise<boolean>;
+  /**
+   * Closes the chat's ACP session and forgets it.
+   * @param chatId Chat id.
+   * @return Whether the chat existed.
+   */
+  closeAcp?(chatId: string): Promise<boolean>;
+  /**
+   * Switches the chat's session mode — the panel's explicit user
+   * action; the host never switches one on its own.
+   * @param chatId Chat id.
+   * @param modeId The mode id (`default`, `accept_edits`, `dont_ask`).
+   * @return The chat's state snapshot.
+   */
+  setAcpMode?(chatId: string, modeId: string): Promise<AgentAcpChatState>;
+  /**
+   * Reads the chat's ACP state snapshot.
+   * @param chatId Chat id.
+   * @return The state, or null when the chat was never started or closed.
+   */
+  readAcpState?(chatId: string): Promise<AgentAcpChatState | null>;
+  /**
+   * Reads the profile's approvals settings (the panel surfaces them
+   * read-only).
+   * @return The policy.
+   */
+  readAcpPolicy?(): Promise<AgentAcpPolicy>;
+  /**
+   * Answers one pending approval card with one of the options the
+   * request offered; a wrong chat, an expired request or an unoffered
+   * option is rejected fail-closed by the host.
+   * @param chatId Chat id.
+   * @param requestId The JSON-RPC id the request carried.
+   * @param optionId One of the request's offered option ids.
+   */
+  respondAcp?(
+    chatId: string,
+    requestId: number,
+    optionId: string
+  ): Promise<void>;
+  /**
+   * Subscribes to the ACP event channels.
+   * @param chatId Chat id; chat-scoped deliveries carry it for filtering
+   *     (server lifecycle deliveries do not).
+   * @param handler Called with each message of the chat.
+   * @return Disposer that unsubscribes.
+   */
+  subscribeAcp?(
+    chatId: string,
+    handler: (message: AgentAcpMessage) => void
+  ): Promise<() => void>;
+}
+
 /** All backend clients injected into features. */
 export interface BackendClients {
   /** Public market data. */
@@ -1534,6 +1875,14 @@ export interface BackendClients {
    * and the conversation panel keeps its honest unavailable states.
    */
   agentChat?: AgentChatClient;
+  /**
+   * The Joseph desktop app's ACP execution surface (Tier-3 execution
+   * with approvals). Optional: only a desktop bridge injects it (DEMO
+   * refuses through its own client, never fabricating an approval); a
+   * hosted web terminal has none, and the execution panel keeps its
+   * honest unavailable states.
+   */
+  agentAcp?: AgentAcpClient;
   /** Whether these clients serve synthetic DEMO data. */
   demo: boolean;
 }

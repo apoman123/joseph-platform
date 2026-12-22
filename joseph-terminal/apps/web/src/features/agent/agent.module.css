@@ -185,3 +185,46 @@
   gap: var(--space-2);
   justify-content: flex-end;
 }
+
+/* Execution section: the approval cards, the mode switcher and the
+   full-command block. */
+.approvalCard {
+  border: 1px solid var(--fathom);
+  border-radius: 6px;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+}
+
+.approvalTitle {
+  color: var(--sodium);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  margin: 0;
+}
+
+.approvalOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The full command, never truncated: it wraps and scrolls on its own. */
+.command {
+  background: var(--abyss);
+  border-radius: 6px;
+  font-size: var(--text-sm);
+  margin: 0;
+  max-height: 200px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: var(--space-2);
+  white-space: pre-wrap;
+}
+
+.modeRow {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

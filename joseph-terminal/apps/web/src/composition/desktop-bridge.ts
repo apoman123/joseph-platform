@@ -18,6 +18,22 @@
  */
 
 import type {
+  AgentAcpChatState,
+  AgentAcpInfoUpdate,
+  AgentAcpMessage,
+  AgentAcpModeUpdate,
+  AgentAcpPermissionOption,
+  AgentAcpPermissionRequest,
+  AgentAcpPlanEntry,
+  AgentAcpPolicy,
+  AgentAcpResolution,
+  AgentAcpServerEvent,
+  AgentAcpServerInfo,
+  AgentAcpSessionMode,
+  AgentAcpStatus,
+  AgentAcpTurnReceipt,
+  AgentAcpUsageUpdate,
+  AgentBackend,
   AgentChatEvent,
   AgentChatMessage,
   AgentChatState,
@@ -214,6 +230,38 @@ export const AGENT_TURN_FINISHED_CHANNEL =
  * keeps its queue place.
  */
 export const AGENT_TURN_FAILED_CHANNEL = 'joseph-desktop://agent-turn-failed';
+
+/**
+ * The channel carrying a dangerous-command approval ask: the
+ * `{chat_id, request}` payload filtered by the window on `chat_id`.
+ */
+export const ACP_PERMISSION_REQUEST_CHANNEL =
+  'joseph-desktop://agent-permission-request';
+
+/**
+ * The channel closing an approval card: the
+ * `{chat_id, request_id, resolution}` payload.
+ */
+export const ACP_PERMISSION_RESOLVED_CHANNEL =
+  'joseph-desktop://agent-permission-resolved';
+
+/**
+ * The channel carrying usage, plan and session-mode updates: the
+ * `{chat_id, update}` payload.
+ */
+export const ACP_INFO_CHANNEL = 'joseph-desktop://agent-acp-info';
+
+/**
+ * The channel carrying a chat's state snapshot on every transition:
+ * the `{chat_id, state}` payload.
+ */
+export const ACP_SESSION_CHANNEL = 'joseph-desktop://agent-acp-session';
+
+/**
+ * The channel carrying the server's lifecycle: the `{event}` payload —
+ * it carries no chat id, so every subscriber sees it.
+ */
+export const ACP_SERVER_CHANNEL = 'joseph-desktop://agent-acp-server';
 
 /** The desktop shell's event API (`window.__TAURI__.event.listen`). */
 export interface DesktopEventApi {
@@ -551,6 +599,507 @@ export function readDesktopTurnFailedPayload(
 }
 
 /**
+ * Reads one permission option, refusing anything malformed.
+ * @param value An `AcpPermissionOption` as serialized for the web contract.
+ * @return The option, or null when the value is malformed.
+ */
+function readDesktopAcpPermissionOption(
+  value: unknown
+): AgentAcpPermissionOption | null {
+  if (!isRecord(value)) return null;
+  const {option_id, kind, name} = value;
+  if (!isText(option_id) || !isText(kind) || !isText(name)) return null;
+  return {option_id, kind, name};
+}
+
+/**
+ * Reads one dangerous-command approval request, refusing anything
+ * malformed. The command stays verbatim; the option set must be a
+ * non-empty list the panel may answer with.
+ * @param value An `AcpPermissionRequest` as serialized for the web contract.
+ * @return The request, or null when the value is malformed.
+ */
+function readDesktopAcpPermissionRequest(
+  value: unknown
+): AgentAcpPermissionRequest | null {
+  if (!isRecord(value)) return null;
+  const {
+    request_id,
+    session_id,
+    tool_call_id,
+    kind,
+    title,
+    command,
+    description,
+    raw_input,
+    options,
+  } = value;
+  if (
+    !isCode(request_id) ||
+    !isText(session_id) ||
+    !isText(tool_call_id) ||
+    !isNullableText(kind) ||
+    !isNullableText(title) ||
+    !isNullableText(command) ||
+    !isNullableText(description) ||
+    !Array.isArray(options)
+  ) {
+    return null;
+  }
+  if (!isNullableObject(raw_input)) return null;
+  const parsedOptions: AgentAcpPermissionOption[] = [];
+  for (const option of options) {
+    const read = readDesktopAcpPermissionOption(option);
+    // An unoffered option can never be answered: a malformed option set
+    // makes the whole request malformed (the host denies fail-closed).
+    if (read === null) return null;
+    parsedOptions.push(read);
+  }
+  if (parsedOptions.length === 0) return null;
+  return {
+    request_id,
+    session_id,
+    tool_call_id,
+    kind,
+    title,
+    command,
+    description,
+    raw_input,
+    options: parsedOptions,
+  };
+}
+
+/**
+ * Reads how one approval card stopped pending, refusing anything
+ * malformed. The user variant must carry the option id it chose.
+ * @param value An `AcpResolution` as serialized for the web contract.
+ * @return The resolution, or null when the value is malformed.
+ */
+function readDesktopAcpResolution(value: unknown): AgentAcpResolution | null {
+  if (!isRecord(value)) return null;
+  const {by, option_id} = value;
+  if (by === 'user') {
+    return isText(option_id) ? {by: 'user', option_id} : null;
+  }
+  if (by === 'timeout' || by === 'server_gone' || by === 'unmapped_session') {
+    return {by};
+  }
+  return null;
+}
+
+/**
+ * Reads one info update, refusing anything malformed. The union is
+ * internally tagged on `kind`; each variant carries its own fields.
+ * @param value An `AcpInfoUpdate` as serialized for the web contract.
+ * @return The update, or null when the value is malformed.
+ */
+function readDesktopAcpInfoUpdate(value: unknown): AgentAcpInfoUpdate | null {
+  if (!isRecord(value)) return null;
+  const {kind} = value;
+  if (kind === 'usage') {
+    const usage = readDesktopAcpUsageUpdate(value);
+    return usage === null ? null : {kind: 'usage', ...usage};
+  }
+  if (kind === 'plan') {
+    const {entries} = value;
+    if (!Array.isArray(entries)) return null;
+    const parsed: AgentAcpPlanEntry[] = [];
+    for (const entry of entries) {
+      if (!isRecord(entry)) return null;
+      const {content, priority, status} = entry;
+      if (!isText(content) || !isText(priority) || !isText(status)) return null;
+      parsed.push({content, priority, status});
+    }
+    return {kind: 'plan', entries: parsed};
+  }
+  if (kind === 'mode') {
+    const mode = readDesktopAcpModeUpdate(value);
+    return mode === null ? null : {kind: 'mode', ...mode};
+  }
+  return null;
+}
+
+/**
+ * Reads the usage fields of an info update, refusing anything malformed.
+ * @param value An info-update payload of kind `usage`.
+ * @return The usage fields, or null when the value is malformed.
+ */
+function readDesktopAcpUsageUpdate(
+  value: Record<string, unknown>
+): AgentAcpUsageUpdate | null {
+  const {used, size} = value;
+  if (!isCount(used) || !isCount(size)) return null;
+  // `cost` is arbitrary JSON when reported; serde always emits the key
+  // (null when unreported), so a missing key is drift like a wrong one.
+  if (!('cost' in value)) return null;
+  return {used, size, cost: value.cost};
+}
+
+/**
+ * Reads the mode fields of an info update, refusing anything malformed.
+ * @param value An info-update payload of kind `mode`.
+ * @return The mode fields, or null when the value is malformed.
+ */
+function readDesktopAcpModeUpdate(
+  value: Record<string, unknown>
+): AgentAcpModeUpdate | null {
+  const {current_mode_id, available_modes} = value;
+  if (!isText(current_mode_id) || !Array.isArray(available_modes)) return null;
+  const parsed: AgentAcpSessionMode[] = [];
+  for (const mode of available_modes) {
+    if (!isRecord(mode)) return null;
+    const {id, name, description} = mode;
+    if (!isText(id) || !isText(name) || !isText(description)) return null;
+    parsed.push({id, name, description});
+  }
+  return {current_mode_id, available_modes: parsed};
+}
+
+/**
+ * Reads one ACP chat state snapshot, refusing anything malformed.
+ * @param value An `AcpChatState` as serialized for the web contract.
+ * @return The state, or null when the value is malformed.
+ */
+function readDesktopAcpChatState(value: unknown): AgentAcpChatState | null {
+  if (!isRecord(value)) return null;
+  const {
+    chat_id,
+    session_id,
+    workdir,
+    phase,
+    mode,
+    prompts_in_flight,
+    pending_permissions,
+    turns,
+    ignored_updates,
+    server_generation,
+    reattached,
+  } = value;
+  if (
+    !isText(chat_id) ||
+    !isText(session_id) ||
+    !isText(workdir) ||
+    !isNullableText(mode) ||
+    typeof reattached !== 'boolean' ||
+    !isCount(prompts_in_flight) ||
+    !isCount(pending_permissions) ||
+    !isCount(turns) ||
+    !isCount(ignored_updates) ||
+    !isCount(server_generation)
+  ) {
+    return null;
+  }
+  if (
+    phase !== 'idle' &&
+    phase !== 'running' &&
+    phase !== 'awaiting_approval'
+  ) {
+    return null;
+  }
+  return {
+    chat_id,
+    session_id,
+    workdir,
+    phase,
+    mode,
+    prompts_in_flight,
+    pending_permissions,
+    turns,
+    ignored_updates,
+    server_generation,
+    reattached,
+  };
+}
+
+/**
+ * Reads one finished ACP turn's receipt, refusing anything malformed.
+ * @param value An `AcpTurnReceipt` as serialized for the web contract.
+ * @return The receipt, or null when the value is malformed.
+ */
+function readDesktopAcpTurnReceipt(value: unknown): AgentAcpTurnReceipt | null {
+  if (!isRecord(value)) return null;
+  const {stop_reason, usage} = value;
+  if (!isText(stop_reason)) return null;
+  const parsed = readDesktopTokenUsage(usage);
+  if (usage !== null && parsed === null) return null;
+  return {stop_reason, usage: parsed};
+}
+
+/**
+ * Reads the handshake facts of the ACP server, refusing anything
+ * malformed.
+ * @param value An `AcpServerInfo` as serialized for the web contract.
+ * @return The info, or null when the value is malformed.
+ */
+function readDesktopAcpServerInfo(value: unknown): AgentAcpServerInfo | null {
+  if (!isRecord(value)) return null;
+  const {name, version, protocol_version} = value;
+  if (
+    !isNullableText(name) ||
+    !isNullableText(version) ||
+    !isCode(protocol_version)
+  ) {
+    return null;
+  }
+  return {name, version, protocol_version};
+}
+
+/**
+ * Reads the read-only ACP status, refusing anything malformed.
+ * @param value An `agent_acp_status` result.
+ * @return The status, or null when the value is malformed.
+ */
+function readDesktopAcpStatus(value: unknown): AgentAcpStatus | null {
+  if (!isRecord(value)) return null;
+  const {
+    enabled,
+    kind,
+    hermes_profile,
+    server_running,
+    server_generation,
+    agent,
+    chats,
+    stderr_tail,
+  } = value;
+  if (
+    typeof enabled !== 'boolean' ||
+    typeof kind !== 'string' ||
+    !AGENT_KINDS.includes(kind) ||
+    !isNullableText(hermes_profile) ||
+    typeof server_running !== 'boolean' ||
+    !isCount(server_generation) ||
+    !Array.isArray(chats) ||
+    !isText(stderr_tail)
+  ) {
+    return null;
+  }
+  for (const chat of chats) {
+    if (!isText(chat)) return null;
+  }
+  if (agent !== null) {
+    const info = readDesktopAcpServerInfo(agent);
+    if (info === null) return null;
+  }
+  return {
+    enabled,
+    // Checked against AGENT_KINDS just above.
+    kind: kind as AgentBackend,
+    hermes_profile,
+    server_running,
+    server_generation,
+    agent: agent === null ? null : readDesktopAcpServerInfo(agent),
+    chats,
+    stderr_tail,
+  };
+}
+
+/**
+ * Reads one server lifecycle event, refusing anything malformed.
+ * @param value An `AgentAcpServerEvent` as serialized for the web contract.
+ * @return The event, or null when the value is malformed.
+ */
+function readDesktopAcpServerEvent(value: unknown): AgentAcpServerEvent | null {
+  if (!isRecord(value)) return null;
+  const {event} = value;
+  if (event === 'started') {
+    const {generation, info} = value;
+    if (!isCount(generation)) return null;
+    const parsed = readDesktopAcpServerInfo(info);
+    return parsed === null
+      ? null
+      : {event: 'started', generation, info: parsed};
+  }
+  if (event === 'gone') {
+    const {generation, stderr} = value;
+    if (!isCount(generation) || !isText(stderr)) return null;
+    return {event: 'gone', generation, stderr};
+  }
+  return null;
+}
+
+/**
+ * Reads the profile's approvals policy, refusing anything malformed.
+ * @param value An `agent_acp_policy` result.
+ * @return The policy, or null when the value is malformed.
+ */
+function readDesktopAcpPolicy(value: unknown): AgentAcpPolicy | null {
+  if (!isRecord(value)) return null;
+  const {
+    profile,
+    config_path,
+    found,
+    mode,
+    timeout_secs,
+    single_query_mode,
+    cron_mode,
+    unattended_mode,
+    deny_globs,
+    read_error,
+  } = value;
+  if (
+    !isNullableText(profile) ||
+    !isText(config_path) ||
+    typeof found !== 'boolean' ||
+    !isNullableText(mode) ||
+    !isNullableCount(timeout_secs) ||
+    !isNullableText(single_query_mode) ||
+    !isNullableText(cron_mode) ||
+    !isNullableText(unattended_mode) ||
+    !Array.isArray(deny_globs) ||
+    !isNullableText(read_error)
+  ) {
+    return null;
+  }
+  for (const glob of deny_globs) {
+    if (!isText(glob)) return null;
+  }
+  return {
+    profile,
+    config_path,
+    found,
+    mode,
+    timeout_secs,
+    single_query_mode,
+    cron_mode,
+    unattended_mode,
+    deny_globs,
+    read_error,
+  };
+}
+
+/**
+ * Reads one permission-request payload, refusing anything malformed.
+ * @param value A `PermissionRequestEvent` payload from the event channel.
+ * @return The chat id and request, or null when malformed.
+ */
+export function readDesktopAcpPermissionRequestPayload(
+  value: unknown
+): {chatId: string; request: AgentAcpPermissionRequest} | null {
+  if (!isRecord(value)) return null;
+  const {chat_id, request} = value;
+  if (!isText(chat_id)) return null;
+  const parsed = readDesktopAcpPermissionRequest(request);
+  return parsed === null ? null : {chatId: chat_id, request: parsed};
+}
+
+/**
+ * Reads one approval-resolution payload, refusing anything malformed.
+ * @param value A `PermissionResolvedEvent` payload from the event channel.
+ * @return The chat id, request id and resolution, or null when malformed.
+ */
+export function readDesktopAcpPermissionResolvedPayload(
+  value: unknown
+): {chatId: string; requestId: number; resolution: AgentAcpResolution} | null {
+  if (!isRecord(value)) return null;
+  const {chat_id, request_id, resolution} = value;
+  if (!isText(chat_id) || !isCode(request_id)) return null;
+  const parsed = readDesktopAcpResolution(resolution);
+  return parsed === null
+    ? null
+    : {chatId: chat_id, requestId: request_id, resolution: parsed};
+}
+
+/**
+ * Reads one info payload, refusing anything malformed.
+ * @param value An `AcpInfoEvent` payload from the event channel.
+ * @return The chat id and update, or null when malformed.
+ */
+export function readDesktopAcpInfoPayload(
+  value: unknown
+): {chatId: string; update: AgentAcpInfoUpdate} | null {
+  if (!isRecord(value)) return null;
+  const {chat_id, update} = value;
+  if (!isText(chat_id)) return null;
+  const parsed = readDesktopAcpInfoUpdate(update);
+  return parsed === null ? null : {chatId: chat_id, update: parsed};
+}
+
+/**
+ * Reads one session-state payload, refusing anything malformed.
+ * @param value An `AcpSessionEvent` payload from the event channel.
+ * @return The chat id and state snapshot, or null when malformed.
+ */
+export function readDesktopAcpSessionPayload(
+  value: unknown
+): {chatId: string; state: AgentAcpChatState} | null {
+  if (!isRecord(value)) return null;
+  const {chat_id, state} = value;
+  if (!isText(chat_id)) return null;
+  const parsed = readDesktopAcpChatState(state);
+  return parsed === null ? null : {chatId: chat_id, state: parsed};
+}
+
+/**
+ * Reads one server-lifecycle payload, refusing anything malformed.
+ * The payload carries no chat id: every subscriber sees it.
+ * @param value An `AcpServerEventPayload` from the event channel.
+ * @return The lifecycle event, or null when malformed.
+ */
+export function readDesktopAcpServerPayload(
+  value: unknown
+): {event: AgentAcpServerEvent} | null {
+  if (!isRecord(value)) return null;
+  const parsed = readDesktopAcpServerEvent(value.event);
+  return parsed === null ? null : {event: parsed};
+}
+
+/**
+ * Reads one permission request (exported for the reader tests).
+ * @param value An `AcpPermissionRequest` as serialized for the contract.
+ * @return The request, or null when malformed.
+ */
+export {readDesktopAcpPermissionRequest};
+
+/**
+ * Reads one approval resolution (exported for the reader tests).
+ * @param value An `AcpResolution` as serialized for the contract.
+ * @return The resolution, or null when malformed.
+ */
+export {readDesktopAcpResolution};
+
+/**
+ * Reads one info update (exported for the reader tests).
+ * @param value An `AcpInfoUpdate` as serialized for the contract.
+ * @return The update, or null when malformed.
+ */
+export {readDesktopAcpInfoUpdate};
+
+/**
+ * Reads one ACP chat state snapshot (exported for tests and the bridge).
+ * @param value An `AcpChatState` as serialized for the contract.
+ * @return The state, or null when malformed.
+ */
+export {readDesktopAcpChatState};
+
+/**
+ * Reads one turn receipt (exported for tests and the bridge).
+ * @param value An `AcpTurnReceipt` as serialized for the contract.
+ * @return The receipt, or null when malformed.
+ */
+export {readDesktopAcpTurnReceipt};
+
+/**
+ * Reads the read-only ACP status (exported for tests and the bridge).
+ * @param value An `agent_acp_status` result.
+ * @return The status, or null when malformed.
+ */
+export {readDesktopAcpStatus};
+
+/**
+ * Reads one server lifecycle event (exported for the reader tests).
+ * @param value An `AgentAcpServerEvent` as serialized for the contract.
+ * @return The event, or null when malformed.
+ */
+export {readDesktopAcpServerEvent};
+
+/**
+ * Reads the profile's approvals policy (exported for tests and the bridge).
+ * @param value An `agent_acp_policy` result.
+ * @return The policy, or null when malformed.
+ */
+export {readDesktopAcpPolicy};
+
+/**
  * Returns the reason of a rejected command as text. Tauri rejects with the
  * command's error string; anything else is described.
  * @param reason Rejection value.
@@ -725,6 +1274,263 @@ export class DesktopBridge {
               kind: 'turn-failed',
               error: delivery.error,
             });
+          }
+        })
+      );
+    } catch (error: unknown) {
+      // A partial subscription leaves no listeners behind.
+      for (const dispose of disposers.splice(0)) {
+        dispose();
+      }
+      throw error;
+    }
+    return () => {
+      for (const dispose of disposers.splice(0)) {
+        dispose();
+      }
+    };
+  }
+
+  /**
+   * Returns the read-only ACP status (`agent_acp_status`): the server's
+   * lifecycle facts, the chats the host knows and the server's capped
+   * stderr tail. Never spawns the server.
+   * @return The status.
+   * @throws `DesktopCommandError` when the command fails or answers with
+   *     something else.
+   */
+  async agentAcpStatus(): Promise<AgentAcpStatus> {
+    const status = readDesktopAcpStatus(await this.call('agent_acp_status'));
+    if (!status) throw this.unexpected('agent_acp_status');
+    return status;
+  }
+
+  /**
+   * Starts the chat `chatId` in the ACP transport (`agent_acp_start`).
+   * The shell derives the chat's working folder and the ACP session;
+   * starting an existing chat re-attaches to the stored session.
+   * @param chatId Chat id following the session-name rule.
+   * @return The chat's state snapshot.
+   * @throws `DesktopCommandError` when the command fails or answers with
+   *     something else.
+   */
+  async agentAcpStart(chatId: string): Promise<AgentAcpChatState> {
+    const state = readDesktopAcpChatState(
+      await this.call('agent_acp_start', {chatId})
+    );
+    if (!state) throw this.unexpected('agent_acp_start');
+    return state;
+  }
+
+  /**
+   * Sends `prompt` to the chat's ACP session and waits for the turn
+   * (`agent_acp_send`). The turn's events stream on the ACP event
+   * channels while it runs; a dangerous-command approval card pauses
+   * the turn's deadline while it waits on the user.
+   * @param chatId Chat id.
+   * @param prompt The prompt text.
+   * @return The turn receipt: the stop reason and the token counts.
+   * @throws `DesktopCommandError` when the command fails or answers with
+   *     something else.
+   */
+  async agentAcpSend(
+    chatId: string,
+    prompt: string
+  ): Promise<AgentAcpTurnReceipt> {
+    const receipt = readDesktopAcpTurnReceipt(
+      await this.call('agent_acp_send', {chatId, prompt})
+    );
+    if (!receipt) throw this.unexpected('agent_acp_send');
+    return receipt;
+  }
+
+  /**
+   * Stops the chat's running turn, best effort (`agent_acp_stop`); the
+   * protocol's cancel, so a pending approval card resolves too.
+   * @param chatId Chat id.
+   * @return Whether the chat had something to cancel.
+   * @throws `DesktopCommandError` when the command fails or answers with
+   *     something other than a boolean.
+   */
+  async agentAcpStop(chatId: string): Promise<boolean> {
+    const stopped = await this.call('agent_acp_stop', {chatId});
+    if (typeof stopped !== 'boolean') {
+      throw this.unexpected('agent_acp_stop');
+    }
+    return stopped;
+  }
+
+  /**
+   * Closes the chat's ACP session and forgets it (`agent_acp_close`).
+   * @param chatId Chat id.
+   * @return Whether the chat existed.
+   * @throws `DesktopCommandError` when the command fails or answers with
+   *     something other than a boolean.
+   */
+  async agentAcpClose(chatId: string): Promise<boolean> {
+    const closed = await this.call('agent_acp_close', {chatId});
+    if (typeof closed !== 'boolean') {
+      throw this.unexpected('agent_acp_close');
+    }
+    return closed;
+  }
+
+  /**
+   * Switches the chat's session mode (`agent_acp_set_mode`) — the
+   * panel's explicit user action; the host never switches one on its
+   * own. Sensitive paths always ask, in every mode.
+   * @param chatId Chat id.
+   * @param modeId The mode id (`default`, `accept_edits`, `dont_ask`).
+   * @return The chat's state snapshot.
+   * @throws `DesktopCommandError` when the command fails or answers with
+   *     something else.
+   */
+  async agentAcpSetMode(
+    chatId: string,
+    modeId: string
+  ): Promise<AgentAcpChatState> {
+    const state = readDesktopAcpChatState(
+      await this.call('agent_acp_set_mode', {chatId, modeId})
+    );
+    if (!state) throw this.unexpected('agent_acp_set_mode');
+    return state;
+  }
+
+  /**
+   * Reads the chat's ACP state snapshot (`agent_acp_state`).
+   * @param chatId Chat id.
+   * @return The state, or null when the chat was never started or was
+   *     closed.
+   * @throws `DesktopCommandError` when the command fails or answers with
+   *     something other than a state or null.
+   */
+  async agentAcpState(chatId: string): Promise<AgentAcpChatState | null> {
+    const value = await this.call('agent_acp_state', {chatId});
+    if (value === null) return null;
+    const state = readDesktopAcpChatState(value);
+    if (!state) throw this.unexpected('agent_acp_state');
+    return state;
+  }
+
+  /**
+   * Reads the profile's approvals settings (`agent_acp_policy`).
+   * Read-only: the panel displays the profile's stance and never
+   * changes it.
+   * @return The policy.
+   * @throws `DesktopCommandError` when the command fails or answers with
+   *     something else.
+   */
+  async agentAcpPolicy(): Promise<AgentAcpPolicy> {
+    const policy = readDesktopAcpPolicy(await this.call('agent_acp_policy'));
+    if (!policy) throw this.unexpected('agent_acp_policy');
+    return policy;
+  }
+
+  /**
+   * Answers one pending approval card (`agent_permission_respond`) with
+   * one of the options the request offered. The host is fail-closed: a
+   * wrong chat, an expired request or an unoffered option is rejected.
+   * @param chatId Chat id.
+   * @param requestId The JSON-RPC id the request carried.
+   * @param optionId One of the request's offered option ids.
+   * @throws `DesktopCommandError` when the host refuses the answer.
+   */
+  async agentPermissionRespond(
+    chatId: string,
+    requestId: number,
+    optionId: string
+  ): Promise<void> {
+    const value = await this.call('agent_permission_respond', {
+      chatId,
+      requestId,
+      optionId,
+    });
+    // `Result<(), String>` resolves to null on success; anything else is
+    // drift the panel refuses rather than guesses.
+    if (value !== null && value !== undefined) {
+      throw this.unexpected('agent_permission_respond');
+    }
+  }
+
+  /**
+   * Subscribes to the ACP event channels and parses every payload with
+   * the malformed-refusal readers: the approval ask and its resolution,
+   * the info updates, the session-state snapshots and the server
+   * lifecycle. The ACP host reuses the existing agent-event channel for
+   * the turn streams, so this subscription also delivers the parsed
+   * turn events. A malformed frame is dropped rather than guessed:
+   * protocol drift stays visible as silence, never as invention.
+   * @param handler Called with each parsed delivery: the chat id (null
+   *     for server lifecycle messages, which carry no chat id) and the
+   *     message.
+   * @return Disposer that unsubscribes from every channel.
+   * @throws `DesktopCommandError` when the page does not expose the
+   *     event API or a subscription fails.
+   */
+  async subscribeAgentAcp(
+    handler: (chatId: string | null, message: AgentAcpMessage) => void
+  ): Promise<() => void> {
+    const events = this.events;
+    if (!events) {
+      throw new DesktopCommandError(
+        'agent_acp',
+        'The desktop app does not expose the agent event channels; update the app'
+      );
+    }
+    const disposers: Array<() => void> = [];
+    try {
+      disposers.push(
+        await events.listen(AGENT_EVENT_CHANNEL, payload => {
+          const delivery = readDesktopAgentEventPayload(payload);
+          if (delivery) {
+            handler(delivery.chatId, {kind: 'event', event: delivery.event});
+          }
+        })
+      );
+      disposers.push(
+        await events.listen(ACP_PERMISSION_REQUEST_CHANNEL, payload => {
+          const delivery = readDesktopAcpPermissionRequestPayload(payload);
+          if (delivery) {
+            handler(delivery.chatId, {
+              kind: 'permission-request',
+              request: delivery.request,
+            });
+          }
+        })
+      );
+      disposers.push(
+        await events.listen(ACP_PERMISSION_RESOLVED_CHANNEL, payload => {
+          const delivery = readDesktopAcpPermissionResolvedPayload(payload);
+          if (delivery) {
+            handler(delivery.chatId, {
+              kind: 'permission-resolved',
+              requestId: delivery.requestId,
+              resolution: delivery.resolution,
+            });
+          }
+        })
+      );
+      disposers.push(
+        await events.listen(ACP_INFO_CHANNEL, payload => {
+          const delivery = readDesktopAcpInfoPayload(payload);
+          if (delivery) {
+            handler(delivery.chatId, {kind: 'info', update: delivery.update});
+          }
+        })
+      );
+      disposers.push(
+        await events.listen(ACP_SESSION_CHANNEL, payload => {
+          const delivery = readDesktopAcpSessionPayload(payload);
+          if (delivery) {
+            handler(delivery.chatId, {kind: 'session', state: delivery.state});
+          }
+        })
+      );
+      disposers.push(
+        await events.listen(ACP_SERVER_CHANNEL, payload => {
+          const delivery = readDesktopAcpServerPayload(payload);
+          if (delivery) {
+            handler(null, {kind: 'server', event: delivery.event});
           }
         })
       );

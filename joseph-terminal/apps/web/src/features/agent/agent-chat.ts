@@ -310,11 +310,13 @@ function mapAgent(
 
 /**
  * Folds one event into the segments, pairing tool results with calls.
+ * Exported for the execution surface, whose thread folds the same
+ * event shapes the ACP host re-emits on the agent-event channel.
  * @param segments The segments so far.
  * @param event The event.
  * @return The next segments.
  */
-function foldOne(
+export function foldOne(
   segments: readonly ChatSegment[],
   event: AgentChatEvent
 ): readonly ChatSegment[] {

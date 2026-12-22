@@ -7,18 +7,21 @@
 /**
  * @fileoverview Tests for the client bundle: the DEMO LIVE rehearsal
  * is opt-in through the page URL and DEMO-only, and the desktop bridge
- * wiring of the agent status and chat clients.
+ * wiring of the agent status, chat and ACP execution clients.
  */
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {AgentChatMessage} from '@joseph/contracts';
 import {
   buildClients,
+  desktopAgentAcpClient,
   desktopAgentChatClient,
   desktopAgentStatusClient,
   demoLiveRehearsalRequested,
 } from './clients';
 import {
+  ACP_PERMISSION_REQUEST_CHANNEL,
+  ACP_SERVER_CHANNEL,
   AGENT_EVENT_CHANNEL,
   DesktopBridge,
   type DesktopAgentStatus,
@@ -356,5 +359,195 @@ describe('buildClients agent chat wiring', () => {
       bridge
     );
     await expect(live.clients.agentChat?.stopChat?.('t-1')).resolves.toBe(true);
+  });
+});
+
+/** The ACP state snapshot the bridge answers with. */
+const ACP_STATE = {
+  chat_id: 'terminal-acp',
+  session_id: 'ses-acp-1',
+  workdir: '/home/me/.local/share/joseph/agent-sessions/terminal-acp',
+  phase: 'idle',
+  mode: null,
+  prompts_in_flight: 0,
+  pending_permissions: 0,
+  turns: 0,
+  ignored_updates: 0,
+  server_generation: 1,
+  reattached: false,
+};
+
+/**
+ * Builds a bridge that answers the ACP commands and exposes a fake
+ * event API.
+ * @return Bridge, its recorded listeners and the recorded invoke.
+ */
+function acpBridge(): {
+  bridge: DesktopBridge;
+  listeners: Map<string, (payload: unknown) => void>;
+  invoke: ReturnType<typeof vi.fn<DesktopInvoke>>;
+} {
+  const invoke = vi.fn<DesktopInvoke>(async command => {
+    if (command === 'agent_acp_start') return {...ACP_STATE};
+    if (command === 'agent_acp_send') {
+      return {stop_reason: 'end_turn', usage: null};
+    }
+    if (command === 'agent_acp_stop') return true;
+    if (command === 'agent_acp_close') return true;
+    if (command === 'agent_acp_set_mode') {
+      return {...ACP_STATE, mode: 'accept_edits'};
+    }
+    if (command === 'agent_acp_state') return {...ACP_STATE};
+    if (command === 'agent_acp_policy') {
+      return {
+        profile: null,
+        config_path: '/home/me/.hermes/config.yaml',
+        found: true,
+        mode: 'smart',
+        timeout_secs: null,
+        single_query_mode: null,
+        cron_mode: null,
+        unattended_mode: null,
+        deny_globs: [],
+        read_error: null,
+      };
+    }
+    if (command === 'agent_permission_respond') return null;
+    throw new Error(`unexpected command ${command}`);
+  });
+  const listeners = new Map<string, (payload: unknown) => void>();
+  const events: DesktopEventApi = {
+    listen: async (channel, handler) => {
+      listeners.set(channel, handler);
+      return () => {
+        listeners.delete(channel);
+      };
+    },
+  };
+  return {
+    bridge: new DesktopBridge(BRIDGE_INFO, invoke, events),
+    listeners,
+    invoke,
+  };
+}
+
+describe('desktopAgentAcpClient', () => {
+  it('delegates the ACP commands with the documented arguments', async () => {
+    const {bridge, invoke} = acpBridge();
+    const client = desktopAgentAcpClient(bridge);
+    await expect(client.startAcp?.('t-1')).resolves.toMatchObject({
+      chat_id: 'terminal-acp',
+    });
+    await expect(client.sendAcp?.('t-1', 'hello')).resolves.toMatchObject({
+      stop_reason: 'end_turn',
+    });
+    await expect(client.stopAcp?.('t-1')).resolves.toBe(true);
+    await expect(client.closeAcp?.('t-1')).resolves.toBe(true);
+    await expect(
+      client.setAcpMode?.('t-1', 'accept_edits')
+    ).resolves.toMatchObject({mode: 'accept_edits'});
+    await expect(client.readAcpState?.('t-1')).resolves.toMatchObject({
+      phase: 'idle',
+    });
+    await expect(client.readAcpPolicy?.()).resolves.toMatchObject({
+      mode: 'smart',
+    });
+    await expect(
+      client.respondAcp?.('t-1', 7, 'deny')
+    ).resolves.toBeUndefined();
+    expect(invoke.mock.calls).toEqual([
+      ['agent_acp_start', {chatId: 't-1'}],
+      ['agent_acp_send', {chatId: 't-1', prompt: 'hello'}],
+      ['agent_acp_stop', {chatId: 't-1'}],
+      ['agent_acp_close', {chatId: 't-1'}],
+      ['agent_acp_set_mode', {chatId: 't-1', modeId: 'accept_edits'}],
+      ['agent_acp_state', {chatId: 't-1'}],
+      ['agent_acp_policy'],
+      [
+        'agent_permission_respond',
+        {chatId: 't-1', requestId: 7, optionId: 'deny'},
+      ],
+    ]);
+  });
+
+  it('passes the shell’s errors through unchanged', async () => {
+    const invoke = vi.fn<DesktopInvoke>(async () => {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- Tauri rejects with the command's error string.
+      throw 'agent_acp_send is not allowed';
+    });
+    const bridge = new DesktopBridge(BRIDGE_INFO, invoke);
+    const client = desktopAgentAcpClient(bridge);
+    await expect(client.sendAcp?.('t-1', 'hi')).rejects.toMatchObject({
+      command: 'agent_acp_send',
+      message: 'agent_acp_send is not allowed',
+    });
+  });
+
+  it('filters the chat-scoped events and passes the server lifecycle through', async () => {
+    const {bridge, listeners} = acpBridge();
+    const client = desktopAgentAcpClient(bridge);
+    const received: string[] = [];
+    const dispose = await client.subscribeAcp?.('mine', message =>
+      received.push(message.kind)
+    );
+    expect(dispose).toBeTypeOf('function');
+    listeners.get(ACP_PERMISSION_REQUEST_CHANNEL)?.({
+      chat_id: 'mine',
+      request: {
+        request_id: 7,
+        session_id: 'ses-acp-1',
+        tool_call_id: 'perm-check-1',
+        kind: 'execute',
+        title: null,
+        command: 'ls',
+        description: null,
+        raw_input: null,
+        options: [{option_id: 'deny', kind: 'reject_once', name: 'Deny'}],
+      },
+    });
+    listeners.get(ACP_PERMISSION_REQUEST_CHANNEL)?.({
+      chat_id: 'other',
+      request: {
+        request_id: 8,
+        session_id: 'ses-other',
+        tool_call_id: 'perm-check-2',
+        kind: 'execute',
+        title: null,
+        command: 'ls',
+        description: null,
+        raw_input: null,
+        options: [{option_id: 'deny', kind: 'reject_once', name: 'Deny'}],
+      },
+    });
+    // The server lifecycle carries no chat id and reaches every
+    // subscriber.
+    listeners.get(ACP_SERVER_CHANNEL)?.({
+      event: {event: 'gone', generation: 2, stderr: 'boom'},
+    });
+    expect(received).toEqual(['permission-request', 'server']);
+    dispose?.();
+    expect(listeners.size).toBe(0);
+  });
+});
+
+describe('buildClients agent ACP wiring', () => {
+  it('wires the client only when a desktop bridge exists', async () => {
+    // A browser has no bridge: the execution surface keeps its
+    // desktop-required fallback.
+    expect(buildClients(DEMO_CONFIG).clients.agentAcp).toBeUndefined();
+
+    // An injected bridge wires the execution surface in both modes.
+    const {bridge} = acpBridge();
+    const demo = buildClients(DEMO_CONFIG, undefined, bridge);
+    await expect(
+      demo.clients.agentAcp?.readAcpState?.('t-1')
+    ).resolves.toMatchObject({chat_id: 'terminal-acp'});
+
+    const live = buildClients(
+      {...DEMO_CONFIG, marketApiUrl: 'http://market.test', demo: false},
+      undefined,
+      bridge
+    );
+    await expect(live.clients.agentAcp?.stopAcp?.('t-1')).resolves.toBe(true);
   });
 });

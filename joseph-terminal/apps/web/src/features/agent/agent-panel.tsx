@@ -8,12 +8,13 @@
  * @fileoverview The agent panel: the read-only status of the local
  * agent bridge beside the chart, a status board over the market feeds,
  * positions and alert jobs the terminal's existing clients already
- * serve, and the Tier-2 conversation below them. The status is read
- * through a wired client when composition provides one; DEMO refuses
- * honestly, a hosted web terminal shows the desktop-required state,
- * and the panel refreshes every minute and on demand. The conversation
- * renders from the feature-level session passed in by the feature, so
- * the thread survives tab switches.
+ * serve, the Tier-2 conversation and the Tier-3 execution surface with
+ * its approval cards below them. The status is read through a wired
+ * client when composition provides one; DEMO refuses honestly, a
+ * hosted web terminal shows the desktop-required state, and the panel
+ * refreshes every minute and on demand. The conversation and the
+ * execution render from the feature-level sessions passed in by the
+ * feature, so the threads survive tab switches.
  */
 
 'use client';
@@ -40,7 +41,9 @@ import {
   type BoardRow,
 } from './agent-model';
 import type {AgentChatSession} from './agent-chat-session';
+import type {AgentExecutionSession} from './agent-execution-session';
 import {AgentConversation} from './agent-conversation';
+import {AgentExecutionView} from './agent-execution-view';
 import styles from './agent.module.css';
 
 /** The panel's refresh cadence in milliseconds (every minute). */
@@ -86,13 +89,17 @@ function answerText(row: BoardRow | null): string {
 /**
  * Renders the agent panel of the terminal.
  * @param props Slot props carrying the feature context and the
- *     feature-level conversation session.
+ *     feature-level conversation and execution sessions.
  * @return Panel.
  */
 export function AgentPanel({
   ctx,
   session,
-}: WebSlotProps & {session: AgentChatSession}): ReactElement {
+  execution,
+}: WebSlotProps & {
+  session: AgentChatSession;
+  execution: AgentExecutionSession;
+}): ReactElement {
   const selection = useStore(ctx.selection);
   const runtime = useOptionalRuntime();
   const [state, setState] = useState<AgentPanelState>(INITIAL);
@@ -262,18 +269,25 @@ export function AgentPanel({
         </div>
       </section>
       <AgentConversation ctx={ctx} session={session} status={state.status} />
+      <AgentExecutionView ctx={ctx} session={execution} />
     </div>
   );
 }
 
 /**
- * Builds the feature's view for one conversation session: the panel
- * closes over the session, which the feature creates at activation, so
- * the thread survives tab switches (the dock renders only the selected
- * tab's view).
+ * Builds the feature's view for one conversation and execution pair:
+ * the panel closes over the sessions, which the feature creates at
+ * activation, so the threads survive tab switches (the dock renders
+ * only the selected tab's view).
  * @param session The feature-level conversation session.
+ * @param execution The feature-level execution session.
  * @return View component for the side panel.
  */
-export function agentFeatureView(session: AgentChatSession): WebView {
-  return (props): ReactElement => <AgentPanel {...props} session={session} />;
+export function agentFeatureView(
+  session: AgentChatSession,
+  execution: AgentExecutionSession
+): WebView {
+  return (props): ReactElement => (
+    <AgentPanel {...props} session={session} execution={execution} />
+  );
 }

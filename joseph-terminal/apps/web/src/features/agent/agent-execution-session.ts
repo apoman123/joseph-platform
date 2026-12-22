@@ -1,0 +1,497 @@
+/**
+ * @license
+ * Copyright 2026 Joseph Terminal contributors
+ * SPDX-License-Identifier: MIT
+ */
+
+/**
+ * @fileoverview The agent execution session: the feature-level state
+ * that keeps the execution thread alive while the panel is not open,
+ * follows the ACP events (turn streams, approval cards, their
+ * resolutions, info updates, session snapshots and the server
+ * lifecycle), runs the lifecycle and mode commands through the wired
+ * client, and carries the honest error sentences. An approval decision
+ * travels to the host only through the wired client: without one, no
+ * card is ever rendered.
+ */
+
+import {createStore, type ReadableStore} from '@joseph/feature-registry';
+import type {
+  AgentAcpChatState,
+  AgentAcpClient,
+  AgentAcpMessage,
+  AgentAcpPolicy,
+  AgentAcpServerEvent,
+  AgentAcpSessionMode,
+  AgentAcpStatus,
+} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
+import {messageOf} from './agent-model';
+import {
+  AGENT_EXECUTION_CHAT_ID,
+  closeErrorSentence,
+  closeNothingNotice,
+  closedNotice,
+  executionThreadReducer,
+  modeErrorSentence,
+  nothingToStopSentence,
+  policyErrorSentence,
+  startErrorSentence,
+  stateErrorSentence,
+  stopErrorSentence,
+  EMPTY_EXECUTION_THREAD,
+  type ExecutionThreadState,
+} from './agent-execution';
+
+/**
+ * The session mode the switcher shows: the mode in effect and the
+ * modes the agent reported, when it listed them.
+ */
+export interface AgentAcpModeView {
+  /** The mode id in effect, or null when unreported. */
+  current: string | null;
+  /** The modes the agent reported, when it listed them. */
+  available: readonly AgentAcpSessionMode[];
+}
+
+/** The execution state the panel renders. */
+export interface AgentExecutionSessionState {
+  /** The execution thread. */
+  thread: ExecutionThreadState;
+  /** The chat's ACP state snapshot, or null before it starts. */
+  session: AgentAcpChatState | null;
+  /** The last state read's error sentence, or null. */
+  sessionError: string | null;
+  /** The read-only ACP status, or null. */
+  status: AgentAcpStatus | null;
+  /** The profile's approvals policy, or null. */
+  policy: AgentAcpPolicy | null;
+  /** The policy read's error sentence, or null. */
+  policyError: string | null;
+  /** The session mode view, or null until a mode fact arrives. */
+  mode: AgentAcpModeView | null;
+  /** The server lifecycle event that ended the server, or null. */
+  serverGone: AgentAcpServerEvent | null;
+}
+
+/** What the session needs from its caller. */
+export interface AgentExecutionSessionInput {
+  /** The wired ACP client, when composition provided one. */
+  agentAcp?: AgentAcpClient;
+  /** Reports results the thread cannot carry. */
+  notify?: (
+    message: string,
+    tone?: 'info' | 'success' | 'warning' | 'error'
+  ) => void;
+}
+
+/** The feature-level execution session. */
+export interface AgentExecutionSession {
+  /** The state store the panel renders. */
+  readonly store: ReadableStore<AgentExecutionSessionState>;
+  /**
+   * Starts the chat in the ACP transport; the shell derives the
+   * working folder and the session.
+   */
+  start(): Promise<void>;
+  /**
+   * Sends a prompt: starts the session when needed, then sends and
+   * waits for the turn. The thread carries every failure honestly.
+   * @param prompt The prompt text.
+   */
+  send(prompt: string): Promise<void>;
+  /**
+   * Stops the chat's running turn, best effort; the protocol's cancel
+   * resolves a pending approval card too.
+   */
+  stop(): Promise<void>;
+  /**
+   * Closes the chat's ACP session and forgets it.
+   */
+  close(): Promise<void>;
+  /**
+   * Answers one pending approval card with one of the options the
+   * request offered. The decision travels to the host only through
+   * the wired client; a refusal lands on the card.
+   * @param requestId The request id the card carries.
+   * @param optionId One of the request's offered option ids.
+   */
+  respond(requestId: number, optionId: string): Promise<void>;
+  /**
+   * Switches the session mode — the panel's explicit user action.
+   * @param modeId The mode id.
+   */
+  setMode(modeId: string): Promise<void>;
+  /**
+   * Re-reads the chat's state snapshot, the read-only status and the
+   * approvals policy into the session state.
+   */
+  refresh(): Promise<void>;
+  /**
+   * Tears the session down: unsubscribes and drops every pending
+   * write.
+   */
+  dispose(): void;
+}
+
+/**
+ * Creates the feature-level execution session over the wired ACP
+ * client. Without a client the session stays honest and inert: the
+ * panel shows the availability states instead of a fabricated
+ * execution surface, and an approval card that does nothing is never
+ * rendered.
+ * @param input The client and the notifier.
+ * @return The session.
+ */
+export function createAgentExecutionSession(
+  input: AgentExecutionSessionInput
+): AgentExecutionSession {
+  const store = createStore<AgentExecutionSessionState>({
+    thread: EMPTY_EXECUTION_THREAD,
+    session: null,
+    sessionError: null,
+    status: null,
+    policy: null,
+    policyError: null,
+    mode: null,
+    serverGone: null,
+  });
+  let disposed = false;
+  let unsubscribe: (() => void) | null = null;
+
+  const refreshState = async (): Promise<void> => {
+    const client = input.agentAcp;
+    if (disposed || client?.readAcpState === undefined) return;
+    try {
+      const session = await client.readAcpState(AGENT_EXECUTION_CHAT_ID);
+      if (disposed) return;
+      store.update(current => ({
+        ...current,
+        session,
+        sessionError: null,
+        mode:
+          session !== null && session.mode !== null
+            ? {current: session.mode, available: current.mode?.available ?? []}
+            : current.mode,
+      }));
+    } catch (error: unknown) {
+      if (disposed) return;
+      store.update(current => ({
+        ...current,
+        sessionError: stateErrorSentence(messageOf(error)),
+      }));
+    }
+  };
+
+  const refreshStatus = async (): Promise<void> => {
+    const client = input.agentAcp;
+    if (disposed || client?.readAcpStatus === undefined) return;
+    try {
+      const status = await client.readAcpStatus();
+      if (disposed) return;
+      store.update(current => ({...current, status}));
+    } catch {
+      // The status line is supplementary; a failed read stays silent
+      // rather than replacing an honest surface with another error.
+    }
+  };
+
+  const refreshPolicy = async (): Promise<void> => {
+    const client = input.agentAcp;
+    if (disposed || client?.readAcpPolicy === undefined) return;
+    try {
+      const policy = await client.readAcpPolicy();
+      if (disposed) return;
+      store.update(current => ({...current, policy, policyError: null}));
+    } catch (error: unknown) {
+      if (disposed) return;
+      store.update(current => ({
+        ...current,
+        policyError: policyErrorSentence(messageOf(error)),
+      }));
+    }
+  };
+
+  const refresh = async (): Promise<void> => {
+    await refreshState();
+    await refreshStatus();
+    await refreshPolicy();
+  };
+
+  const onMessage = (message: AgentAcpMessage): void => {
+    if (disposed) return;
+    if (message.kind === 'event') {
+      store.update(current => ({
+        ...current,
+        thread: executionThreadReducer(current.thread, {
+          type: 'event',
+          event: message.event,
+        }),
+      }));
+      return;
+    }
+    if (message.kind === 'permission-request') {
+      store.update(current => ({
+        ...current,
+        thread: executionThreadReducer(current.thread, {
+          type: 'permission-request',
+          request: message.request,
+        }),
+      }));
+      return;
+    }
+    if (message.kind === 'permission-resolved') {
+      store.update(current => ({
+        ...current,
+        thread: executionThreadReducer(current.thread, {
+          type: 'permission-resolved',
+          requestId: message.requestId,
+          resolution: message.resolution,
+        }),
+      }));
+      return;
+    }
+    if (message.kind === 'info') {
+      if (message.update.kind === 'mode') {
+        // The narrowing must survive the closure: read the update
+        // through a local const.
+        const modeUpdate = message.update;
+        store.update(current => ({
+          ...current,
+          mode: {
+            current: modeUpdate.current_mode_id,
+            available: modeUpdate.available_modes,
+          },
+        }));
+        return;
+      }
+      store.update(current => ({
+        ...current,
+        thread: executionThreadReducer(current.thread, {
+          type: 'info',
+          update: message.update,
+        }),
+      }));
+      return;
+    }
+    if (message.kind === 'session') {
+      store.update(current => ({
+        ...current,
+        session: message.state,
+        // The state snapshot carries the mode in effect; a reported
+        // mode refines the switcher's current marker.
+        mode:
+          message.state.mode !== null
+            ? {
+                current: message.state.mode,
+                available: current.mode?.available ?? [],
+              }
+            : current.mode,
+      }));
+      return;
+    }
+    // Server lifecycle: the payload carries no chat id. A gone server
+    // lands as the honest notice; a started server clears it and
+    // refreshes the read-only facts.
+    if (message.event.event === 'gone') {
+      store.update(current => ({...current, serverGone: message.event}));
+      return;
+    }
+    store.update(current => ({...current, serverGone: null}));
+    void refresh();
+  };
+
+  if (input.agentAcp?.subscribeAcp !== undefined) {
+    void input.agentAcp.subscribeAcp(AGENT_EXECUTION_CHAT_ID, onMessage).then(
+      dispose => {
+        if (disposed) {
+          dispose();
+          return;
+        }
+        unsubscribe = dispose;
+      },
+      () => {
+        // Without the event channels the lifecycle commands still
+        // work, but no card, info update or snapshot can arrive; the
+        // thread stays honest about what it never saw.
+      }
+    );
+  }
+
+  return {
+    store,
+    async start(): Promise<void> {
+      const client = input.agentAcp;
+      if (disposed || client?.startAcp === undefined) return;
+      try {
+        const session = await client.startAcp(AGENT_EXECUTION_CHAT_ID);
+        if (disposed) return;
+        store.update(current => ({
+          ...current,
+          session,
+          sessionError: null,
+          mode:
+            session.mode !== null
+              ? {
+                  current: session.mode,
+                  available: current.mode?.available ?? [],
+                }
+              : current.mode,
+        }));
+      } catch (error: unknown) {
+        if (disposed) return;
+        store.update(current => ({
+          ...current,
+          sessionError: startErrorSentence(messageOf(error)),
+        }));
+      }
+    },
+    async send(prompt: string): Promise<void> {
+      const client = input.agentAcp;
+      const text = prompt.trim();
+      if (disposed || client === undefined || text === '') return;
+      const responseId = store.get().thread.nextId + 1;
+      store.update(current => ({
+        ...current,
+        thread: executionThreadReducer(current.thread, {
+          type: 'prompt',
+          text,
+          userId: current.thread.nextId,
+          responseId: current.thread.nextId + 1,
+        }),
+      }));
+      try {
+        if (store.get().session === null && client.startAcp !== undefined) {
+          const session = await client.startAcp(AGENT_EXECUTION_CHAT_ID);
+          if (disposed) return;
+          store.update(current => ({...current, session}));
+        }
+        if (client.sendAcp === undefined) {
+          throw new Error(
+            translate('This build cannot send agent prompts.', 'agent')
+          );
+        }
+        const receipt = await client.sendAcp(AGENT_EXECUTION_CHAT_ID, text);
+        if (disposed) return;
+        store.update(current => ({
+          ...current,
+          thread: executionThreadReducer(current.thread, {
+            type: 'receipt',
+            responseId,
+            receipt,
+          }),
+        }));
+      } catch (error: unknown) {
+        if (disposed) return;
+        store.update(current => ({
+          ...current,
+          thread: executionThreadReducer(current.thread, {
+            type: 'send-failed',
+            responseId,
+            error: messageOf(error),
+          }),
+        }));
+      } finally {
+        if (!disposed) await refreshState();
+      }
+    },
+    async stop(): Promise<void> {
+      const client = input.agentAcp;
+      if (disposed || client?.stopAcp === undefined) return;
+      try {
+        const stopped = await client.stopAcp(AGENT_EXECUTION_CHAT_ID);
+        if (disposed) return;
+        if (!stopped) {
+          input.notify?.(nothingToStopSentence(), 'info');
+        }
+      } catch (error: unknown) {
+        if (!disposed) {
+          input.notify?.(stopErrorSentence(messageOf(error)), 'error');
+        }
+      } finally {
+        if (!disposed) await refreshState();
+      }
+    },
+    async close(): Promise<void> {
+      const client = input.agentAcp;
+      if (disposed || client?.closeAcp === undefined) return;
+      try {
+        const closed = await client.closeAcp(AGENT_EXECUTION_CHAT_ID);
+        if (disposed) return;
+        input.notify?.(
+          closed ? closedNotice() : closeNothingNotice(),
+          closed ? 'success' : 'info'
+        );
+      } catch (error: unknown) {
+        if (!disposed) {
+          input.notify?.(closeErrorSentence(messageOf(error)), 'error');
+        }
+      } finally {
+        if (!disposed) await refreshState();
+      }
+    },
+    async respond(requestId: number, optionId: string): Promise<void> {
+      const client = input.agentAcp;
+      if (disposed || client?.respondAcp === undefined) return;
+      store.update(current => ({
+        ...current,
+        thread: executionThreadReducer(current.thread, {
+          type: 'respond-start',
+          requestId,
+        }),
+      }));
+      try {
+        await client.respondAcp(AGENT_EXECUTION_CHAT_ID, requestId, optionId);
+        if (disposed) return;
+        // The host took the card and wrote the decision; the user
+        // resolution lands on the card now and the host's echo (when
+        // it arrives) describes the same outcome.
+        store.update(current => ({
+          ...current,
+          thread: executionThreadReducer(current.thread, {
+            type: 'permission-resolved',
+            requestId,
+            resolution: {by: 'user', option_id: optionId},
+          }),
+        }));
+      } catch (error: unknown) {
+        if (disposed) return;
+        store.update(current => ({
+          ...current,
+          thread: executionThreadReducer(current.thread, {
+            type: 'respond-failed',
+            requestId,
+            error: messageOf(error),
+          }),
+        }));
+      }
+    },
+    async setMode(modeId: string): Promise<void> {
+      const client = input.agentAcp;
+      if (disposed || client?.setAcpMode === undefined) return;
+      try {
+        const session = await client.setAcpMode(
+          AGENT_EXECUTION_CHAT_ID,
+          modeId
+        );
+        if (disposed) return;
+        store.update(current => ({
+          ...current,
+          session,
+          sessionError: null,
+          mode: {current: modeId, available: current.mode?.available ?? []},
+        }));
+      } catch (error: unknown) {
+        if (!disposed) {
+          input.notify?.(modeErrorSentence(messageOf(error)), 'error');
+        }
+      }
+    },
+    refresh,
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      unsubscribe?.();
+    },
+  };
+}

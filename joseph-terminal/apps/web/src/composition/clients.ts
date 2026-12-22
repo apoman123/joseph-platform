@@ -19,6 +19,7 @@ import {
   HttpWorkspaceSetClient,
   PythonClient,
   WebSocketStreamClient,
+  type AgentAcpClient,
   type AgentChatClient,
   type AgentStatus,
   type AgentStatusClient,
@@ -212,14 +213,48 @@ export function desktopAgentChatClient(bridge: DesktopBridge): AgentChatClient {
 }
 
 /**
+ * Wraps the desktop bridge as the ACP execution client (Tier-3
+ * execution with approvals): the lifecycle commands, the approvals
+ * policy and the decision on a pending card map one to one onto the
+ * bridge's typed methods. The subscription filters the chat-scoped
+ * deliveries down to one chat; server lifecycle messages carry no chat
+ * id and reach every subscriber. The bridge already refuses malformed
+ * answers, so the client passes the shell's own errors through
+ * unchanged.
+ * @param bridge The page's desktop bridge.
+ * @return ACP client for the agent execution panel.
+ */
+export function desktopAgentAcpClient(bridge: DesktopBridge): AgentAcpClient {
+  return {
+    readAcpStatus: () => bridge.agentAcpStatus(),
+    startAcp: chatId => bridge.agentAcpStart(chatId),
+    sendAcp: (chatId, prompt) => bridge.agentAcpSend(chatId, prompt),
+    stopAcp: chatId => bridge.agentAcpStop(chatId),
+    closeAcp: chatId => bridge.agentAcpClose(chatId),
+    setAcpMode: (chatId, modeId) => bridge.agentAcpSetMode(chatId, modeId),
+    readAcpState: chatId => bridge.agentAcpState(chatId),
+    readAcpPolicy: () => bridge.agentAcpPolicy(),
+    respondAcp: (chatId, requestId, optionId) =>
+      bridge.agentPermissionRespond(chatId, requestId, optionId),
+    subscribeAcp: (chatId, handler) =>
+      bridge.subscribeAgentAcp((deliveredId, message) => {
+        // Server lifecycle carries no chat id (null) and always passes;
+        // chat-scoped messages are filtered to the subscriber's chat.
+        if (deliveredId === null || deliveredId === chatId) handler(message);
+      }),
+  };
+}
+
+/**
  * Builds DEMO or HTTP clients from configuration. Study runs yield to
  * pending candle requests (`historyFirst`). Without an execution
  * engine URL, trading calls reject (`unavailableExecutionClient`); without
  * its WebSocket URL, the user stream stays closed. Market and strategy
  * calls carry the market session token, trading calls the execution one.
  * A desktop bridge wires the read-only agent status client
- * (`desktopAgentStatusClient`) and the agent chat client
- * (`desktopAgentChatClient`) in both modes; a hosted page has none and
+ * (`desktopAgentStatusClient`), the agent chat client
+ * (`desktopAgentChatClient`) and the ACP execution client
+ * (`desktopAgentAcpClient`) in both modes; a hosted page has none and
  * the agent panel keeps its honest unavailable states.
  * @param config Terminal configuration.
  * @param tokens Session tokens; by default the build-time development
@@ -239,6 +274,8 @@ export function buildClients(
     desktop === null ? undefined : desktopAgentStatusClient(desktop);
   const agentChat =
     desktop === null ? undefined : desktopAgentChatClient(desktop);
+  const agentAcp =
+    desktop === null ? undefined : desktopAgentAcpClient(desktop);
   if (config.demo) {
     const gate = historyFirst();
     const market = gate.market(new DemoMarketDataClient());
@@ -273,6 +310,7 @@ export function buildClients(
         multi: new DemoMultiClient({watchlists}),
         agentStatus,
         agentChat,
+        agentAcp,
         demo: true,
       },
       capabilities: [
@@ -331,6 +369,7 @@ export function buildClients(
       multi: new HttpMultiClient({baseUrl: marketBase, getToken: token}),
       agentStatus,
       agentChat,
+      agentAcp,
       demo: false,
     },
     capabilities,
