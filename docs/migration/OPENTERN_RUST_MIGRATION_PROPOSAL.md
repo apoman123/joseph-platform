@@ -343,6 +343,38 @@ Joseph 專有登入、分享、租戶、策略部署和交易權限用同套元�
   以離線單次工作目錄編譯（`35c9e6ed`）；editor 的 Rust 語言分支與
   engine 的 `rust_enabled` 旗標（`dfc11ee4`）。
 
+### 2026-12-22 第二波交付更新
+
+parity mission 之後的另一個計畫落地（commit 證據見
+[功能狀態](../FEATURE_STATUS.md)）：
+
+- **Agent 與 MCP**：桌面 agent 接合從一次性 bridge 成長為完整聊天
+  堆疊——Tier-1 狀態面板（`192cdf90`）、Tier-2 對話面板（`a550f277`、
+  `27341b42`、`67a63a28`）與 Tier-3 ACP 核准：每條 shell 一條長駐
+  `hermes acp` server 承載所有 chat，核准卡片、fail-closed 加固
+  （24 個對抗測試，實機驗證於 hermes v1.0.8；`9e406ba4`、
+  `d0b5506b`、`aed4e4db`）、session 結束時清卡（`c2f8add8`）與
+  rail 待核准徽章（`75e88d63`）。三個後端——Claude Code、Codex 與
+  可選 profile 的 Hermes（`efb7a49d`、`7dfe3212`）。C4（chat 內的
+  targeted ops）依決策延後，待交易領域輸入。
+- **語系（i18n Waves 0–5）**：`@joseph/i18n` 基礎（i18next、英文
+  原文即 key、頂欄 locale picker，`fc3b0198`）到 shell、features、
+  packages 與 keymap render sites 的萃取波次；型錄約 3,000 keys，
+  en 與 zh-TW 由 audit 測試強制 parity。zh-TW 值為機器翻譯草稿，
+  待人工審查（安全關鍵 keys 優先）；資料標籤（引擎文字、交易所
+  名、匯出報表模型詞彙）依設計保留英文原文。
+- **基本面（E3，雙堆疊）**：`market_get_fundamentals` 與
+  `GET /v1/fundamentals`——Rust feeds 重用 Yahoo cookie+crumb
+  client、六小時 serve-then-refresh 快取、誠實降級
+  （`66512ef7`）；Python proxy 與 117-tool MCP 目錄（`9b01240d`）。
+- **沙盒 guest lockfile**：deterministic lockfile template 內建於
+  script-runner，guest 建置一律 `--locked --offline`，yanked pin
+  不再能困住只有快取的 CI runner（`512bc566`、`2a67d731`）；
+  serde 1.0.229（yanked）→ 1.0.230 根除（`856905ab`、`67651769`）。
+- **TA-Lib PR #45**：外部貢獻者的 parity cases 已採納——每個指標
+  parity case 現在也以相同容差在 `ta-lib` crate 內重跑
+  （`ab46d1f1`）。
+
 此表按固定版的畫面、路由、功能 registry 與原始碼建立驗收面。交付逐條
 標記 binding、測試與上線資格。上游的 Pine 由原生 Rust 引擎交付；Luau、JS/TS 語言執行器以
 本提案的 Rust/Python 四角色交付對應功能。原生功能納入桌面階段，Joseph

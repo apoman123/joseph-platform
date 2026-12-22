@@ -6,8 +6,10 @@
 > users run). Product Terminal features land there first: the nine new
 > chart styles, the news and sentiment widget, the order-flow depth ladder,
 > walk-forward in the Strategy Lab, the watchlist flags and Rust-script
-> editor support (2026-12-21/22 — see
-> [FEATURE_STATUS.md](../FEATURE_STATUS.md)). An "Open" row in the table
+> editor support (2026-12-21/22), and then the agent-chat panels, the
+> i18n program and the fundamentals board (2026-12-22 second wave — see
+> [FEATURE_STATUS.md](../FEATURE_STATUS.md)); none of those touched this
+> shell. An "Open" row in the table
 > below is the shell's gap, not the product Terminal's.
 
 `crates/terminal-app` is the first Rust/Wasm Terminal. It is a Leptos

@@ -44,7 +44,7 @@ fixture connection to each contract drops once to demonstrate REST backfill.
 | `JOSEPH_ALPACA_KEY_ID`, `JOSEPH_ALPACA_SECRET_KEY` | Unset | Alpaca market-data credentials, or the `_FILE` variants naming files that hold them. |
 | `JOSEPH_ALPACA_FEED` | `iex` | `iex`, `sip` or `delayed_sip`. Only `sip` and `delayed_sip` carry the closing cross. |
 | `JOSEPH_FRED_API_KEY` | Unset | FRED key for the `treasury:rate:FRED_*` series, or `JOSEPH_FRED_API_KEY_FILE`. |
-| `JOSEPH_YAHOO_ENABLED` | `false` | Opt in to Yahoo Finance: keyless, delayed and, by Yahoo's API terms, for personal, non-commercial use only. Serves the US routes when no Alpaca keys are set, the `nse` venue, the private S&P 500 board and, without the Upstox files, the NIFTY 500 board. Needs `live` mode on loopback. `1`, `true`, `yes` or `on` enable it. See [Yahoo](#yahoo-opt-in-delayed). |
+| `JOSEPH_YAHOO_ENABLED` | `false` | Opt in to Yahoo Finance: keyless, delayed and, by Yahoo's API terms, for personal, non-commercial use only. Serves the US routes when no Alpaca keys are set, the `nse` venue, the private S&P 500 board, without the Upstox files the NIFTY 500 board, and the delayed fundamentals board (`/v1/fundamentals`). Needs `live` mode on loopback. `1`, `true`, `yes` or `on` enable it. See [Yahoo](#yahoo-opt-in-delayed). |
 | `JOSEPH_RUST_DATABASE_URL` | Unset | Market store for the candle cache and the instrument catalog. Unset keeps history in memory. See [Storage](#storage). |
 | `JOSEPH_RUST_CANDLE_MEMORY_BARS` | `250000` | With a store: most closed bars of recent windows kept in process memory across all series (least recently used series are evicted first); `0` reads every closed window from the store. See [Storage](#storage). |
 | `JOSEPH_RUST_INSTRUMENTS_FILE` | Unset | Absolute path to a contract `InstrumentList`, such as a saved Market `/v1/instruments?limit=5000` response. It replaces the cached catalog of each venue it lists. Rows that are not contract instruments (Binance lists perpetuals named in Chinese characters, outside the ID alphabet) are skipped and named on stderr. In live mode it is only the seed: the refresh below replaces each venue's rows once the venue answers. The fixture source embeds a Binance catalog. |
@@ -243,7 +243,10 @@ close). Requests go to `query1` and `query2` in turn; the first HTTP 429
 pauses every request for two minutes, doubling to at most fifteen, then
 spaces requests half a second apart for a minute, with at most four in
 flight. Batch quotes (`/v7/finance/quote`) use the session cookie and crumb
-and renew a refused session once.
+and renew a refused session once. The same client serves the delayed
+fundamentals board: `YahooFundamentals` batches `quoteSummary` per symbol
+behind a six-hour serve-then-refresh cache and feeds `/v1/fundamentals`
+(`66512ef7`).
 
 Prices are on Yahoo's split-adjusted basis (`SPLIT`). Daily history is
 checked against the listed splits on the instrument's whole daily history:
@@ -286,6 +289,7 @@ define the shapes.
 | `GET /v1/market/snapshot` | Returns a `MarketSnapshot`, cached for one second. On Binance, Bybit, OKX, Coinbase, Kraken, Hyperliquid, Bitget, MEXC, Lighter and Deriv it is the Python adapter's snapshot, built from the same venue ticker endpoints with the same fields (last, mark, index, best bid and ask, 24-hour statistics, funding, open interest, feed state and source); `tools/market_snapshot_goldens.py` records Python's output for the fixtures in `joseph-market-engine/fixtures/snapshots/`, which the Rust tests replay. While the instrument's live order book is open (see [order books](#order-books)), its best bid and ask replace the ticker's, in both services. An instrument the venue's refreshed catalog does not list answers `NOT_FOUND` without a venue request, as in Python; a ticker without data answers `MISSING_DATA` and a malformed venue reply `VENUE_UNAVAILABLE` in both services. Other venues derive the last price and rolling 24-hour change, volume and turnover from the newest 288 five-minute bars and leave the rest `null`. The DEMO venue builds complete snapshots. |
 | `GET /v1/stream/market` | Serves the resumable market stream described below. |
 | `GET /v1/venues` | Returns a `VenueStatusList`: the DEMO venue, or every enabled live venue — the keyless crypto venues (Binance, Bybit, OKX, Coinbase, Kraken, Hyperliquid, Bitget, Deriv, MEXC, Lighter) plus the enabled exchange and rate venues (TWSE, TPEx, Nasdaq, NYSE, Cboe, Treasury), listed since `a36d1d42` completed the capabilities fixture to all sixteen venues, recorded from the Python service. Each lists the Market service's description of the venue (`crates/market-engine/fixtures/v1/venue-capabilities.json`, recorded by `tools/market_v1_goldens.py`) with the market types, native, folded and seconds timeframes this service routes and serves, its live order book (`native_ws_book` and `book_snapshot` where the book router serves the venue; the Market service reports the same), and feed health derived like the Market service's: the worst open stream session, else the venue's REST calls (`DEGRADED` within a minute of an error or while polling, `STALE` after 30 seconds of silence on a stream). The exchange venues keep Python's declared timeframes through a venue-scoped aggregated rebuild and the book-flag override the Python merge performs; the recorded-trade venues additionally carry the `trade_delta` capability and the recording notes, as Python's `DerivedBarsAdapter` adds them. |
+| `GET /v1/fundamentals` | The delayed Yahoo fundamentals board (`66512ef7`), served when `JOSEPH_YAHOO_ENABLED` is on and a Yahoo provider is configured: one row per requested symbol (at most 50) in request order, with the frozen contract's optional figures. A symbol the feed cannot serve is a row carrying `error` on HTTP 200, a wholly throttled batch answers `RATE_LIMITED` (429) and an unconfigured board answers `VENUE_UNAVAILABLE` (503) naming the switch. The Python Market service proxies the same route through its Rust helper client (`9b01240d`); a keyed or licensed provider wins when configured. |
 | `GET /health` | Public liveness: `status`, `service`, `version`, `demo_only` and the feed state of each reporting venue under `venues`. |
 | `GET /metrics` | Public Prometheus text with the Market service's metric names and help texts; `joseph_http_requests_total` counts requests by route template (`unmatched` for unknown paths) and status. The feed lag, reconnect and revision series are registered but not yet fed by the Rust feeds. |
 
@@ -695,7 +699,7 @@ database URL is set, sees the same configuration as Python's. It adds:
 | `JOSEPH_CORS_ORIGINS` | as for the Python service: the Terminal's origin. The service applies the Python CORS policy, and its market stream accepts these origins besides its own pages (Python accepts any origin) |
 | `SSL_CERT_FILE` | `JOSEPH_SMTP_CA_FILE`: a PEM bundle of an internal SMTP CA, added to the e-mail sender's roots |
 | `JOSEPH_TRADE_RECORDING`, `JOSEPH_TRADE_BAR_RETENTION_DAYS`, `JOSEPH_TRADE_RECORD_INSTRUMENTS`, `JOSEPH_TRADE_RECORD_MAX_INSTRUMENTS`, `JOSEPH_TRADE_BACKFILL_MAX_CALLS`, `JOSEPH_TRADE_ARCHIVE_URL` | the trade recorder's settings from `deploy/.env`, with the Python service's defaults (`7e88534f`) |
-| `JOSEPH_BINANCE_ARCHIVE`, `JOSEPH_BINANCE_ARCHIVE_DIR`, `JOSEPH_BITGET_ARCHIVE`, `JOSEPH_BITGET_ARCHIVE_DIR` | the Binance Vision and Bitget day-file trade archives under the market-data volume (`true`, `./var/binance-vision`, `true`, `./var/bitget-archive`). Lighter's parquet archive reads `JOSEPH_LIGHTER_ARCHIVE` (default on) straight from the engine; the compose file does not forward it yet |
+| `JOSEPH_BINANCE_ARCHIVE`, `JOSEPH_BINANCE_ARCHIVE_DIR`, `JOSEPH_BITGET_ARCHIVE`, `JOSEPH_BITGET_ARCHIVE_DIR`, `JOSEPH_LIGHTER_ARCHIVE` | the Binance Vision, Bitget and Lighter day-file trade archives under the market-data volume (`true`, `./var/binance-vision`, `true`, `./var/bitget-archive`, `true`); the Lighter parquet switch is forwarded by the compose file (`a33d18fc`), matching the engine's default |
 
 Both Market services read and write the same shared tables in the same
 format, so the database moves between them in either direction; run one
@@ -707,9 +711,11 @@ What the Rust stack serves now, compared with the Python Market service:
 recorded-trade persistence and the true deltas served from it, the TWSE/TPEx
 recorded intraday minutes from the Market Information System with the MIS
 recorder, the Alpaca daily and multiplexed streams and the US seconds bars,
-and the venue instrument listings — TWSE/TPEx parsers, the Nasdaq-Trader
+the venue instrument listings — TWSE/TPEx parsers, the Nasdaq-Trader
 directory and Treasury — behind the same provider gates as Python
-(`53e69981`, `9aca6aad`, `7e017b1f`, `c19a45cd`, `44f316bd`, `81791370`).
+(`53e69981`, `9aca6aad`, `7e017b1f`, `c19a45cd`, `44f316bd`, `81791370`),
+and the delayed Yahoo fundamentals board with its Python proxy
+(`66512ef7`, `9b01240d`).
 The heatmaps, the MCP server, `feed_health` and the timeframes a venue does
 not natively publish (folded from shorter native bars) are served. The
 mission's record — the slice log and the resumption disciplines — lives in

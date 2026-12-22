@@ -22,10 +22,16 @@ wave (nine chart styles with settings, the news widget, the order-flow
 ladder, walk-forward, watchlist flags, Rust-script editor support), plus the
 `books.rs` fix keeping a stream refusal from poisoning the REST snapshot path
 (`a7ab2453`). What remains are user decisions, not gaps — the indices
-float-share source, the agent-chat scope, the theme/i18n scope, the Rust-shell
-positioning and the multi-worker-leases redefinition — and the small seams the
+float-share source, the Rust-shell positioning, the theme scope and the
+multi-worker-leases redefinition — and the small seams the
 living docs name where they live (the `.rs` import path, the WP-F10/F11
-order-flow sub-features, tick-aware formatting).
+order-flow sub-features, tick-aware formatting). The program that
+followed the mission landed separately: the agent-chat full stack
+(Tier-1/2/3 panels, three backends, Hermes ACP approvals), the i18n
+program Waves 0–5 (en + zh-TW catalogs), the fundamentals board in both
+services, the sandbox guest lockfile template and the TA-Lib parity
+cases from PR #45 — see [FEATURE_STATUS](../FEATURE_STATUS.md) for the
+commit evidence.
 
 ## Mission
 

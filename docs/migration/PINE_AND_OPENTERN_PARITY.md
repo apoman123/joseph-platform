@@ -87,4 +87,8 @@ Phases 1–5 of [the backtest plan](STRATEGY_BACKTEST_PLAN.md), verified on
 plan's later work packages — free intervals and range bars, paper
 accounts, the remaining market-data batches, the unified settings page,
 the agent panel, the Pine remainder and tiers 2–3 — have no delivery
-entries in the baseline yet.
+entries in the baseline yet, except the agent panel: the 2026-12-22
+second wave delivered the in-app agent chat stack (status and
+conversation panels, three CLIs, Hermes ACP approvals — see
+[FEATURE_STATUS](../FEATURE_STATUS.md)), though not the OpenTern-parity
+tool set the plan envisioned.
