@@ -34,7 +34,9 @@ use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilde
 use tauri_plugin_deep_link::DeepLinkExt as _;
 use tauri_plugin_dialog::{DialogExt as _, MessageDialogButtons, MessageDialogKind};
 
-use crate::agent::{AgentBridge, AgentKind, AgentOutput, AgentSettings, ChatState, SessionRuntime};
+use crate::agent::{
+    self, AgentBridge, AgentKind, AgentOutput, AgentSettings, ChatState, SessionRuntime,
+};
 use crate::chat_session::{self, ChatSendReceipt};
 use crate::deep_link::{LaunchRequest, parse_launch_args, parse_link};
 use crate::handoff::{self, HandoffOffer, PairingCode};
@@ -84,6 +86,15 @@ const TERMINAL_COMMANDS: &[&str] = &[
     "agent_session_send",
     "agent_session_stop",
     "agent_session_state",
+    "agent_acp_status",
+    "agent_acp_start",
+    "agent_acp_send",
+    "agent_acp_stop",
+    "agent_acp_state",
+    "agent_acp_close",
+    "agent_acp_set_mode",
+    "agent_acp_policy",
+    "agent_permission_respond",
     "session_token_get",
     "session_token_set",
     "session_token_clear",
@@ -125,6 +136,9 @@ struct Shell {
     sessions: chat_session::SessionRegistry,
     /// Holds the folder every chat session runs in, one per chat.
     sessions_dir: PathBuf,
+    /// Holds the ACP host registry (the hermes approval transport),
+    /// rebuilt on settings change.
+    acp: agent::AcpRegistry,
     /// Holds the HTTP client for the update feed.
     http: reqwest::Client,
 }
@@ -158,6 +172,91 @@ impl Shell {
     fn session_runtime(&self) -> Arc<SessionRuntime> {
         self.sessions.runtime(&self.settings().agent)
     }
+
+    /// Returns the ACP host for the current agent settings, rebuilding
+    /// it when the settings changed since the last call (the old server
+    /// dies with the rebuild; hermes's session store survives and the
+    /// fresh host re-attaches the chats with `session/load`).
+    fn acp_host(&self) -> Arc<agent::AcpHost> {
+        self.acp.host(&self.settings().agent)
+    }
+}
+
+/// Builds the ACP sink that pushes the host's events to the windows:
+/// the normalized turn events go through the existing B2 channel
+/// ([`chat_session::AGENT_EVENT`]); the approval ask, its resolution,
+/// the usage/plan/mode info, the chat state snapshots and the server
+/// lifecycle go through their own events on the same scheme. The
+/// callback runs on the host's reader thread: emitting is a
+/// serialize-and-dispatch, it neither panics nor blocks.
+fn acp_sink(app: &AppHandle) -> agent::AcpSink {
+    let app = app.clone();
+    Arc::new(move |event: &agent::AcpEvent| match event {
+        agent::AcpEvent::TurnEvent { chat_id, event } => {
+            let _ = tauri::Emitter::emit(
+                &app,
+                chat_session::AGENT_EVENT,
+                chat_session::ChatEvent {
+                    chat_id: chat_id.clone(),
+                    event: event.clone(),
+                },
+            );
+        }
+        agent::AcpEvent::PermissionRequest { chat_id, request } => {
+            let _ = tauri::Emitter::emit(
+                &app,
+                agent::ACP_PERMISSION_REQUEST,
+                agent::PermissionRequestEvent {
+                    chat_id: chat_id.clone(),
+                    request: request.clone(),
+                },
+            );
+        }
+        agent::AcpEvent::PermissionResolved {
+            chat_id,
+            request_id,
+            resolution,
+        } => {
+            let _ = tauri::Emitter::emit(
+                &app,
+                agent::ACP_PERMISSION_RESOLVED,
+                agent::PermissionResolvedEvent {
+                    chat_id: chat_id.clone(),
+                    request_id: *request_id,
+                    resolution: resolution.clone(),
+                },
+            );
+        }
+        agent::AcpEvent::Info { chat_id, update } => {
+            let _ = tauri::Emitter::emit(
+                &app,
+                agent::ACP_INFO,
+                agent::AcpInfoEvent {
+                    chat_id: chat_id.clone(),
+                    update: update.clone(),
+                },
+            );
+        }
+        agent::AcpEvent::Session { chat_id, state } => {
+            let _ = tauri::Emitter::emit(
+                &app,
+                agent::ACP_SESSION,
+                agent::AcpSessionEvent {
+                    chat_id: chat_id.clone(),
+                    state: state.clone(),
+                },
+            );
+        }
+        agent::AcpEvent::Server(lifecycle) => {
+            let _ = tauri::Emitter::emit(
+                &app,
+                agent::ACP_SERVER,
+                agent::AcpServerEventPayload {
+                    event: lifecycle.into(),
+                },
+            );
+        }
+    })
 }
 
 /// Facts about the shell the Terminal UI adapts to.
@@ -636,6 +735,153 @@ fn agent_session_stop(shell: State<'_, Shell>, chat_id: String) -> bool {
 fn agent_session_state(shell: State<'_, Shell>, chat_id: String) -> Option<ChatState> {
     let runtime = shell.session_runtime();
     runtime.state(&chat_id)
+}
+
+/// Returns the read-only ACP status: whether the hermes approval
+/// transport's server runs, the handshake facts, the chats it knows and
+/// the server's stderr tail. Never spawns anything.
+#[tauri::command]
+fn agent_acp_status(shell: State<'_, Shell>) -> agent::AcpStatus {
+    shell.acp_host().status()
+}
+
+/// Starts the chat in the ACP transport: the hermes server spawns on
+/// demand, the chat gets its folder under the shell's data directory and
+/// an ACP session (`session/new`, or `session/load` re-attaching a
+/// session that outlived the server). The turn stream, the approval
+/// cards and the state transitions arrive on their event channels.
+///
+/// # Errors
+///
+/// Returns the host's message when the chat id, the bridge settings,
+/// the CLI or the agent cannot host the chat.
+#[tauri::command]
+async fn agent_acp_start(
+    shell: State<'_, Shell>,
+    chat_id: String,
+) -> Result<agent::AcpChatState, String> {
+    let host = shell.acp_host();
+    let root = shell.sessions_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let workdir = chat_session::chat_workdir(&root, &chat_id).map_err(|e| e.to_string())?;
+        host.start(&chat_id, &workdir).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Sends `prompt` to the chat's ACP session and waits for the turn;
+/// the agent's updates stream as [`chat_session::AGENT_EVENT`] events
+/// while it runs, a dangerous command raises
+/// [`agent::ACP_PERMISSION_REQUEST`], and the receipt carries the stop
+/// reason and the token counts. The deadline pauses while an approval
+/// card waits on the user.
+///
+/// # Errors
+///
+/// Returns the host's message for a chat that was not started, a
+/// prompt the protocol cannot take, a server that went away (start the
+/// chat again to re-attach) or a turn past its deadline (cancelled).
+#[tauri::command]
+async fn agent_acp_send(
+    shell: State<'_, Shell>,
+    chat_id: String,
+    prompt: String,
+) -> Result<agent::AcpTurnReceipt, String> {
+    let host = shell.acp_host();
+    tauri::async_runtime::spawn_blocking(move || {
+        host.send(&chat_id, &prompt).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Cancels the chat's running turn over ACP (`session/cancel`), best
+/// effort; queued prompts stay the agent's own queue. Returns whether
+/// the chat had something to cancel.
+#[tauri::command]
+fn agent_acp_stop(shell: State<'_, Shell>, chat_id: String) -> bool {
+    shell.acp_host().cancel(&chat_id)
+}
+
+/// Returns the chat's ACP state snapshot (phase, session id, mode,
+/// counters), or `null` when the chat was never started or was closed.
+#[tauri::command]
+fn agent_acp_state(shell: State<'_, Shell>, chat_id: String) -> Option<agent::AcpChatState> {
+    shell.acp_host().state(&chat_id)
+}
+
+/// Closes the chat's ACP session (`session/close`) and forgets it.
+///
+/// # Errors
+///
+/// Returns the host's message when the session could not be closed.
+#[tauri::command]
+async fn agent_acp_close(shell: State<'_, Shell>, chat_id: String) -> Result<bool, String> {
+    let host = shell.acp_host();
+    tauri::async_runtime::spawn_blocking(move || host.close(&chat_id).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Switches the chat's ACP session mode (`default`, `accept_edits` or
+/// `dont_ask`) — the panel's explicit user action; the host never
+/// switches one on its own, and sensitive paths always ask in every
+/// mode.
+///
+/// # Errors
+///
+/// Returns the host's message for an unknown mode, a chat that was not
+/// started or an agent that refused.
+#[tauri::command]
+async fn agent_acp_set_mode(
+    shell: State<'_, Shell>,
+    chat_id: String,
+    mode_id: String,
+) -> Result<agent::AcpChatState, String> {
+    let host = shell.acp_host();
+    tauri::async_runtime::spawn_blocking(move || {
+        host.set_mode(&chat_id, &mode_id).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Returns the profile's `approvals` settings for the panel to surface
+/// (mode, timeout, the unattended knobs, the deny globs) — read from
+/// the profile's `config.yaml`, never changed.
+///
+/// # Errors
+///
+/// Returns the settings reader's message when `$HOME` or the profile
+/// name cannot locate the file.
+#[tauri::command]
+fn agent_acp_policy(shell: State<'_, Shell>) -> Result<agent::ApprovalsPolicy, String> {
+    shell.acp_host().policy().map_err(|e| e.to_string())
+}
+
+/// Answers one pending approval card: `request_id` is the id the
+/// [`agent::ACP_PERMISSION_REQUEST`] event carried, `option_id` one of
+/// the options it offered (`allow_once`, `allow_session`,
+/// `allow_always`, `deny`, `deny_always`). The decision goes back to
+/// the agent; a wrong chat, an expired request or an unoffered option
+/// is rejected fail-closed.
+///
+/// # Errors
+///
+/// Returns the policy's message when the answer is not acceptable and
+/// the write's message when the server went away.
+#[tauri::command]
+fn agent_permission_respond(
+    shell: State<'_, Shell>,
+    chat_id: String,
+    request_id: i64,
+    option_id: String,
+) -> Result<(), String> {
+    shell
+        .acp_host()
+        .respond(&chat_id, request_id, &option_id)
+        .map_err(|e| e.to_string())
 }
 
 /// The update state shown in the panel.
@@ -1183,6 +1429,15 @@ pub fn run() -> tauri::Result<()> {
             agent_session_send,
             agent_session_stop,
             agent_session_state,
+            agent_acp_status,
+            agent_acp_start,
+            agent_acp_send,
+            agent_acp_stop,
+            agent_acp_state,
+            agent_acp_close,
+            agent_acp_set_mode,
+            agent_acp_policy,
+            agent_permission_respond,
             session_token_get,
             session_token_set,
             session_token_clear,
@@ -1208,6 +1463,7 @@ pub fn run() -> tauri::Result<()> {
             let settings = DesktopSettings::load(&settings_path);
             let source = UiSource::from_env_or(|k| std::env::var(k).ok(), &settings.ui);
             let agent = settings.agent.clone();
+            let handle = app.handle().clone();
             app.manage(Shell {
                 settings_path,
                 settings: Mutex::new(settings),
@@ -1217,11 +1473,11 @@ pub fn run() -> tauri::Result<()> {
                 agent_dir: data_dir.join("agent-workspace"),
                 sessions: chat_session::SessionRegistry::new(agent),
                 sessions_dir: data_dir.join("agent-sessions"),
+                acp: agent::AcpRegistry::new(data_dir.join("agent-acp-server"), acp_sink(&handle)),
                 http: reqwest::Client::builder()
                     .user_agent(concat!("joseph-desktop/", env!("CARGO_PKG_VERSION")))
                     .build()?,
             });
-            let handle = app.handle().clone();
             add_capabilities(&handle, &source).map_err(std::io::Error::other)?;
             if cfg!(target_os = "macos") {
                 handle.set_menu(build_menu(&handle)?)?;
@@ -1401,6 +1657,7 @@ mod tests {
             agent_dir: dir.path().join("agent-workspace"),
             sessions: chat_session::SessionRegistry::new(AgentSettings::default()),
             sessions_dir: dir.path().join("agent-sessions"),
+            acp: agent::AcpRegistry::new(dir.path().join("agent-acp-server"), Arc::new(|_| {})),
             http: reqwest::Client::builder().build().expect("client"),
         };
         (shell, dir)
@@ -1416,6 +1673,27 @@ mod tests {
             "agent_session_send",
             "agent_session_stop",
             "agent_session_state",
+        ] {
+            assert!(TERMINAL_COMMANDS.contains(&command), "{command}");
+        }
+    }
+
+    /// Checks the ACP approval transport's commands are Terminal-facing:
+    /// the window that hosts the chat panel and its approval cards
+    /// calls them (the panel starts a turn, the card answers it), and
+    /// the desktop panel inherits every Terminal command.
+    #[test]
+    fn acp_commands_are_terminal_facing() {
+        for command in [
+            "agent_acp_status",
+            "agent_acp_start",
+            "agent_acp_send",
+            "agent_acp_stop",
+            "agent_acp_state",
+            "agent_acp_close",
+            "agent_acp_set_mode",
+            "agent_acp_policy",
+            "agent_permission_respond",
         ] {
             assert!(TERMINAL_COMMANDS.contains(&command), "{command}");
         }
