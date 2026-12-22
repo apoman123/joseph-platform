@@ -617,7 +617,7 @@ fn agent_status(shell: State<'_, Shell>) -> AgentStatusInfo {
 /// the shell's data directory, its parent-environment snapshot and its
 /// `joseph-<chat-id>` session name, and the call fails now on
 /// everything the first turn would hit (the bridge switch, the CLI,
-/// the Hermes profile, the deferred Codex backend). Starting a chat
+/// the Hermes profile, the Codex backend). Starting a chat
 /// that exists refreshes its folder and environment and keeps its
 /// continuity, queue and turn count.
 ///
