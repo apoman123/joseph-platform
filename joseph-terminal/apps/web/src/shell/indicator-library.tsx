@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import {useEffect, useRef, useState, type ReactElement} from 'react';
 import {createPortal} from 'react-dom';
+import {useTranslation} from 'react-i18next';
 import {LayersMenu} from './layers-menu';
 import {attachPython, editPython, pythonState} from './python-state';
 import {useStore} from './react-bindings';
@@ -112,6 +113,7 @@ export function indicatorCollection(workspace: WorkspaceDocument): string[] {
  */
 export function IndicatorsButton({chart}: {chart: ChartState}): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const open = useStore(runtime.indicatorLibrary);
   const setOpen = (value: boolean) => void runtime.indicatorLibrary.set(value);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -127,7 +129,7 @@ export function IndicatorsButton({chart}: {chart: ChartState}): ReactElement {
         onClick={() => void setOpen(true)}
       >
         <Layers size={16} aria-hidden="true" />
-        <span>Indicators</span>
+        <span>{t('Indicators')}</span>
       </button>
       {open &&
         createPortal(
@@ -157,6 +159,7 @@ function IndicatorLibrary({
   onClose: () => void;
 }): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const workspace = useStore(runtime.workspace);
   const python = pythonState(runtime);
   const owned = useStore(python.catalog);
@@ -211,7 +214,7 @@ function IndicatorLibrary({
           setError(
             failure instanceof Error
               ? failure.message
-              : 'Could not load indicators'
+              : t('Could not load indicators')
           );
         }
       }
@@ -219,6 +222,7 @@ function IndicatorLibrary({
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `t` is stable for the shown locale; the effect refetches only on runtime or retry
   }, [runtime, retry]);
   const sections = groupByCategory(
     (plugins ?? []).filter(info => info.origin === category && info.category)
@@ -304,7 +308,7 @@ function IndicatorLibrary({
       if (!first) {
         setReport({scripts: [], skipped: prepared.skipped});
         selectCategory('scripts');
-        runtime.notifier.notify('Nothing to import', 'warning');
+        runtime.notifier.notify(t('Nothing to import'), 'warning');
         return;
       }
       const result = await python.client.importScripts({
@@ -326,13 +330,16 @@ function IndicatorLibrary({
       if (saved.length === 0) {
         runtime.notifier.notify(
           failed
-            ? `No scripts imported: ${failed} failed`
-            : 'No script classes found in the selected files',
+            ? t('No scripts imported: {{count}} failed', {count: failed})
+            : t('No script classes found in the selected files'),
           'error'
         );
       } else {
         runtime.notifier.notify(
-          `Imported ${saved.length} script${saved.length === 1 ? '' : 's'}${failed ? `; ${failed} failed` : ''}`,
+          (saved.length === 1
+            ? t('Imported {{count}} script', {count: saved.length})
+            : t('Imported {{count}} scripts', {count: saved.length})) +
+            (failed ? `; ${t('{{count}} failed', {count: failed})}` : ''),
           failed ? 'warning' : 'success'
         );
       }
@@ -361,9 +368,9 @@ function IndicatorLibrary({
         <button
           type="button"
           className={`j-btn j-btn--ghost j-btn--icon indicator-library__star ${saved ? 'indicator-library__star--saved' : ''}`}
-          aria-label={`Collect ${info.title}`}
+          aria-label={t('Collect {{name}}', {name: info.title})}
           aria-pressed={saved}
-          title="Save to My collection"
+          title={t('Save to My collection')}
           onClick={() =>
             void runtime.dispatch({
               type: 'setPanel',
@@ -394,7 +401,7 @@ function IndicatorLibrary({
             {[
               info.category,
               info.origin === 'plugin' ? info.package : null,
-              count ? `${count} on chart` : null,
+              count ? t('{{count}} on chart', {count}) : null,
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -412,7 +419,7 @@ function IndicatorLibrary({
               })
             }
           >
-            Add {info.short_title || info.title}
+            {t('Add {{name}}', {name: info.short_title || info.title})}
           </button>
         </div>
       </div>
@@ -435,7 +442,7 @@ function IndicatorLibrary({
         className="j-dialog indicator-library"
         role="dialog"
         aria-modal="true"
-        aria-label="Indicators"
+        aria-label={t('Indicators')}
         onDragOver={event => {
           if (event.dataTransfer.types.includes('Files')) {
             event.preventDefault();
@@ -485,8 +492,8 @@ function IndicatorLibrary({
       >
         <header className="indicator-library__header">
           <div>
-            <h2>Indicators</h2>
-            <p>Find a study for your chart</p>
+            <h2>{t('Indicators')}</h2>
+            <p>{t('Find a study for your chart')}</p>
           </div>
           <div className="indicator-library__actions">
             <div ref={importArea} className="indicator-library__import">
@@ -500,17 +507,19 @@ function IndicatorLibrary({
                 disabled={importing}
                 title={
                   pythonRefused === null
-                    ? 'Import Python (.py) and Pine (.pine) script files'
-                    : `Import Pine (.pine) script files; ${pythonRefused}`
+                    ? t('Import Python (.py) and Pine (.pine) script files')
+                    : t('Import Pine (.pine) script files; {{reason}}', {
+                        reason: pythonRefused,
+                      })
                 }
                 onClick={() => void setImportMenu(value => !value)}
               >
                 <Upload size={16} aria-hidden="true" />
-                <span>Import</span>
+                <span>{t('Import')}</span>
               </button>
               {importMenu && (
                 <div className="j-menu indicator-library__import-menu">
-                  <div role="menu" aria-label="Import scripts">
+                  <div role="menu" aria-label={t('Import scripts')}>
                     <button
                       type="button"
                       role="menuitem"
@@ -519,7 +528,7 @@ function IndicatorLibrary({
                       onClick={() => void choose(filesInput.current)}
                     >
                       <FileCode2 size={16} aria-hidden="true" />
-                      Choose files…
+                      {t('Choose files…')}
                     </button>
                     <button
                       type="button"
@@ -529,15 +538,16 @@ function IndicatorLibrary({
                       onClick={() => void choose(folderInput.current)}
                     >
                       <FolderOpen size={16} aria-hidden="true" />
-                      Choose folder…
+                      {t('Choose folder…')}
                     </button>
                   </div>
                   <p
                     id="import-folder-help"
                     className="indicator-library__import-help"
                   >
-                    A folder also brings the helper packages its scripts import.
-                    You can also drop .py and .pine files here.
+                    {t(
+                      'A folder also brings the helper packages its scripts import. You can also drop .py and .pine files here.'
+                    )}
                   </p>
                 </div>
               )}
@@ -548,7 +558,7 @@ function IndicatorLibrary({
                 accept=".py,.pine"
                 hidden
                 tabIndex={-1}
-                aria-label="Script files"
+                aria-label={t('Script files')}
                 data-testid="import-files-input"
                 onChange={event =>
                   void importSelection(event.currentTarget.files)
@@ -560,7 +570,7 @@ function IndicatorLibrary({
                 multiple
                 hidden
                 tabIndex={-1}
-                aria-label="Script folder"
+                aria-label={t('Script folder')}
                 data-testid="import-folder-input"
                 onChange={event =>
                   void importSelection(event.currentTarget.files)
@@ -570,7 +580,7 @@ function IndicatorLibrary({
             <button
               type="button"
               className="j-btn j-btn--ghost j-btn--icon"
-              aria-label="Close indicators"
+              aria-label={t('Close indicators')}
               onClick={onClose}
             >
               <X size={18} aria-hidden="true" />
@@ -579,11 +589,11 @@ function IndicatorLibrary({
         </header>
         <label className="indicator-library__search">
           <Search size={17} aria-hidden="true" />
-          <span className="sr-only">Search indicators</span>
+          <span className="sr-only">{t('Search indicators')}</span>
           <input
             ref={input}
             className="j-input"
-            placeholder="Search indicators by name or description"
+            placeholder={t('Search indicators by name or description')}
             value={query}
             onChange={event => void setQuery(event.target.value)}
           />
@@ -592,7 +602,7 @@ function IndicatorLibrary({
           <nav
             className="indicator-library__nav"
             role="tablist"
-            aria-label="Indicator categories"
+            aria-label={t('Indicator categories')}
             aria-orientation="vertical"
           >
             {CATEGORIES.map((item, index) => {
@@ -632,7 +642,7 @@ function IndicatorLibrary({
                   }}
                 >
                   <Icon size={16} aria-hidden="true" />
-                  {item.title}
+                  {t(item.title)}
                   {item.id === 'collection' && <span>{favorites.length}</span>}
                 </button>
               );
@@ -646,7 +656,7 @@ function IndicatorLibrary({
           >
             {importing && (
               <p className="j-notice j-notice--info" role="status">
-                Importing scripts…
+                {t('Importing scripts…')}
               </p>
             )}
             {report && category === 'scripts' && (
@@ -659,14 +669,14 @@ function IndicatorLibrary({
               <div className="indicator-library__filters">
                 {sections.length > 1 && (
                   <label className="indicator-library__section">
-                    <span className="sr-only">Category</span>
+                    <span className="sr-only">{t('Category')}</span>
                     <select
                       className="j-select"
-                      aria-label="Indicator category"
+                      aria-label={t('Indicator category')}
                       value={section}
                       onChange={event => void setSection(event.target.value)}
                     >
-                      <option value="">All categories</option>
+                      <option value="">{t('All categories')}</option>
                       {sections.map(name => (
                         <option key={name} value={name}>
                           {name}
@@ -677,14 +687,14 @@ function IndicatorLibrary({
                 )}
                 {languages.length > 1 && (
                   <label className="indicator-library__language">
-                    <span className="sr-only">Language</span>
+                    <span className="sr-only">{t('Language')}</span>
                     <select
                       className="j-select"
-                      aria-label="Indicator language"
+                      aria-label={t('Indicator language')}
                       value={language}
                       onChange={event => void setLanguage(event.target.value)}
                     >
-                      <option value="">All languages</option>
+                      <option value="">{t('All languages')}</option>
                       {languages.map(name => (
                         <option key={name} value={name}>
                           {languageLabel(name)}
@@ -703,40 +713,52 @@ function IndicatorLibrary({
                   className="j-btn"
                   onClick={() => void setRetry(value => value + 1)}
                 >
-                  Retry
+                  {t('Retry')}
                 </button>
               </div>
             ) : plugins === null ? (
               <p className="j-empty" role="status">
-                Loading indicators…
+                {t('Loading indicators…')}
               </p>
             ) : matches.length === 0 && managed.length === 0 ? (
               <div className="j-empty">
                 <h3>
                   {query || language
-                    ? 'No indicators found'
+                    ? t('No indicators found')
                     : category === 'scripts'
-                      ? 'No scripts yet'
+                      ? t('No scripts yet')
                       : category === 'plugin'
-                        ? 'No plugins installed'
-                        : 'Your collection is empty'}
+                        ? t('No plugins installed')
+                        : t('Your collection is empty')}
                 </h3>
                 <p>
                   {query
-                    ? 'Try a different name or description.'
+                    ? t('Try a different name or description.')
                     : language
                       ? language === 'pine'
                         ? category === 'scripts'
-                          ? 'No Pine scripts yet - import a .pine file or write one in the Pine editor.'
-                          : 'Built-ins ship as Rust and Python. PineScript runs from your own scripts: import a .pine file or write one in the Pine editor, and it appears under My scripts.'
+                          ? t(
+                              'No Pine scripts yet - import a .pine file or write one in the Pine editor.'
+                            )
+                          : t(
+                              'Built-ins ship as Rust and Python. PineScript runs from your own scripts: import a .pine file or write one in the Pine editor, and it appears under My scripts.'
+                            )
                         : language === 'rust' && category === 'scripts'
-                          ? 'No Rust scripts yet - write one in the script editor.'
-                          : 'Try a different language or category.'
+                          ? t(
+                              'No Rust scripts yet - write one in the script editor.'
+                            )
+                          : t('Try a different language or category.')
                       : category === 'scripts'
-                        ? 'Indicators you write in the script editor or import appear here.'
+                        ? t(
+                            'Indicators you write in the script editor or import appear here.'
+                          )
                         : category === 'plugin'
-                          ? 'Indicator packages the operator installs appear here.'
-                          : 'Star an indicator to save it to your collection.'}
+                          ? t(
+                              'Indicator packages the operator installs appear here.'
+                            )
+                          : t(
+                              'Star an indicator to save it to your collection.'
+                            )}
                 </p>
               </div>
             ) : (
@@ -761,7 +783,7 @@ function IndicatorLibrary({
                 <button
                   type="button"
                   className="j-btn j-btn--ghost j-btn--icon"
-                  aria-label={`Collect ${script.name}`}
+                  aria-label={t('Collect {{name}}', {name: script.name})}
                   aria-pressed={favorites.includes(
                     `python:${script.script_id}`
                   )}
@@ -789,7 +811,9 @@ function IndicatorLibrary({
                       {languageLabel(ownedLanguage(script))}
                     </span>{' '}
                     {script.declared && (
-                      <span className="j-badge j-badge--course">Imported</span>
+                      <span className="j-badge j-badge--course">
+                        {t('Imported')}
+                      </span>
                     )}
                   </strong>
                   <p>
@@ -811,10 +835,12 @@ function IndicatorLibrary({
                       }
                       onClick={() => void attachPython(runtime, chart, script)}
                     >
-                      Add {script.name}
+                      {t('Add {{name}}', {name: script.name})}
                     </button>
                   ) : (
-                    <p className="j-muted">Filter · use it in the screener</p>
+                    <p className="j-muted">
+                      {t('Filter · use it in the screener')}
+                    </p>
                   )}
                   <button
                     type="button"
@@ -831,7 +857,7 @@ function IndicatorLibrary({
                       );
                     }}
                   >
-                    Edit source
+                    {t('Edit source')}
                   </button>
                 </div>
               </div>
@@ -851,7 +877,7 @@ function IndicatorLibrary({
                   )
                 }
               >
-                Load more scripts
+                {t('Load more scripts')}
               </button>
             )}
             {category === 'scripts' && (
@@ -865,13 +891,13 @@ function IndicatorLibrary({
                   onClose();
                 }}
               >
-                Open script editor
+                {t('Open script editor')}
               </button>
             )}
           </section>
         </div>
         <details className="indicator-library__options" open>
-          <summary>Chart options</summary>
+          <summary>{t('Chart options')}</summary>
           <LayersMenu chart={chart} />
         </details>
       </div>
@@ -900,29 +926,32 @@ function ImportResults({
   report: ImportReport;
   onDismiss: () => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const count = report.scripts.length;
   const skipped = report.skipped.length;
   return (
     <section
       className="indicator-library__import-results"
-      aria-label="Import results"
+      aria-label={t('Import results')}
       data-testid="import-results"
     >
       <header>
         <strong>
-          Import results · {count} script{count === 1 ? '' : 's'}
+          {count === 1
+            ? t('Import results · {{count}} script', {count})
+            : t('Import results · {{count}} scripts', {count})}
         </strong>
         <button
           type="button"
           className="j-btn j-btn--ghost j-btn--sm"
           onClick={onDismiss}
         >
-          Dismiss
+          {t('Dismiss')}
         </button>
       </header>
       {count === 0 && (
         <p className="j-muted">
-          No indicator, strategy, filter or alert classes were found.
+          {t('No indicator, strategy, filter or alert classes were found.')}
         </p>
       )}
       <ul>
@@ -937,7 +966,9 @@ function ImportResults({
                 row.kind,
                 row.version != null ? `v${row.version}` : null,
                 row.modules
-                  ? `${row.modules} helper module${row.modules === 1 ? '' : 's'}`
+                  ? row.modules === 1
+                    ? t('{{count}} helper module', {count: row.modules})
+                    : t('{{count}} helper modules', {count: row.modules})
                   : null,
                 row.path,
               ]
@@ -953,7 +984,9 @@ function ImportResults({
       {skipped > 0 && (
         <details>
           <summary>
-            {skipped} file{skipped === 1 ? '' : 's'} skipped
+            {skipped === 1
+              ? t('{{count}} file skipped', {count: skipped})
+              : t('{{count}} files skipped', {count: skipped})}
           </summary>
           <ul>
             {report.skipped.map(row => (

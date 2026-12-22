@@ -40,6 +40,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import {useTranslation} from 'react-i18next';
 import type {ChartSettingsTab, TerminalRuntime} from '../composition/runtime';
 import {shellManifest} from '../features/shell/manifest';
 import {
@@ -154,6 +155,7 @@ function ChartSettingsDialogBody({
   onClose: () => void;
 }): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const themeName = useStore(runtime.theme);
   const largeNumbers = useStore(runtime.largeNumbers);
   const [tab, setTab] = useState<ChartSettingsTab>(initialTab);
@@ -236,7 +238,7 @@ function ChartSettingsDialogBody({
         <button
           type="button"
           className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-          aria-label={`${label}: use the theme colour`}
+          aria-label={t('{{label}}: use the theme colour', {label})}
           onClick={() => void setColor(key, null)}
         >
           <RotateCcw size={12} aria-hidden="true" />
@@ -260,11 +262,11 @@ function ChartSettingsDialogBody({
         onPointerDown={event => void event.stopPropagation()}
       >
         <header className="dialog__head">
-          <h2 id="chart-settings-title">Chart settings</h2>
+          <h2 id="chart-settings-title">{t('Chart settings')}</h2>
           <button
             type="button"
             className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-            aria-label="Close chart settings"
+            aria-label={t('Close chart settings')}
             onClick={cancel}
           >
             <X size={15} aria-hidden="true" />
@@ -281,7 +283,7 @@ function ChartSettingsDialogBody({
           <div
             className="indicator-dialog__tabs"
             role="tablist"
-            aria-label="Chart settings sections"
+            aria-label={t('Chart settings sections')}
           >
             {TABS.map(([id, title]) => (
               <button
@@ -296,7 +298,7 @@ function ChartSettingsDialogBody({
                 className="indicator-dialog__tab"
                 onClick={() => void setTab(id)}
               >
-                {title}
+                {t(title)}
               </button>
             ))}
           </div>
@@ -309,48 +311,52 @@ function ChartSettingsDialogBody({
             {tab === 'symbol' && (
               <>
                 <fieldset className="indicator-dialog__group">
-                  <legend>Bars</legend>
+                  <legend>{t('Bars')}</legend>
                   <Check
-                    label="Body"
+                    label={t('Body')}
                     checked={s.symbol.body_visible}
                     testId="chart-setting-body"
                     onChange={on => void patch({symbol: {body_visible: on}})}
                   >
-                    {color('up', 'Rising body colour', look.colors.up)}
-                    {color('down', 'Falling body colour', look.colors.down)}
+                    {color('up', t('Rising body colour'), look.colors.up)}
+                    {color('down', t('Falling body colour'), look.colors.down)}
                   </Check>
                   <Check
-                    label="Borders"
+                    label={t('Borders')}
                     checked={s.symbol.borders_visible}
                     testId="chart-setting-borders"
                     onChange={on => void patch({symbol: {borders_visible: on}})}
                   >
                     {color(
                       'border_up',
-                      'Rising border colour',
+                      t('Rising border colour'),
                       look.colors.borderUp
                     )}
                     {color(
                       'border_down',
-                      'Falling border colour',
+                      t('Falling border colour'),
                       look.colors.borderDown
                     )}
                   </Check>
                   <Check
-                    label="Wick"
+                    label={t('Wick')}
                     checked={s.symbol.wicks_visible}
                     testId="chart-setting-wicks"
                     onChange={on => void patch({symbol: {wicks_visible: on}})}
                   >
-                    {color('wick_up', 'Rising wick colour', look.colors.wickUp)}
+                    {color(
+                      'wick_up',
+                      t('Rising wick colour'),
+                      look.colors.wickUp
+                    )}
                     {color(
                       'wick_down',
-                      'Falling wick colour',
+                      t('Falling wick colour'),
                       look.colors.wickDown
                     )}
                   </Check>
                   <Check
-                    label="Colour bars on the previous close"
+                    label={t('Colour bars on the previous close')}
                     checked={s.symbol.color_on_previous_close}
                     testId="chart-setting-prev-close-colors"
                     onChange={on =>
@@ -359,12 +365,12 @@ function ChartSettingsDialogBody({
                   />
                   <div className="indicator-dialog__row">
                     <span className="indicator-dialog__row-name">
-                      Line and area
+                      {t('Line and area')}
                     </span>
-                    {color('line', 'Line colour', look.colors.line)}
+                    {color('line', t('Line colour'), look.colors.line)}
                     <select
                       className="j-select"
-                      aria-label="Line width"
+                      aria-label={t('Line width')}
                       value={s.symbol.line_width}
                       onChange={event =>
                         void patch({
@@ -381,13 +387,13 @@ function ChartSettingsDialogBody({
                   </div>
                 </fieldset>
                 <fieldset className="indicator-dialog__group">
-                  <legend>Data</legend>
+                  <legend>{t('Data')}</legend>
                   <div className="indicator-dialog__row">
                     <label
                       className="indicator-dialog__row-name"
                       htmlFor="chart-precision"
                     >
-                      Precision
+                      {t('Precision')}
                     </label>
                     <select
                       id="chart-precision"
@@ -405,10 +411,13 @@ function ChartSettingsDialogBody({
                         })
                       }
                     >
-                      <option value="default">Default (tick size)</option>
+                      <option value="default">
+                        {t('Default (tick size)')}
+                      </option>
                       {Array.from({length: 11}, (_, d) => (
                         <option key={d} value={d}>
-                          {d === 0 ? '1' : `1/${10 ** d}`} ({d} decimals)
+                          {d === 0 ? '1' : `1/${10 ** d}`} (
+                          {t('{{count}} decimals', {count: d})})
                         </option>
                       ))}
                     </select>
@@ -418,7 +427,7 @@ function ChartSettingsDialogBody({
                       className="indicator-dialog__row-name"
                       htmlFor="chart-time-zone"
                     >
-                      Time zone
+                      {t('Time zone')}
                     </label>
                     <select
                       id="chart-time-zone"
@@ -447,7 +456,9 @@ function ChartSettingsDialogBody({
                         className="indicator-dialog__row-name"
                         htmlFor="chart-large-numbers"
                       >
-                        Large numbers ({GROUP_LABELS[instrumentGroup]})
+                        {t('Large numbers ({{group}})', {
+                          group: GROUP_LABELS[instrumentGroup],
+                        })}
                       </label>
                       <select
                         id="chart-large-numbers"
@@ -462,8 +473,10 @@ function ChartSettingsDialogBody({
                           }))
                         }
                       >
-                        <option value="western">Thousands, millions</option>
-                        <option value="indian">Lakhs, crores</option>
+                        <option value="western">
+                          {t('Thousands, millions')}
+                        </option>
+                        <option value="indian">{t('Lakhs, crores')}</option>
                       </select>
                     </div>
                   )}
@@ -472,11 +485,11 @@ function ChartSettingsDialogBody({
             )}
             {tab === 'status' && (
               <fieldset className="indicator-dialog__group">
-                <legend>Status line</legend>
+                <legend>{t('Status line')}</legend>
                 {STATUS_ITEMS.map(([key, label]) => (
                   <Check
                     key={key}
-                    label={label}
+                    label={t(label)}
                     checked={s.status_line[key]}
                     testId={`chart-setting-status-${key}`}
                     onChange={on => void patch({status_line: {[key]: on}})}
@@ -487,15 +500,15 @@ function ChartSettingsDialogBody({
             {tab === 'scales' && (
               <>
                 <fieldset className="indicator-dialog__group">
-                  <legend>Price scale</legend>
+                  <legend>{t('Price scale')}</legend>
                   <Check
-                    label="Auto (fits data to screen)"
+                    label={t('Auto (fits data to screen)')}
                     checked={s.scales.auto || autoForced(chart.price_scale)}
                     testId="chart-setting-auto"
                     onChange={() => void toggleAutoScale(runtime, chartId, s)}
                   />
                   <Check
-                    label="Lock price to bar ratio"
+                    label={t('Lock price to bar ratio')}
                     checked={s.scales.lock_ratio}
                     testId="chart-setting-lock"
                     onChange={on =>
@@ -507,13 +520,13 @@ function ChartSettingsDialogBody({
                     }
                   />
                   <Check
-                    label="Scale price chart only"
+                    label={t('Scale price chart only')}
                     checked={s.scales.price_only}
                     testId="chart-setting-price-only"
                     onChange={on => void patch({scales: {price_only: on}})}
                   />
                   <Check
-                    label="Invert scale"
+                    label={t('Invert scale')}
                     checked={s.scales.invert}
                     testId="chart-setting-invert"
                     onChange={on => void patch({scales: {invert: on}})}
@@ -523,7 +536,7 @@ function ChartSettingsDialogBody({
                       className="indicator-dialog__row-name"
                       htmlFor="chart-scale-placement"
                     >
-                      Scale placement
+                      {t('Scale placement')}
                     </label>
                     <select
                       id="chart-scale-placement"
@@ -539,17 +552,17 @@ function ChartSettingsDialogBody({
                         })
                       }
                     >
-                      <option value="right">Right</option>
-                      <option value="left">Left</option>
+                      <option value="right">{t('Right')}</option>
+                      <option value="left">{t('Left')}</option>
                     </select>
                   </div>
                 </fieldset>
                 <fieldset className="indicator-dialog__group">
-                  <legend>Labels on the price scale</legend>
+                  <legend>{t('Labels on the price scale')}</legend>
                   {SCALE_LABELS.map(([key, label]) => (
                     <Check
                       key={key}
-                      label={label}
+                      label={t(label)}
                       checked={s.scales.labels[key]}
                       testId={`chart-setting-label-${key}`}
                       onChange={on =>
@@ -559,43 +572,43 @@ function ChartSettingsDialogBody({
                   ))}
                 </fieldset>
                 <fieldset className="indicator-dialog__group">
-                  <legend>Lines</legend>
+                  <legend>{t('Lines')}</legend>
                   <Check
-                    label="Vertical grid lines"
+                    label={t('Vertical grid lines')}
                     checked={s.lines.grid_vert}
                     testId="chart-setting-grid-vert"
                     onChange={on => void patch({lines: {grid_vert: on}})}
                   >
                     {color(
                       'grid_vert',
-                      'Vertical grid colour',
+                      t('Vertical grid colour'),
                       look.colors.gridVert
                     )}
                   </Check>
                   <Check
-                    label="Horizontal grid lines"
+                    label={t('Horizontal grid lines')}
                     checked={s.lines.grid_horz}
                     testId="chart-setting-grid-horz"
                     onChange={on => void patch({lines: {grid_horz: on}})}
                   >
                     {color(
                       'grid_horz',
-                      'Horizontal grid colour',
+                      t('Horizontal grid colour'),
                       look.colors.gridHorz
                     )}
                   </Check>
                   <div className="indicator-dialog__row">
                     <span className="indicator-dialog__row-name">
-                      Crosshair
+                      {t('Crosshair')}
                     </span>
                     {color(
                       'crosshair',
-                      'Crosshair colour',
+                      t('Crosshair colour'),
                       look.colors.crosshair
                     )}
                     <select
                       className="j-select"
-                      aria-label="Crosshair style"
+                      aria-label={t('Crosshair style')}
                       data-testid="chart-setting-crosshair-style"
                       value={s.lines.crosshair_style}
                       onChange={event =>
@@ -607,36 +620,40 @@ function ChartSettingsDialogBody({
                         })
                       }
                     >
-                      <option value="solid">Solid</option>
-                      <option value="dashed">Dashed</option>
-                      <option value="dotted">Dotted</option>
+                      <option value="solid">{t('Solid')}</option>
+                      <option value="dashed">{t('Dashed')}</option>
+                      <option value="dotted">{t('Dotted')}</option>
                     </select>
                   </div>
                   <Check
-                    label="Watermark (symbol and interval)"
+                    label={t('Watermark (symbol and interval)')}
                     checked={s.lines.watermark}
                     testId="chart-setting-watermark"
                     onChange={on => void patch({lines: {watermark: on}})}
                   >
                     {color(
                       'watermark',
-                      'Watermark colour',
+                      t('Watermark colour'),
                       look.colors.watermark
                     )}
                   </Check>
                   <div className="indicator-dialog__row">
                     <span className="indicator-dialog__row-name">
-                      Scale text and lines
+                      {t('Scale text and lines')}
                     </span>
-                    {color('scale_text', 'Scale text colour', look.colors.text)}
+                    {color(
+                      'scale_text',
+                      t('Scale text colour'),
+                      look.colors.text
+                    )}
                     {color(
                       'scale_lines',
-                      'Scale lines colour',
+                      t('Scale lines colour'),
                       look.colors.border
                     )}
                     <select
                       className="j-select"
-                      aria-label="Scale text size"
+                      aria-label={t('Scale text size')}
                       data-testid="chart-setting-text-size"
                       value={s.lines.text_size}
                       onChange={event =>
@@ -658,11 +675,11 @@ function ChartSettingsDialogBody({
             {tab === 'canvas' && (
               <>
                 <fieldset className="indicator-dialog__group">
-                  <legend>Background</legend>
+                  <legend>{t('Background')}</legend>
                   <div className="indicator-dialog__row">
                     <select
                       className="j-select"
-                      aria-label="Background fill"
+                      aria-label={t('Background fill')}
                       data-testid="chart-setting-background"
                       value={s.canvas.background}
                       onChange={event =>
@@ -676,26 +693,26 @@ function ChartSettingsDialogBody({
                         })
                       }
                     >
-                      <option value="solid">Solid</option>
-                      <option value="gradient">Gradient</option>
+                      <option value="solid">{t('Solid')}</option>
+                      <option value="gradient">{t('Gradient')}</option>
                     </select>
                     {color(
                       'background',
                       s.canvas.background === 'gradient'
-                        ? 'Background top colour'
-                        : 'Background colour',
+                        ? t('Background top colour')
+                        : t('Background colour'),
                       look.colors.background
                     )}
                     {s.canvas.background === 'gradient' &&
                       color(
                         'background_bottom',
-                        'Background bottom colour',
+                        t('Background bottom colour'),
                         look.colors.backgroundBottom ?? look.colors.background
                       )}
                   </div>
                 </fieldset>
                 <fieldset className="indicator-dialog__group">
-                  <legend>Margins</legend>
+                  <legend>{t('Margins')}</legend>
                   {(
                     [
                       ['margin_top', 'Top (% of the pane)', 40],
@@ -708,7 +725,7 @@ function ChartSettingsDialogBody({
                         className="indicator-dialog__row-name"
                         htmlFor={`chart-${key}`}
                       >
-                        {label}
+                        {t(label)}
                       </label>
                       <input
                         id={`chart-${key}`}
@@ -734,23 +751,27 @@ function ChartSettingsDialogBody({
                   ))}
                 </fieldset>
                 <p className="indicator-dialog__help">
-                  Colours apply to the{' '}
-                  {themeName === 'dark' ? 'night' : 'daylight'} theme; the other
-                  theme keeps its own.
+                  {themeName === 'dark'
+                    ? t(
+                        'Colours apply to the night theme; the other theme keeps its own.'
+                      )
+                    : t(
+                        'Colours apply to the daylight theme; the other theme keeps its own.'
+                      )}
                 </p>
               </>
             )}
             {tab === 'trading' && (
               <fieldset className="indicator-dialog__group">
-                <legend>Trading on the chart</legend>
+                <legend>{t('Trading on the chart')}</legend>
                 <Check
-                  label="Positions"
+                  label={t('Positions')}
                   checked={s.trading.positions}
                   testId="chart-setting-positions"
                   onChange={on => void patch({trading: {positions: on}})}
                 />
                 <Check
-                  label="Orders"
+                  label={t('Orders')}
                   checked={s.trading.orders}
                   testId="chart-setting-orders"
                   onChange={on => void patch({trading: {orders: on}})}
@@ -760,9 +781,9 @@ function ChartSettingsDialogBody({
             )}
             {tab === 'events' && (
               <fieldset className="indicator-dialog__group">
-                <legend>Events</legend>
+                <legend>{t('Events')}</legend>
                 <Check
-                  label="Session breaks"
+                  label={t('Session breaks')}
                   checked={chart.session_separators === true}
                   testId="chart-setting-session-breaks"
                   onChange={() =>
@@ -773,7 +794,7 @@ function ChartSettingsDialogBody({
                   }
                 />
                 <Check
-                  label="Strategy executions"
+                  label={t('Strategy executions')}
                   checked={s.events.executions}
                   testId="chart-setting-executions"
                   onChange={on => void patch({events: {executions: on}})}
@@ -784,7 +805,7 @@ function ChartSettingsDialogBody({
           <footer className="dialog__foot chart-settings-dialog__foot">
             <select
               className="j-select"
-              aria-label="Template"
+              aria-label={t('Template')}
               data-testid="chart-settings-template"
               value=""
               onChange={event => {
@@ -792,7 +813,7 @@ function ChartSettingsDialogBody({
                 if (choice === 'save-default') {
                   runtime.chartDefaults.save(chart.settings);
                   runtime.notifier.notify(
-                    'New charts will open with these settings',
+                    t('New charts will open with these settings'),
                     'success'
                   );
                 } else if (choice === 'apply-default') {
@@ -811,29 +832,29 @@ function ChartSettingsDialogBody({
               }}
             >
               <option value="" disabled>
-                Template…
+                {t('Template…')}
               </option>
-              <option value="apply-default">Apply my defaults</option>
-              <option value="save-default">Save as my defaults</option>
-              <option value="factory">Reset to factory defaults</option>
+              <option value="apply-default">{t('Apply my defaults')}</option>
+              <option value="save-default">{t('Save as my defaults')}</option>
+              <option value="factory">{t('Reset to factory defaults')}</option>
             </select>
             <button
               type="button"
               className="j-btn"
               data-testid="chart-settings-apply-all"
-              title="Give every chart of every workspace these settings"
+              title={t('Give every chart of every workspace these settings')}
               onClick={() => {
                 runtime.dispatchWorkspaces({
                   type: 'applyChartSettings',
                   settings: chart.settings ?? null,
                 });
                 runtime.notifier.notify(
-                  'Applied these settings to every chart',
+                  t('Applied these settings to every chart'),
                   'success'
                 );
               }}
             >
-              Apply to all charts
+              {t('Apply to all charts')}
             </button>
             <span className="dialog__spacer" />
             <button
@@ -842,14 +863,14 @@ function ChartSettingsDialogBody({
               data-testid="chart-settings-cancel"
               onClick={cancel}
             >
-              Cancel
+              {t('Cancel')}
             </button>
             <button
               type="submit"
               className="j-btn j-btn--primary"
               data-testid="chart-settings-ok"
             >
-              OK
+              {t('OK')}
             </button>
           </footer>
         </form>

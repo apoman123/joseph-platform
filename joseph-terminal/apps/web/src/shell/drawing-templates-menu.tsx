@@ -18,6 +18,7 @@ import type {DrawingLook, ToolPlugin} from '@joseph/drawing-core';
 import {lookOfDrawing} from '@joseph/terminal-shell';
 import {themeFromCss} from '@joseph/chart-core';
 import {useRef, useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 
 /** Menu props. */
@@ -74,6 +75,7 @@ export function DrawingTemplateMenu({
   onApply,
   onClose,
 }: DrawingTemplateMenuProps): ReactElement {
+  const {t} = useTranslation('shell');
   const repository = runtime.drawing.templates;
   const [name, setName] = useState('');
   const [keepText, setKeepText] = useState(false);
@@ -87,7 +89,7 @@ export function DrawingTemplateMenu({
     <div
       className="j-menu style-bar__menu"
       role="menu"
-      aria-label="Templates"
+      aria-label={t('Templates')}
       data-testid="drawing-template-menu"
     >
       {templates.map(template => (
@@ -108,10 +110,12 @@ export function DrawingTemplateMenu({
           <button
             type="button"
             className="j-btn j-btn--ghost j-btn--sm"
-            aria-label={`Delete template ${template.name}`}
+            aria-label={t('Delete template {{name}}', {
+              name: template.name,
+            })}
             onClick={() => {
               repository.removeTemplate(doc.tool_id, template.name);
-              notify(`Deleted template ${template.name}.`);
+              notify(t('Deleted template {{name}}.', {name: template.name}));
               onClose();
             }}
           >
@@ -131,7 +135,7 @@ export function DrawingTemplateMenu({
               lookOfDrawing(doc, keepText && hasText),
               Date.now()
             );
-            notify(`Saved template ${name.trim()}.`);
+            notify(t('Saved template {{name}}.', {name: name.trim()}));
             onClose();
           } catch (failure) {
             runtime.notifier.notify(
@@ -143,8 +147,8 @@ export function DrawingTemplateMenu({
       >
         <input
           className="j-input"
-          aria-label="Template name"
-          placeholder="Save as…"
+          aria-label={t('Template name')}
+          placeholder={t('Save as…')}
           maxLength={60}
           value={name}
           data-testid="drawing-template-name"
@@ -157,7 +161,7 @@ export function DrawingTemplateMenu({
               checked={keepText}
               onChange={event => void setKeepText(event.target.checked)}
             />
-            Keep text
+            {t('Keep text')}
           </label>
         )}
         <button
@@ -165,7 +169,7 @@ export function DrawingTemplateMenu({
           className="j-btn j-btn--sm"
           data-testid="drawing-template-save"
         >
-          Save
+          {t('Save')}
         </button>
       </form>
       <hr className="style-bar__menu-sep" />
@@ -179,7 +183,7 @@ export function DrawingTemplateMenu({
           onClose();
         }}
       >
-        Apply default
+        {t('Apply default')}
       </button>
       <button
         type="button"
@@ -192,7 +196,7 @@ export function DrawingTemplateMenu({
           onClose();
         }}
       >
-        Reset to default
+        {t('Reset to default')}
       </button>
       <button
         type="button"
@@ -202,12 +206,14 @@ export function DrawingTemplateMenu({
         onClick={() => {
           repository.resetDefault(doc.tool_id);
           notify(
-            `New ${tool.manifest.displayName.toLowerCase()} drawings use the standard look again.`
+            t('New {{tool}} drawings use the standard look again.', {
+              tool: tool.manifest.displayName.toLowerCase(),
+            })
           );
           onClose();
         }}
       >
-        Forget default for new drawings
+        {t('Forget default for new drawings')}
       </button>
       <hr className="style-bar__menu-sep" />
       <button
@@ -227,7 +233,7 @@ export function DrawingTemplateMenu({
           onClose();
         }}
       >
-        Export templates…
+        {t('Export templates…')}
       </button>
       <button
         type="button"
@@ -235,14 +241,14 @@ export function DrawingTemplateMenu({
         className="j-menu__item"
         onClick={() => void file.current?.click()}
       >
-        Import templates…
+        {t('Import templates…')}
       </button>
       <input
         ref={file}
         type="file"
         accept="application/json,.json"
         hidden
-        aria-label="Import drawing templates"
+        aria-label={t('Import drawing templates')}
         data-testid="drawing-template-import"
         onChange={event => {
           const chosen = event.target.files?.[0];
@@ -252,7 +258,16 @@ export function DrawingTemplateMenu({
             .then(text => {
               const counts = repository.importJson(text);
               notify(
-                `Imported ${counts.templates} template${counts.templates === 1 ? '' : 's'} and ${counts.defaults} default${counts.defaults === 1 ? '' : 's'}.`
+                t(
+                  counts.templates === 1
+                    ? counts.defaults === 1
+                      ? 'Imported {{templates}} template and {{defaults}} default.'
+                      : 'Imported {{templates}} template and {{defaults}} defaults.'
+                    : counts.defaults === 1
+                      ? 'Imported {{templates}} templates and {{defaults}} default.'
+                      : 'Imported {{templates}} templates and {{defaults}} defaults.',
+                  {templates: counts.templates, defaults: counts.defaults}
+                )
               );
             })
             .catch(

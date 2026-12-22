@@ -15,7 +15,7 @@ import {
   ENGINE_ANCHOR_BAR_CAP,
   type DrawingSeriesQuery,
 } from '@joseph/drawing-core';
-import {getActiveIntlTag} from '@joseph/i18n';
+import {getActiveIntlTag, translate} from '@joseph/i18n';
 import type {TerminalRuntime} from '../composition/runtime';
 
 /**
@@ -24,7 +24,11 @@ import type {TerminalRuntime} from '../composition/runtime';
  * @return The message text.
  */
 export function anchorOutsideMessage(): string {
-  return `the anchor is before the bars the engine reads (at most ${ENGINE_ANCHOR_BAR_CAP.toLocaleString(getActiveIntlTag())} bars back); move it closer or use a higher timeframe`;
+  return translate(
+    'the anchor is before the bars the engine reads (at most {{count}} bars back); move it closer or use a higher timeframe',
+    'shell',
+    {count: ENGINE_ANCHOR_BAR_CAP.toLocaleString(getActiveIntlTag())}
+  );
 }
 
 /**
@@ -49,7 +53,9 @@ export async function runDrawingScript(
     runs: [{script_id: query.scriptId, inputs: {...query.inputs}}],
   });
   const entry = answer.results[0];
-  if (!entry?.result) throw new Error(entry?.error ?? 'Script run failed');
+  if (!entry?.result) {
+    throw new Error(entry?.error ?? translate('Script run failed'));
+  }
   const outside = (entry.result.visuals ?? []).some(
     visual =>
       visual.kind === 'table' &&

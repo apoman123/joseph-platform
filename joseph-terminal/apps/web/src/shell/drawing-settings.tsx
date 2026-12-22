@@ -44,6 +44,7 @@ import {
   type DrawingStore,
 } from '@joseph/drawing-core';
 import {useState, type ReactElement, type ReactNode} from 'react';
+import {useTranslation} from 'react-i18next';
 import {
   barOpenAt,
   coordinateFields,
@@ -161,12 +162,13 @@ export function PriceField({
   onCommit?: (value: string) => void;
   testId?: string;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   return (
     <input
       className={`j-input ${styles.price}`}
       inputMode="decimal"
       aria-label={label}
-      title={`${label} (↑/↓ steps one tick)`}
+      title={t('{{label}} (↑/↓ steps one tick)', {label})}
       value={value}
       disabled={disabled}
       data-testid={testId}
@@ -245,6 +247,7 @@ function Field({
  * @return Dialog.
  */
 export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
+  const {t} = useTranslation('shell');
   const {doc, store, tickSize, timeZone, timeframe} = props;
   const options = optionsFor(doc.tool_id);
   const tabs: DrawingSettingsTab[] = [
@@ -308,7 +311,9 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
         }
         const instant = instantOf(typed, timeZone);
         if (instant === null || instant < 0) {
-          throw new Error(`Point ${i + 1} needs a date and time.`);
+          throw new Error(
+            t('Point {{index}} needs a date and time.', {index: i + 1})
+          );
         }
         return {
           ...anchor,
@@ -316,18 +321,20 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
         };
       });
       if (anchors.some(anchor => !Decimal.isValid(anchor.price))) {
-        throw new Error('Every price must be a number.');
+        throw new Error(t('Every price must be a number.'));
       }
       next = {...next, anchors, updated_at_ms: Date.now()};
       if (store.find(doc.drawing_id)?.updated_at_ms !== doc.updated_at_ms) {
         throw new Error(
-          'This drawing changed while settings were open. Reopen settings to use its latest version.'
+          t(
+            'This drawing changed while settings were open. Reopen settings to use its latest version.'
+          )
         );
       }
       if (
         !store.update(doc.drawing_id, () => next, 'Change drawing settings')
       ) {
-        throw new Error('Unlock the drawing before editing it.');
+        throw new Error(t('Unlock the drawing before editing it.'));
       }
       props.onChange();
       props.onClose();
@@ -337,8 +344,15 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
   };
 
   return (
-    <ScriptDialog title={`${props.toolName} settings`} onClose={props.onClose}>
-      <div className={styles.tabs} role="tablist" aria-label="Drawing settings">
+    <ScriptDialog
+      title={t('{{name}} settings', {name: props.toolName})}
+      onClose={props.onClose}
+    >
+      <div
+        className={styles.tabs}
+        role="tablist"
+        aria-label={t('Drawing settings')}
+      >
         {tabs.map(name => (
           <button
             key={name}
@@ -350,37 +364,37 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
             data-testid={`drawing-settings-tab-${name.toLowerCase()}`}
             onClick={() => void setTab(name)}
           >
-            {name}
+            {t(name)}
           </button>
         ))}
       </div>
       <fieldset
         id="drawing-settings-panel"
         role="tabpanel"
-        aria-label={tab}
+        aria-label={t(tab)}
         className={styles.panel}
         disabled={locked}
       >
         {locked && (
           <p className={styles.notice}>
-            The drawing is locked: unlock it to change its settings.
+            {t('The drawing is locked: unlock it to change its settings.')}
           </p>
         )}
         {tab === 'Style' && (
           <>
             <div className={styles.row}>
-              <Field label="Colour">
+              <Field label={t('Colour')}>
                 <input
                   type="color"
-                  aria-label="Line colour"
+                  aria-label={t('Line colour')}
                   value={draft.style.color.slice(0, 7)}
                   onChange={event => void setStyle({color: event.target.value})}
                 />
               </Field>
-              <Field label="Width">
+              <Field label={t('Width')}>
                 <select
                   className="j-select"
-                  aria-label="Line width"
+                  aria-label={t('Line width')}
                   value={draft.style.line_width}
                   onChange={event =>
                     void setStyle({line_width: Number(event.target.value)})
@@ -393,10 +407,10 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
                   ))}
                 </select>
               </Field>
-              <Field label="Line style">
+              <Field label={t('Line style')}>
                 <select
                   className="j-select"
-                  aria-label="Line style"
+                  aria-label={t('Line style')}
                   value={draft.style.line_style}
                   onChange={event =>
                     void setStyle({
@@ -406,15 +420,15 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
                     })
                   }
                 >
-                  <option value="solid">Solid</option>
-                  <option value="dashed">Dashed</option>
-                  <option value="dotted">Dotted</option>
+                  <option value="solid">{t('Solid')}</option>
+                  <option value="dashed">{t('Dashed')}</option>
+                  <option value="dotted">{t('Dotted')}</option>
                 </select>
               </Field>
               {options.secondColor && (
                 <>
                   <Check
-                    label="Fill"
+                    label={t('Fill')}
                     checked={values.secondColor !== null}
                     disabled={locked}
                     onChange={on =>
@@ -423,10 +437,10 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
                       })
                     }
                   />
-                  <Field label="Second colour">
+                  <Field label={t('Second colour')}>
                     <input
                       type="color"
-                      aria-label="Second colour"
+                      aria-label={t('Second colour')}
                       value={
                         values.secondColor ?? draft.style.color.slice(0, 7)
                       }
@@ -442,13 +456,13 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
               {options.extend && (
                 <>
                   <Check
-                    label="Extend left"
+                    label={t('Extend left')}
                     checked={values.extendLeft}
                     disabled={locked}
                     onChange={on => void set({extendLeft: on})}
                   />
                   <Check
-                    label="Extend right"
+                    label={t('Extend right')}
                     checked={values.extendRight}
                     disabled={locked}
                     onChange={on => void set({extendRight: on})}
@@ -457,7 +471,7 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
               )}
               {options.stats && !options.position && (
                 <Check
-                  label="Stats"
+                  label={t('Stats')}
                   checked={values.stats}
                   disabled={locked}
                   onChange={on => void set({stats: on})}
@@ -465,7 +479,7 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
               )}
               {options.priceLabels && (
                 <Check
-                  label="Price labels"
+                  label={t('Price labels')}
                   checked={values.priceLabels}
                   disabled={locked}
                   onChange={on => void set({priceLabels: on})}
@@ -503,10 +517,10 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
         )}
         {tab === 'Text' && (
           <>
-            <Field label="Text">
+            <Field label={t('Text')}>
               <textarea
                 className="j-input"
-                aria-label="Drawing text"
+                aria-label={t('Drawing text')}
                 maxLength={2000}
                 rows={3}
                 value={draft.text ?? ''}
@@ -519,18 +533,18 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
               />
             </Field>
             <div className={styles.row}>
-              <Field label="Text colour">
+              <Field label={t('Text colour')}>
                 <input
                   type="color"
-                  aria-label="Text colour"
+                  aria-label={t('Text colour')}
                   value={values.textColor ?? draft.style.color.slice(0, 7)}
                   onChange={event => void set({textColor: event.target.value})}
                 />
               </Field>
-              <Field label="Size">
+              <Field label={t('Size')}>
                 <select
                   className="j-select"
-                  aria-label="Font size"
+                  aria-label={t('Font size')}
                   value={values.fontSize}
                   onChange={event =>
                     void set({fontSize: Number(event.target.value)})
@@ -546,19 +560,23 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
                 </select>
               </Field>
               <Check
-                label="Bold"
+                label={t('Bold')}
                 checked={values.bold}
                 disabled={locked}
                 onChange={on => void set({bold: on})}
               />
               <Check
-                label="Italic"
+                label={t('Italic')}
                 checked={values.italic}
                 disabled={locked}
                 onChange={on => void set({italic: on})}
               />
             </div>
-            <div className={styles.row} role="group" aria-label="Placement">
+            <div
+              className={styles.row}
+              role="group"
+              aria-label={t('Placement')}
+            >
               {(['left', 'center', 'right'] as const).map(align => (
                 <button
                   key={align}
@@ -568,10 +586,10 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
                   onClick={() => void set({textAlign: align})}
                 >
                   {align === 'center'
-                    ? 'Middle'
+                    ? t('Middle')
                     : align === 'left'
-                      ? 'Left'
-                      : 'Right'}
+                      ? t('Left')
+                      : t('Right')}
                 </button>
               ))}
               <span className={styles.label}>·</span>
@@ -584,10 +602,10 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
                   onClick={() => void set({textValign: valign})}
                 >
                   {valign === 'top'
-                    ? 'Above'
+                    ? t('Above')
                     : valign === 'middle'
-                      ? 'On'
-                      : 'Below'}
+                      ? t('On')
+                      : t('Below')}
                 </button>
               ))}
             </div>
@@ -605,21 +623,27 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
         {tab === 'Coordinates' && (
           <div className={styles.panel}>
             <p className={styles.notice}>
-              Times are in {timeZone}; a typed time moves to the open of its
-              bar.
+              {t(
+                'Times are in {{zone}}; a typed time moves to the open of its bar.',
+                {
+                  zone: timeZone,
+                }
+              )}
             </p>
             {draft.anchors.map((anchor, index) => {
               const fields = coordinateFields(draft.tool_id, index);
               if (!fields.time && !fields.price) return null;
               return (
                 <div className={styles.row} key={index}>
-                  <span className={styles.label}>Point {index + 1}</span>
+                  <span className={styles.label}>
+                    {t('Point {{index}}', {index: index + 1})}
+                  </span>
                   {fields.time && (
                     <input
                       className="j-input"
                       type="datetime-local"
                       step="1"
-                      aria-label={`Point ${index + 1} time`}
+                      aria-label={t('Point {{index}} time', {index: index + 1})}
                       value={times[index] ?? ''}
                       onChange={event =>
                         void setTimes(current =>
@@ -632,7 +656,7 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
                   )}
                   {fields.price && (
                     <PriceField
-                      label={`Point ${index + 1} price`}
+                      label={t('Point {{index}} price', {index: index + 1})}
                       value={anchor.price}
                       tickSize={tickSize}
                       onChange={price =>
@@ -652,28 +676,32 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
         )}
         {tab === 'Visibility' && (
           <div className={styles.panel}>
-            <div className={styles.row} role="group" aria-label="Quick picks">
+            <div
+              className={styles.row}
+              role="group"
+              aria-label={t('Quick picks')}
+            >
               <button
                 type="button"
                 className="j-btn j-btn--sm"
                 data-testid="visibility-only"
                 onClick={() => void setIntervals(onlyTimeframe(timeframe))}
               >
-                Only {timeframe}
+                {t('Only {{timeframe}}', {timeframe})}
               </button>
               <button
                 type="button"
                 className="j-btn j-btn--sm"
                 onClick={() => void setIntervals(fromTimeframeUp(timeframe))}
               >
-                {timeframe} and above
+                {t('{{timeframe}} and above', {timeframe})}
               </button>
               <button
                 type="button"
                 className="j-btn j-btn--sm"
                 onClick={() => void setIntervals(null)}
               >
-                All
+                {t('All')}
               </button>
             </div>
             <div className={styles.units}>
@@ -698,10 +726,10 @@ export function DrawingSettings(props: DrawingSettingsProps): ReactElement {
           data-testid="drawing-settings-apply"
           onClick={apply}
         >
-          Apply
+          {t('Apply')}
         </button>
         <button type="button" className="j-btn" onClick={props.onClose}>
-          Cancel
+          {t('Cancel')}
         </button>
       </div>
     </ScriptDialog>
@@ -722,6 +750,7 @@ function UnitRow({
   range: StudyIntervalRange;
   onChange: (patch: Partial<StudyIntervalRange>) => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const limit = DRAWING_INTERVAL_LIMITS[unit];
   const bound = (text: string) =>
     Math.max(1, Math.min(limit, Math.round(Number(text) || 1)));
@@ -731,17 +760,19 @@ function UnitRow({
         <input
           type="checkbox"
           checked={range.enabled}
-          aria-label={`Show on ${UNIT_LABELS[unit].toLowerCase()}`}
+          aria-label={t('Show on {{unit}}', {
+            unit: t(UNIT_LABELS[unit]).toLowerCase(),
+          })}
           onChange={event => void onChange({enabled: event.target.checked})}
         />
-        {UNIT_LABELS[unit]}
+        {t(UNIT_LABELS[unit])}
       </label>
       <input
         className={`j-input ${range.enabled ? '' : styles.dimmed}`}
         type="number"
         min={1}
         max={limit}
-        aria-label={`${UNIT_LABELS[unit]} from`}
+        aria-label={t('{{unit}} from', {unit: t(UNIT_LABELS[unit])})}
         value={range.from}
         onChange={event => void onChange({from: bound(event.target.value)})}
       />
@@ -750,7 +781,7 @@ function UnitRow({
         type="number"
         min={1}
         max={limit}
-        aria-label={`${UNIT_LABELS[unit]} to`}
+        aria-label={t('{{unit}} to', {unit: t(UNIT_LABELS[unit])})}
         value={range.to}
         onChange={event => void onChange({to: bound(event.target.value)})}
       />
@@ -777,6 +808,7 @@ function LevelsPanel({
   onChange: (levels: DrawingLevel[]) => void;
   onReset: () => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const update = (index: number, patch: Partial<DrawingLevel>) =>
     void onChange(
       levels.map((level, i) => (i === index ? {...level, ...patch} : level))
@@ -785,15 +817,15 @@ function LevelsPanel({
     EXTRA_LEVELS.find(value => !levels.some(l => l.value === value)) ?? '1';
   return (
     <div className={styles.field}>
-      <span className={styles.label}>Levels</span>
-      <table className={styles.levels} aria-label="Levels">
+      <span className={styles.label}>{t('Levels')}</span>
+      <table className={styles.levels} aria-label={t('Levels')}>
         <tbody>
           {levels.map((level, index) => (
             <tr key={index} data-testid="drawing-level">
               <td>
                 <input
                   type="checkbox"
-                  aria-label={`Show level ${level.value}`}
+                  aria-label={t('Show level {{value}}', {value: level.value})}
                   checked={level.visible}
                   disabled={disabled}
                   onChange={event =>
@@ -806,7 +838,7 @@ function LevelsPanel({
                   type="text"
                   className="j-input"
                   inputMode="decimal"
-                  aria-label={`Level ${index + 1} value`}
+                  aria-label={t('Level {{index}} value', {index: index + 1})}
                   defaultValue={level.value}
                   disabled={disabled}
                   onBlur={event => {
@@ -819,7 +851,7 @@ function LevelsPanel({
               <td>
                 <input
                   type="color"
-                  aria-label={`Level ${level.value} colour`}
+                  aria-label={t('Level {{value}} colour', {value: level.value})}
                   value={level.color ?? color}
                   disabled={disabled}
                   onChange={event =>
@@ -831,7 +863,7 @@ function LevelsPanel({
                 <button
                   type="button"
                   className="j-btn j-btn--ghost j-btn--sm"
-                  aria-label={`Remove level ${level.value}`}
+                  aria-label={t('Remove level {{value}}', {value: level.value})}
                   disabled={disabled}
                   onClick={() =>
                     void onChange(levels.filter((_, i) => i !== index))
@@ -857,7 +889,7 @@ function LevelsPanel({
             ])
           }
         >
-          Add level {next}
+          {t('Add level {{value}}', {value: next})}
         </button>
         <button
           type="button"
@@ -865,7 +897,7 @@ function LevelsPanel({
           disabled={disabled}
           onClick={onReset}
         >
-          Reset levels
+          {t('Reset levels')}
         </button>
       </div>
     </div>
@@ -886,29 +918,30 @@ function PositionPanel({
   tickSize: string | null;
   onChange: (patch: Partial<DrawingPosition>) => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   return (
     <div className={styles.panel}>
       <div className={styles.row}>
-        <Field label="Entry">
+        <Field label={t('Entry')}>
           <PriceField
-            label="Entry price"
+            label={t('Entry price')}
             value={plan.entry}
             tickSize={tickSize}
             onChange={entry => void onChange({entry})}
           />
         </Field>
-        <Field label="Take profit">
+        <Field label={t('Take profit')}>
           <PriceField
-            label="Take profit price"
+            label={t('Take profit price')}
             value={plan.target}
             tickSize={tickSize}
             testId="position-target"
             onChange={target => void onChange({target})}
           />
         </Field>
-        <Field label="Stop loss">
+        <Field label={t('Stop loss')}>
           <PriceField
-            label="Stop loss price"
+            label={t('Stop loss price')}
             value={plan.stop}
             tickSize={tickSize}
             testId="position-stop"
@@ -917,42 +950,42 @@ function PositionPanel({
         </Field>
       </div>
       <div className={styles.row}>
-        <Field label="Account size">
+        <Field label={t('Account size')}>
           <input
             className={`j-input ${styles.price}`}
             inputMode="decimal"
-            aria-label="Account size"
+            aria-label={t('Account size')}
             value={plan.account}
             onChange={event => void onChange({account: event.target.value})}
           />
         </Field>
-        <Field label={plan.riskIsPercent ? 'Risk %' : 'Risk amount'}>
+        <Field label={plan.riskIsPercent ? t('Risk %') : t('Risk amount')}>
           <input
             className={`j-input ${styles.price}`}
             inputMode="decimal"
-            aria-label="Risk"
+            aria-label={t('Risk')}
             value={plan.risk}
             onChange={event => void onChange({risk: event.target.value})}
           />
         </Field>
-        <Field label="Risk as">
+        <Field label={t('Risk as')}>
           <select
             className="j-select"
-            aria-label="Risk as"
+            aria-label={t('Risk as')}
             value={plan.riskIsPercent ? 'percent' : 'amount'}
             onChange={event =>
               void onChange({riskIsPercent: event.target.value === 'percent'})
             }
           >
-            <option value="percent">% of account</option>
-            <option value="amount">Amount</option>
+            <option value="percent">{t('% of account')}</option>
+            <option value="amount">{t('Amount')}</option>
           </select>
         </Field>
-        <Field label="Lot size">
+        <Field label={t('Lot size')}>
           <input
             className={`j-input ${styles.price}`}
             inputMode="decimal"
-            aria-label="Lot size"
+            aria-label={t('Lot size')}
             value={plan.lot}
             onChange={event => void onChange({lot: event.target.value})}
           />
@@ -966,7 +999,7 @@ function PositionPanel({
             void onChange({alwaysShowStats: event.target.checked})
           }
         />
-        Always show stats
+        {t('Always show stats')}
       </label>
     </div>
   );

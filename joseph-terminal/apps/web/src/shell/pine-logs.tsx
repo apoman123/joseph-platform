@@ -18,6 +18,7 @@
 import {activeChart, type StudyState} from '@joseph/terminal-shell';
 import type {PineLog} from '@joseph/contracts';
 import {createElement, useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 import {shellManifest} from '../features/shell/manifest';
 import {formatBarTime} from './format';
@@ -163,6 +164,7 @@ export function PineLogsPanel({
 }: {
   runtime: TerminalRuntime;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const workspace = useStore(runtime.workspace);
   const results = useStore(pythonState(runtime).results);
   const issues = useStore(studyIssues(runtime));
@@ -196,10 +198,14 @@ export function PineLogsPanel({
   return (
     <section
       className={styles.panel}
-      aria-label="Pine Logs"
+      aria-label={t('Pine Logs')}
       data-testid="pine-logs"
     >
-      <div className={styles.toolbar} role="toolbar" aria-label="Log filters">
+      <div
+        className={styles.toolbar}
+        role="toolbar"
+        aria-label={t('Log filters')}
+      >
         {LOG_LEVELS.map(level => (
           <label key={level} className="j-check">
             <input
@@ -213,11 +219,11 @@ export function PineLogsPanel({
         ))}
         <select
           className="j-select"
-          aria-label="Study"
+          aria-label={t('Study')}
           value={studyId ?? ''}
           onChange={event => void setStudyId(event.target.value || null)}
         >
-          <option value="">All studies</option>
+          <option value="">{t('All studies')}</option>
           {pine.map(study => (
             <option key={study.study_id} value={study.study_id}>
               {studyName(catalog, study)}
@@ -227,8 +233,8 @@ export function PineLogsPanel({
         <input
           className="j-input"
           type="search"
-          placeholder="Filter messages"
-          aria-label="Filter messages"
+          placeholder={t('Filter messages')}
+          aria-label={t('Filter messages')}
           value={text}
           onChange={event => void setText(event.target.value)}
         />
@@ -238,9 +244,9 @@ export function PineLogsPanel({
       </div>
       {rows.length === 0 ? (
         <p className={styles.empty}>
-          No Pine logs on this chart. Add a Pine study that calls{' '}
-          <code>log.info()</code>, <code>log.warning()</code> or{' '}
-          <code>log.error()</code>.
+          {t(
+            'No Pine logs on this chart. Add a Pine study that calls log.info(), log.warning() or log.error().'
+          )}
         </p>
       ) : (
         <ol className={styles.list}>
@@ -254,14 +260,16 @@ export function PineLogsPanel({
               <span className={styles.level}>{row.level}</span>
               <time className={`${styles.time} j-tabular`}>
                 {row.timeMs === null
-                  ? 'run'
+                  ? t('run')
                   : formatBarTime(chart.timeframe, row.timeMs)}
               </time>
               <span className={`${styles.meta} j-muted`}>
                 {row.study}
-                {row.barIndex !== null && ` · bar ${row.barIndex}`}
-                {row.line !== null && ` · line ${row.line}`}
-                {row.provisional && ' · forming bar'}
+                {row.barIndex !== null &&
+                  ` · ${t('bar {{index}}', {index: row.barIndex})}`}
+                {row.line !== null &&
+                  ` · ${t('line {{index}}', {index: row.line})}`}
+                {row.provisional && ` · ${t('forming bar')}`}
               </span>
               <span className={styles.message}>{row.message}</span>
             </li>

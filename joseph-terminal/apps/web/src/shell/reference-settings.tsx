@@ -15,7 +15,9 @@ import {
 } from '@joseph/contracts';
 import {isReferenceDocument} from '@joseph/drawing-tools';
 import type {DrawingStore} from '@joseph/drawing-core';
+import {translate} from '@joseph/i18n';
 import {useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {ScriptDialog} from './script-dialog';
 import styles from './script-ui.module.css';
 
@@ -32,20 +34,26 @@ export async function readDrawingImage(
     !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ||
     file.size > 2_000_000
   ) {
-    throw new Error('Choose a PNG, JPEG or WebP image no larger than 2 MB.');
+    throw new Error(
+      translate('Choose a PNG, JPEG or WebP image no larger than 2 MB.')
+    );
   }
   const name = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => void resolve(String(reader.result));
     reader.onerror = () =>
-      void reject(new Error('The selected image could not be read.'));
+      void reject(
+        new Error(translate('The selected image could not be read.'))
+      );
     reader.readAsDataURL(file);
   });
   const image = new Image();
   image.src = name;
   await image.decode();
   if (image.naturalWidth > 2000 || image.naturalHeight > 2000) {
-    throw new Error('The image may be at most 2000 pixels on either side.');
+    throw new Error(
+      translate('The image may be at most 2000 pixels on either side.')
+    );
   }
   const scale = Math.min(
     1,
@@ -75,6 +83,7 @@ export function ReferenceSettings({
   onClose: () => void;
   onChange: () => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const props = (doc.props ?? {}) as Record<string, unknown>;
   const [tab, setTab] = useState('Style');
   const [styleText, setStyleText] = useState(
@@ -116,11 +125,11 @@ export function ReferenceSettings({
   const save = () => {
     try {
       if (styleText.length > 65_536) {
-        throw new Error('Tool style must be at most 64 KiB.');
+        throw new Error(t('Tool style must be at most 64 KiB.'));
       }
       const style: unknown = JSON.parse(styleText);
       if (!style || typeof style !== 'object' || Array.isArray(style)) {
-        throw new Error('Tool style must be a JSON object.');
+        throw new Error(t('Tool style must be a JSON object.'));
       }
       const selectedStyle = {
         ...style,
@@ -135,18 +144,20 @@ export function ReferenceSettings({
       };
       if (!isDrawingContract(next) || !isReferenceDocument(next)) {
         throw new Error(
-          'The drawing coordinates or tool properties are invalid.'
+          t('The drawing coordinates or tool properties are invalid.')
         );
       }
       if (store.find(doc.drawing_id)?.updated_at_ms !== doc.updated_at_ms) {
         throw new Error(
-          'This drawing changed while settings were open. Reopen settings to use its latest version.'
+          t(
+            'This drawing changed while settings were open. Reopen settings to use its latest version.'
+          )
         );
       }
       if (
         !store.update(doc.drawing_id, () => next, 'Change drawing settings')
       ) {
-        throw new Error('Unlock the drawing before editing it.');
+        throw new Error(t('Unlock the drawing before editing it.'));
       }
       onChange();
       onClose();
@@ -159,7 +170,7 @@ export function ReferenceSettings({
       <div
         className={styles.toolbar}
         role="tablist"
-        aria-label="Drawing settings sections"
+        aria-label={t('Drawing settings sections')}
       >
         {['Style', 'Coordinates', 'Content'].map(name => (
           <button
@@ -170,22 +181,22 @@ export function ReferenceSettings({
             aria-controls="drawing-settings-panel"
             onClick={() => void setTab(name)}
           >
-            {name}
+            {t(name)}
           </button>
         ))}
       </div>
-      <div id="drawing-settings-panel" role="tabpanel" aria-label={tab}>
+      <div id="drawing-settings-panel" role="tabpanel" aria-label={t(tab)}>
         {tab === 'Style' && (
           <label className={styles.field}>
-            Tool-specific style
+            {t('Tool-specific style')}
             <p>
-              Fibonacci and Gann levels, line labels, profile rows, position
-              risk, fills and text formatting use this tool&apos;s native
-              properties.
+              {t(
+                "Fibonacci and Gann levels, line labels, profile rows, position risk, fills and text formatting use this tool's native properties."
+              )}
             </p>
             <textarea
               className={styles.source}
-              aria-label="Tool-specific style"
+              aria-label={t('Tool-specific style')}
               value={styleText}
               spellCheck={false}
               onChange={event => void setStyleText(event.target.value)}
@@ -197,12 +208,14 @@ export function ReferenceSettings({
             {anchors.map((anchor, index) => (
               <div className={styles.row} key={index}>
                 <label className={styles.field}>
-                  Anchor {index + 1} · UTC
+                  {t('Anchor {{index}} · UTC', {index: index + 1})}
                   <input
                     className="j-input"
                     type="datetime-local"
                     step="1"
-                    aria-label={`Anchor ${index + 1} UTC time`}
+                    aria-label={t('Anchor {{index}} UTC time', {
+                      index: index + 1,
+                    })}
                     value={
                       Number.isFinite(anchor.time_ms) &&
                       Math.abs(anchor.time_ms) <= 8.64e15
@@ -217,11 +230,13 @@ export function ReferenceSettings({
                   />
                 </label>
                 <label className={styles.field}>
-                  Price
+                  {t('Price')}
                   <input
                     className="j-input"
                     inputMode="decimal"
-                    aria-label={`Anchor ${index + 1} price`}
+                    aria-label={t('Anchor {{index}} price', {
+                      index: index + 1,
+                    })}
                     value={anchor.price}
                     onChange={event =>
                       void updateAnchor(index, {price: event.target.value})
@@ -235,10 +250,10 @@ export function ReferenceSettings({
         {tab === 'Content' && (
           <div className={styles.grid}>
             <label className={styles.field}>
-              Text
+              {t('Text')}
               <input
                 className="j-input"
-                aria-label="Drawing annotation text"
+                aria-label={t('Drawing annotation text')}
                 maxLength={2000}
                 value={text}
                 onChange={event => void setText(event.target.value)}
@@ -246,10 +261,10 @@ export function ReferenceSettings({
             </label>
             {doc.tool_id === 'reference.font-icon' && (
               <label className={styles.field}>
-                Glyph
+                {t('Glyph')}
                 <input
                   className="j-input"
-                  aria-label="Drawing glyph"
+                  aria-label={t('Drawing glyph')}
                   maxLength={32}
                   value={String(data.glyph ?? '★')}
                   onChange={event =>
@@ -260,10 +275,10 @@ export function ReferenceSettings({
             )}
             {doc.tool_id === 'reference.image' && (
               <label className={styles.field}>
-                Local image · PNG, JPEG or WebP
+                {t('Local image · PNG, JPEG or WebP')}
                 <input
                   type="file"
-                  aria-label="Drawing image"
+                  aria-label={t('Drawing image')}
                   accept="image/png,image/jpeg,image/webp"
                   disabled={reading}
                   onChange={event => {
@@ -294,7 +309,7 @@ export function ReferenceSettings({
                       ])
                     }
                   >
-                    Add row
+                    {t('Add row')}
                   </button>
                   <button
                     className="j-btn"
@@ -303,12 +318,12 @@ export function ReferenceSettings({
                       void setCells(cells.map(row => [...row, '']))
                     }
                   >
-                    Add column
+                    {t('Add column')}
                   </button>
                 </div>
                 <table
                   className={styles.table}
-                  aria-label="Drawing table cells"
+                  aria-label={t('Drawing table cells')}
                 >
                   <tbody>
                     {cells.map((row, rowIndex) => (
@@ -318,7 +333,10 @@ export function ReferenceSettings({
                             <input
                               className="j-input"
                               maxLength={2000}
-                              aria-label={`Row ${rowIndex + 1} column ${columnIndex + 1}`}
+                              aria-label={t('Row {{row}} column {{column}}', {
+                                row: rowIndex + 1,
+                                column: columnIndex + 1,
+                              })}
                               value={cell}
                               onChange={event =>
                                 void setCells(current =>
@@ -352,10 +370,10 @@ export function ReferenceSettings({
           disabled={doc.locked || reading}
           onClick={save}
         >
-          Apply drawing settings
+          {t('Apply drawing settings')}
         </button>
         <button className="j-btn" onClick={onClose}>
-          Cancel
+          {t('Cancel')}
         </button>
       </div>
     </ScriptDialog>

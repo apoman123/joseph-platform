@@ -10,6 +10,7 @@
 
 import {GripVertical, RotateCw} from 'lucide-react';
 import {useRef, useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {Icon} from './icons';
 import {useRuntime} from './runtime-context';
 import {useStore} from './react-bindings';
@@ -68,6 +69,7 @@ export function favoriteDrawings(value: unknown): FavoriteDrawings {
  */
 export function DrawingFavorites(): ReactElement | null {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const workspace = useStore(runtime.workspace);
   const active = useStore(runtime.drawing.activeTool);
   const saved = favoriteDrawings(
@@ -111,7 +113,7 @@ export function DrawingFavorites(): ReactElement | null {
     <div
       className={styles.bar}
       role="toolbar"
-      aria-label="Favorite drawing tools"
+      aria-label={t('Favorite drawing tools')}
       aria-orientation={saved.vertical ? 'vertical' : 'horizontal'}
       style={{
         left: Math.min(position.left, Math.max(48, viewportWidth - 100)),
@@ -121,8 +123,8 @@ export function DrawingFavorites(): ReactElement | null {
     >
       <button
         className="j-btn j-btn--ghost j-btn--icon"
-        aria-label="Move favorite drawing tools"
-        title="Drag to move; arrow keys move 8 pixels"
+        aria-label={t('Move favorite drawing tools')}
+        title={t('Drag to move; arrow keys move 8 pixels')}
         onPointerDown={event => {
           event.preventDefault();
           event.stopPropagation();
@@ -182,7 +184,9 @@ export function DrawingFavorites(): ReactElement | null {
         <button
           key={tool.manifest.id}
           className="j-btn j-btn--ghost j-btn--icon"
-          aria-label={`Draw ${tool.manifest.displayName}`}
+          aria-label={t('Draw {{name}}', {
+            name: tool.manifest.displayName,
+          })}
           title={tool.manifest.displayName}
           aria-pressed={active === tool.manifest.id}
           onClick={() =>
@@ -198,7 +202,7 @@ export function DrawingFavorites(): ReactElement | null {
       ))}
       <button
         className="j-btn j-btn--ghost j-btn--icon"
-        aria-label="Vertical favorite drawing tools"
+        aria-label={t('Vertical favorite drawing tools')}
         aria-pressed={saved.vertical}
         onClick={() => void commit({vertical: !saved.vertical})}
       >

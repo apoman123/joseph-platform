@@ -46,6 +46,7 @@ import {
 } from '@joseph/terminal-shell';
 import {X} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {pythonState} from './python-state';
 import {studyKey} from './python-studies';
 import {useStore} from './react-bindings';
@@ -237,6 +238,7 @@ function SettingsForm({
   study: StudyState;
 }): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const catalog = useStudyCatalog();
   const python = pythonState(runtime);
   const results = useStore(python.results);
@@ -333,7 +335,10 @@ function SettingsForm({
       return;
     }
     apply({inputs: collected.inputs, colors, style});
-    runtime.notifier.notify(`${name} settings saved for this chart`, 'success');
+    runtime.notifier.notify(
+      t('{{name}} settings saved for this chart', {name}),
+      'success'
+    );
     runtime.indicatorSettings.set(null);
   };
   const reset = () =>
@@ -438,7 +443,7 @@ function SettingsForm({
           <button
             type="button"
             className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-            aria-label="Close settings"
+            aria-label={t('Close settings')}
             onClick={cancel}
           >
             <X size={15} aria-hidden="true" />
@@ -455,7 +460,7 @@ function SettingsForm({
           <div
             className="indicator-dialog__tabs"
             role="tablist"
-            aria-label="Settings sections"
+            aria-label={t('Settings sections')}
           >
             {TABS.map(item => (
               <button
@@ -470,7 +475,7 @@ function SettingsForm({
                 className="indicator-dialog__tab"
                 onClick={() => void setTab(item.id)}
               >
-                {item.title}
+                {t(item.title)}
               </button>
             ))}
           </div>
@@ -486,7 +491,7 @@ function SettingsForm({
               )}
               {groups.size === 0 && (
                 <p className="indicator-dialog__help">
-                  This script has no inputs.
+                  {t('This script has no inputs.')}
                 </p>
               )}
               {confirming && (
@@ -494,8 +499,9 @@ function SettingsForm({
                   className="indicator-dialog__help"
                   data-testid="confirm-inputs"
                 >
-                  This script asks you to confirm its inputs; Save confirms
-                  them.
+                  {t(
+                    'This script asks you to confirm its inputs; Save confirms them.'
+                  )}
                 </p>
               )}
               {[...groups].map(([group, items]) => (
@@ -527,19 +533,20 @@ function SettingsForm({
             >
               {styleInputs.length > 0 && (
                 <fieldset className="indicator-dialog__group">
-                  <legend>Style inputs</legend>
+                  <legend>{t('Style inputs')}</legend>
                   {styleInputs.map(inputField)}
                 </fieldset>
               )}
               {!result && (
                 <p className="indicator-dialog__help">
-                  Plots, levels and fills appear here once the study has run on
-                  this chart.
+                  {t(
+                    'Plots, levels and fills appear here once the study has run on this chart.'
+                  )}
                 </p>
               )}
               {plots.length > 0 && (
                 <fieldset className="indicator-dialog__group">
-                  <legend>Plots</legend>
+                  <legend>{t('Plots')}</legend>
                   {plots.map(plot => {
                     const base = result?.plot_styles?.[plot.name] ?? {};
                     const own = style.plots[plot.name] ?? {};
@@ -554,7 +561,7 @@ function SettingsForm({
                           <input
                             type="checkbox"
                             checked={own.visible !== false}
-                            aria-label={`Show ${label}`}
+                            aria-label={t('Show {{name}}', {name: label})}
                             onChange={event =>
                               void setPlot(plot.name, {
                                 visible: event.target.checked,
@@ -565,7 +572,7 @@ function SettingsForm({
                         </label>
                         <input
                           type="color"
-                          aria-label={`Color of ${label}`}
+                          aria-label={t('Color of {{name}}', {name: label})}
                           value={colors[plot.name] ?? hex6(base.color)}
                           onChange={event =>
                             void edit(
@@ -579,7 +586,7 @@ function SettingsForm({
                         />
                         <select
                           className="j-select"
-                          aria-label={`Width of ${label}`}
+                          aria-label={t('Width of {{name}}', {name: label})}
                           value={String(
                             own.width ??
                               Math.min(4, Math.max(1, Number(base.width) || 1))
@@ -599,7 +606,9 @@ function SettingsForm({
                         {hasPlotType(base) && (
                           <select
                             className="j-select"
-                            aria-label={`Plot type of ${label}`}
+                            aria-label={t('Plot type of {{name}}', {
+                              name: label,
+                            })}
                             value={
                               own.plot_type ??
                               (PLOT_TYPES.find(item => item === base.style) ||
@@ -616,14 +625,16 @@ function SettingsForm({
                           >
                             {PLOT_TYPES.map(item => (
                               <option key={item} value={item}>
-                                {PLOT_TYPE_LABELS[item]}
+                                {t(PLOT_TYPE_LABELS[item] ?? item)}
                               </option>
                             ))}
                           </select>
                         )}
                         <select
                           className="j-select"
-                          aria-label={`Line style of ${label}`}
+                          aria-label={t('Line style of {{name}}', {
+                            name: label,
+                          })}
                           value={own.line_style ?? 'solid'}
                           onChange={event => {
                             const chosen = LINE_STYLES.find(
@@ -647,7 +658,7 @@ function SettingsForm({
               )}
               {levels.length > 0 && (
                 <fieldset className="indicator-dialog__group">
-                  <legend>Levels</legend>
+                  <legend>{t('Levels')}</legend>
                   {levels.map(level => {
                     const own = style.levels[level.id] ?? {};
                     const price =
@@ -664,7 +675,7 @@ function SettingsForm({
                           <input
                             type="checkbox"
                             checked={own.visible !== false}
-                            aria-label={`Show ${level.id}`}
+                            aria-label={t('Show {{name}}', {name: level.id})}
                             onChange={event =>
                               void setLevel(level.id, {
                                 visible: event.target.checked,
@@ -680,7 +691,7 @@ function SettingsForm({
                         />
                         <input
                           type="color"
-                          aria-label={`Color of ${level.id}`}
+                          aria-label={t('Color of {{name}}', {name: level.id})}
                           value={own.color ?? hex6(level.data.color, '#8fa5b3')}
                           onChange={event =>
                             void setLevel(level.id, {
@@ -690,7 +701,9 @@ function SettingsForm({
                         />
                         <select
                           className="j-select"
-                          aria-label={`Line style of ${level.id}`}
+                          aria-label={t('Line style of {{name}}', {
+                            name: level.id,
+                          })}
                           value={
                             own.line_style ??
                             (LINE_STYLES.find(
@@ -720,7 +733,7 @@ function SettingsForm({
               )}
               {fills.length > 0 && (
                 <fieldset className="indicator-dialog__group">
-                  <legend>Fills</legend>
+                  <legend>{t('Fills')}</legend>
                   {fills.map(fill => {
                     const own = style.fills[fill.id] ?? {};
                     const label = `${String(fill.data.first)} – ${String(fill.data.second)}`;
@@ -739,7 +752,7 @@ function SettingsForm({
                           <input
                             type="checkbox"
                             checked={own.visible !== false}
-                            aria-label={`Show fill ${label}`}
+                            aria-label={t('Show fill {{label}}', {label})}
                             onChange={event =>
                               void setFill(fill.id, {
                                 visible: event.target.checked,
@@ -750,7 +763,7 @@ function SettingsForm({
                         </label>
                         <input
                           type="color"
-                          aria-label={`Color of fill ${label}`}
+                          aria-label={t('Color of fill {{label}}', {label})}
                           value={own.color ?? hex6(fill.data.color)}
                           onChange={event =>
                             void setFill(fill.id, {color: event.target.value})
@@ -760,7 +773,7 @@ function SettingsForm({
                           type="range"
                           min={0}
                           max={100}
-                          aria-label={`Opacity of fill ${label}`}
+                          aria-label={t('Opacity of fill {{label}}', {label})}
                           value={Math.round(opacity * 100)}
                           onChange={event =>
                             void setFill(fill.id, {
@@ -774,13 +787,13 @@ function SettingsForm({
                 </fieldset>
               )}
               <fieldset className="indicator-dialog__group">
-                <legend>Outputs</legend>
+                <legend>{t('Outputs')}</legend>
                 <div className="indicator-dialog__row">
                   <label
                     className="j-label indicator-dialog__row-name"
                     htmlFor="study-precision"
                   >
-                    Precision
+                    {t('Precision')}
                   </label>
                   <select
                     id="study-precision"
@@ -799,7 +812,7 @@ function SettingsForm({
                       )
                     }
                   >
-                    <option value="">Default</option>
+                    <option value="">{t('Default')}</option>
                     {[0, 1, 2, 3, 4, 5, 6, 7, 8].map(digits => (
                       <option key={digits} value={digits}>
                         {digits}
@@ -828,7 +841,7 @@ function SettingsForm({
                         )
                       }
                     />
-                    {label}
+                    {t(label)}
                   </label>
                 ))}
               </fieldset>
@@ -842,7 +855,7 @@ function SettingsForm({
               className="indicator-dialog__panel"
             >
               <fieldset className="indicator-dialog__group">
-                <legend>Show on intervals</legend>
+                <legend>{t('Show on intervals')}</legend>
                 {INTERVAL_UNITS.map(unit => {
                   const range = intervals[unit];
                   return (
@@ -855,17 +868,19 @@ function SettingsForm({
                         <input
                           type="checkbox"
                           checked={range.enabled}
-                          aria-label={`Show on ${UNIT_LABELS[unit]}`}
+                          aria-label={t('Show on {{unit}}', {
+                            unit: t(UNIT_LABELS[unit]),
+                          })}
                           onChange={event =>
                             void setInterval(unit, {
                               enabled: event.target.checked,
                             })
                           }
                         />
-                        {UNIT_LABELS[unit]}
+                        {t(UNIT_LABELS[unit])}
                       </label>
                       <IntervalBound
-                        label={`${UNIT_LABELS[unit]} from`}
+                        label={t('{{unit}} from', {unit: t(UNIT_LABELS[unit])})}
                         value={range.from}
                         limit={INTERVAL_LIMITS[unit]}
                         disabled={!range.enabled}
@@ -876,9 +891,9 @@ function SettingsForm({
                           })
                         }
                       />
-                      <span className="j-muted">to</span>
+                      <span className="j-muted">{t('to')}</span>
                       <IntervalBound
-                        label={`${UNIT_LABELS[unit]} to`}
+                        label={t('{{unit}} to', {unit: t(UNIT_LABELS[unit])})}
                         value={range.to}
                         limit={INTERVAL_LIMITS[unit]}
                         disabled={!range.enabled}
@@ -901,7 +916,7 @@ function SettingsForm({
               className="j-btn j-btn--ghost"
               onClick={reset}
             >
-              Reset to defaults
+              {t('Reset to defaults')}
             </button>
             <span className="dialog__spacer" />
             <button
@@ -910,14 +925,14 @@ function SettingsForm({
               data-testid="indicator-settings-cancel"
               onClick={cancel}
             >
-              Cancel
+              {t('Cancel')}
             </button>
             <button
               type="submit"
               className="j-btn j-btn--primary"
               data-testid="indicator-settings-save"
             >
-              Save
+              {t('Save')}
             </button>
           </footer>
         </form>
@@ -940,12 +955,13 @@ function LevelValue({
   value: number;
   onChange: (value: number) => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const [text, setText] = useState(String(value));
   return (
     <input
       className="j-input j-tabular indicator-dialog__number"
       inputMode="decimal"
-      aria-label={`Value of ${label}`}
+      aria-label={t('Value of {{name}}', {name: label})}
       value={text}
       onChange={event => {
         setText(event.target.value);
@@ -1048,6 +1064,7 @@ function ColorInput({
   value: unknown;
   onChange: (value: unknown) => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const withAlpha =
     typeof spec.default === 'string' && spec.default.length === 9;
   const {rgb, opacity} = splitColor(value, splitColor(spec.default).rgb);
@@ -1065,7 +1082,7 @@ function ColorInput({
         <input
           type="number"
           className="j-input j-tabular indicator-dialog__number"
-          aria-label={`Opacity of ${spec.title || id} (%)`}
+          aria-label={t('Opacity of {{name}} (%)', {name: spec.title || id})}
           min={0}
           max={100}
           step={1}
@@ -1096,13 +1113,14 @@ function InputField({
   error: string | undefined;
   onChange: (value: unknown) => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const {name, spec} = field;
   const id = `input-${name}`;
   const label = spec.title || name.replace(/_/g, ' ');
   const control = inputControl(spec);
   const shown =
     control === 'time' ? timeText(spec.default) : String(spec.default);
-  const help = error ?? `Default ${shown || '(chart)'}.`;
+  const help = error ?? t('Default {{value}}.', {value: shown || t('(chart)')});
   const tip = spec.tooltip ? (
     <span
       className="indicator-dialog__tip"
@@ -1150,7 +1168,7 @@ function InputField({
       >
         {(options ?? []).map(option => (
           <option key={String(option)} value={String(option)}>
-            {option === '' ? 'Chart' : String(option)}
+            {option === '' ? t('Chart') : String(option)}
           </option>
         ))}
       </select>
@@ -1204,7 +1222,7 @@ function InputField({
           control === 'session'
             ? '0930-1600'
             : control === 'symbol'
-              ? 'Symbol, such as BINANCE:BTCUSDT'
+              ? t('Symbol, such as BINANCE:BTCUSDT')
               : undefined
         }
         value={String(value ?? '')}

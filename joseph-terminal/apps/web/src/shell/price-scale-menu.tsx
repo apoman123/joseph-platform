@@ -20,6 +20,7 @@ import type {
   ScaleLabels,
 } from '@joseph/terminal-shell';
 import type {ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 import {useRuntime} from './runtime-context';
 
@@ -118,12 +119,13 @@ export function ScaleButtons({
   settings: ResolvedChartSettings;
 }): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const side = settings.scales.placement;
   return (
     <div
       className={`scale-buttons scale-buttons--${side}`}
       role="group"
-      aria-label="Price scale mode"
+      aria-label={t('Price scale mode')}
       data-testid="scale-buttons"
     >
       <button
@@ -133,19 +135,19 @@ export function ScaleButtons({
         disabled={autoForced(chart.price_scale)}
         title={
           autoForced(chart.price_scale)
-            ? 'Percent and indexed scales always fit the data'
-            : 'Auto (fits data to screen)'
+            ? t('Percent and indexed scales always fit the data')
+            : t('Auto (fits data to screen)')
         }
         data-testid="scale-btn-auto"
         onClick={() => void toggleAutoScale(runtime, chart.chart_id, settings)}
       >
-        auto
+        {t('auto')}
       </button>
       <button
         type="button"
         className="scale-buttons__btn"
         aria-pressed={chart.price_scale === 'log'}
-        title="Logarithmic scale"
+        title={t('Logarithmic scale')}
         data-testid="scale-btn-log"
         onClick={() => void toggleScaleMode(runtime, chart, 'log')}
       >
@@ -155,7 +157,7 @@ export function ScaleButtons({
         type="button"
         className="scale-buttons__btn"
         aria-pressed={chart.price_scale === 'percent'}
-        title="Percent scale"
+        title={t('Percent scale')}
         data-testid="scale-btn-percent"
         onClick={() => void toggleScaleMode(runtime, chart, 'percent')}
       >
@@ -220,6 +222,7 @@ export function ScaleContextMenu({
   runtime: TerminalRuntime;
   onClose: () => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const chartId = chart.chart_id;
   const scales = settings.scales;
   const patch = (value: ChartSettingsPatch) => {
@@ -231,7 +234,7 @@ export function ScaleContextMenu({
     <div
       className="j-menu chart-menu scale-menu"
       role="menu"
-      aria-label="Price scale"
+      aria-label={t('Price scale')}
       data-testid="scale-menu"
       // The menu point is relative to the plot; the menu opens left of the
       // pointer when the scale is on the right.
@@ -243,7 +246,7 @@ export function ScaleContextMenu({
       onPointerDown={event => void event.stopPropagation()}
     >
       <CheckItem
-        label="Auto (fits data to screen)"
+        label={t('Auto (fits data to screen)')}
         checked={scales.auto || autoForced(chart.price_scale)}
         disabled={autoForced(chart.price_scale)}
         testId="scale-menu-auto"
@@ -253,7 +256,7 @@ export function ScaleContextMenu({
         }}
       />
       <CheckItem
-        label="Lock price to bar ratio"
+        label={t('Lock price to bar ratio')}
         checked={scales.lock_ratio}
         testId="scale-menu-lock"
         onToggle={() =>
@@ -265,13 +268,13 @@ export function ScaleContextMenu({
         }
       />
       <CheckItem
-        label="Scale price chart only"
+        label={t('Scale price chart only')}
         checked={scales.price_only}
         testId="scale-menu-price-only"
         onToggle={() => void patch({scales: {price_only: !scales.price_only}})}
       />
       <CheckItem
-        label="Invert scale"
+        label={t('Invert scale')}
         checked={scales.invert}
         testId="scale-menu-invert"
         onToggle={() => void patch({scales: {invert: !scales.invert}})}
@@ -297,7 +300,7 @@ export function ScaleContextMenu({
           <span className="scale-menu__check" aria-hidden="true">
             {chart.price_scale === mode ? '•' : ''}
           </span>
-          {label}
+          {t(label)}
         </button>
       ))}
       <div className="j-menu__sep" role="separator" />
@@ -315,7 +318,9 @@ export function ScaleContextMenu({
         }
       >
         <span className="scale-menu__check" aria-hidden="true" />
-        Move scale to {scales.placement === 'right' ? 'left' : 'right'}
+        {scales.placement === 'right'
+          ? t('Move scale to left')
+          : t('Move scale to right')}
       </button>
       {compares && (
         <button
@@ -329,16 +334,16 @@ export function ScaleContextMenu({
         >
           <span className="scale-menu__check" aria-hidden="true" />
           {scales.merge_compare
-            ? 'Unmerge compared symbols'
-            : 'Merge all scales into one'}
+            ? t('Unmerge compared symbols')
+            : t('Merge all scales into one')}
         </button>
       )}
       <div className="j-menu__sep" role="separator" />
-      <p className="chart-menu__price">Labels</p>
+      <p className="chart-menu__price">{t('Labels')}</p>
       {SCALE_LABELS.map(([key, label]) => (
         <CheckItem
           key={key}
-          label={label}
+          label={t(label)}
           checked={scales.labels[key]}
           testId={`scale-menu-label-${key}`}
           onToggle={() =>
@@ -358,7 +363,7 @@ export function ScaleContextMenu({
         }}
       >
         <span className="scale-menu__check" aria-hidden="true" />
-        Scale settings…
+        {t('Scale settings…')}
       </button>
     </div>
   );

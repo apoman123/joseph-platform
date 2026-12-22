@@ -18,6 +18,7 @@ import type {
   ScriptInput,
   ScriptVersion,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {pineTemplate, type PineCheckResult} from './pine-authoring';
 import type {ScriptLanguage} from './editor/code-editor';
 import type {SkippedFile} from './script-import';
@@ -247,7 +248,7 @@ export function rustDraft(fields: RustDraftFields): ScriptInput {
 export function object(value: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(value);
   if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') {
-    throw new Error('Expected a JSON object.');
+    throw new Error(translate('Expected a JSON object.'));
   }
   return parsed as Record<string, unknown>;
 }

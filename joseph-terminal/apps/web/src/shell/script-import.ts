@@ -18,6 +18,7 @@
  */
 
 import type {ScriptImport, ScriptVersion} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 
 /** Most files one import accepts. */
 export const IMPORT_MAX_FILES = 500;
@@ -131,34 +132,47 @@ export async function readImportSelection(
     if (!importable(path, Boolean(file.webkitRelativePath))) {
       ignored += 1;
     } else if (path.length > MAX_PATH) {
-      skipped.push({path, reason: `path longer than ${MAX_PATH} characters`});
+      skipped.push({
+        path,
+        reason: translate('path longer than {{count}} characters', 'shell', {
+          count: MAX_PATH,
+        }),
+      });
     } else if (file.size > IMPORT_MAX_FILE_BYTES) {
-      skipped.push({path, reason: 'larger than 64 KiB'});
+      skipped.push({path, reason: translate('larger than 64 KiB')});
     } else {
       chosen.push({path, file});
     }
   }
   if (chosen.length === 0) {
     throw new ImportSelectionError(
-      'No Python (.py) or Pine (.pine) script files found in the selection.'
+      translate(
+        'No Python (.py) or Pine (.pine) script files found in the selection.'
+      )
     );
   }
   if (chosen.length > IMPORT_MAX_FILES) {
     throw new ImportSelectionError(
-      `The selection has ${chosen.length} script files; one import takes at most ${IMPORT_MAX_FILES}. Choose the folder of one package.`
+      translate(
+        'The selection has {{count}} script files; one import takes at most {{max}}. Choose the folder of one package.',
+        'shell',
+        {count: chosen.length, max: IMPORT_MAX_FILES}
+      )
     );
   }
   const total = chosen.reduce((sum, row) => sum + row.file.size, 0);
   if (total > IMPORT_MAX_TOTAL_BYTES) {
     throw new ImportSelectionError(
-      'The selected script files exceed 4 MB in total. Choose the folder of one package.'
+      translate(
+        'The selected script files exceed 4 MB in total. Choose the folder of one package.'
+      )
     );
   }
   chosen.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const [first, ...rest] = await Promise.all(
     chosen.map(async ({path, file}) => ({path, source: await file.text()}))
   );
-  if (!first) throw new ImportSelectionError('Nothing to import.');
+  if (!first) throw new ImportSelectionError(translate('Nothing to import.'));
   return {files: [first, ...rest], skipped, ignored};
 }
 
@@ -217,9 +231,13 @@ export function pineTarget(path: string, source: string): PineTarget {
   const scriptId = pineSlug(name);
   let error: string | null = null;
   if (!found) {
-    error = 'no indicator(), strategy() or library() declaration';
+    error = translate('no indicator(), strategy() or library() declaration');
   } else if (scriptId === null) {
-    error = `'${name}' makes no script id; rename the file or library`;
+    error = translate(
+      "'{{name}}' makes no script id; rename the file or library",
+      'shell',
+      {name}
+    );
   }
   return {path, kind, scriptId, error};
 }
@@ -278,7 +296,14 @@ export function planImport(
     if (id !== null && earlier !== undefined) {
       plan.duplicates.push({
         path: file.path,
-        reason: `saves to script id ${id}, as ${earlier} does`,
+        reason: translate(
+          'saves to script id {{id}}, as {{earlier}} does',
+          'shell',
+          {
+            id,
+            earlier,
+          }
+        ),
       });
       continue;
     }
@@ -335,7 +360,9 @@ export function prepareImport(
   for (const item of plan.collisions) {
     skipped.push({
       path: item.path,
-      reason: `kept your script ${item.scriptId}`,
+      reason: translate('kept your script {{id}}', 'shell', {
+        id: item.scriptId,
+      }),
     });
   }
   return {files: plan.files.filter(file => !kept.has(file.path)), skipped};
@@ -349,8 +376,10 @@ export function prepareImport(
  */
 export function pythonImportRefusal(demo: boolean): string {
   return demo
-    ? 'Python scripts need the market engine'
-    : 'Python scripts need the isolated runtime (JOSEPH_SCRIPT_RUNTIME=docker)';
+    ? translate('Python scripts need the market engine')
+    : translate(
+        'Python scripts need the isolated runtime (JOSEPH_SCRIPT_RUNTIME=docker)'
+      );
 }
 
 /**
@@ -369,6 +398,10 @@ export function confirmCollisions(
     )
     .join('\n');
   return window.confirm(
-    `These files add a new version to scripts you already have:\n${names}\n\nOK adds the new versions; Cancel keeps your scripts and skips these files.`
+    translate(
+      'These files add a new version to scripts you already have:\n{{names}}\n\nOK adds the new versions; Cancel keeps your scripts and skips these files.',
+      'shell',
+      {names}
+    )
   );
 }

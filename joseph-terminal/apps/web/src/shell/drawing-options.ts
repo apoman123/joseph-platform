@@ -21,6 +21,7 @@ import {
   type DrawingStyle,
 } from '@joseph/contracts';
 import {REFERENCE_PREFIX, referenceFactoryStyle} from '@joseph/drawing-tools';
+import {translate} from '@joseph/i18n';
 
 /** Which structured options a tool offers. */
 export interface DrawingOptionSet {
@@ -595,7 +596,13 @@ export function withPosition(
     ['Risk', plan.risk],
     ['Lot size', plan.lot],
   ] as const) {
-    if (!Decimal.isValid(value)) throw new Error(`${label} must be a number.`);
+    if (!Decimal.isValid(value)) {
+      throw new Error(
+        translate('{{label}} must be a number.', 'shell', {
+          label: translate(label),
+        })
+      );
+    }
   }
   const e = Decimal.parse(plan.entry);
   const t = Decimal.parse(plan.target);
@@ -605,11 +612,17 @@ export function withPosition(
   const risk = long ? e.sub(s) : s.sub(e);
   if (reward.isNegative() || reward.isZero()) {
     throw new Error(
-      `Take profit must be ${long ? 'above' : 'below'} the entry.`
+      long
+        ? translate('Take profit must be above the entry.')
+        : translate('Take profit must be below the entry.')
     );
   }
   if (risk.isNegative() || risk.isZero()) {
-    throw new Error(`Stop loss must be ${long ? 'below' : 'above'} the entry.`);
+    throw new Error(
+      long
+        ? translate('Stop loss must be below the entry.')
+        : translate('Stop loss must be above the entry.')
+    );
   }
   const [first, ...rest] = doc.anchors;
   const entryAnchor = first ? {...first, price: plan.entry} : undefined;

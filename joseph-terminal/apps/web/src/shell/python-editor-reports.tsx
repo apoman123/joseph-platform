@@ -18,6 +18,7 @@ import type {
   ScriptDiagnostic,
   ScriptResult,
 } from '@joseph/contracts';
+import {useTranslation} from 'react-i18next';
 import type {JumpRequest} from './editor/code-editor';
 import {type ImportOutcome, type Kind} from './python-editor-model';
 import styles from './script-ui.module.css';
@@ -42,8 +43,9 @@ export function ScriptProblemsPanel({
   jump,
   setJump,
 }: ScriptProblemsPanelProps): ReactElement {
+  const {t} = useTranslation('shell');
   return (
-    <section className={styles.problems} aria-label="Problems">
+    <section className={styles.problems} aria-label={t('Problems')}>
       {diagnostics.map((item, index) => (
         <button
           key={index}
@@ -59,8 +61,12 @@ export function ScriptProblemsPanel({
             })
           }
         >
-          {item.severity === 'error' ? 'Error' : 'Warning'} · Line {item.line},
-          Col {item.column}: {item.message}
+          {t('{{level}} · Line {{line}}, Col {{column}}: {{message}}', {
+            level: item.severity === 'error' ? t('Error') : t('Warning'),
+            line: item.line,
+            column: item.column,
+            message: item.message,
+          })}
           {item.code && !item.message.startsWith(item.code)
             ? ` (${item.code})`
             : ''}
@@ -85,8 +91,9 @@ export interface ScriptImportReportPanelProps {
 export function ScriptImportReportPanel({
   imported,
 }: ScriptImportReportPanelProps): ReactElement {
+  const {t} = useTranslation('shell');
   return (
-    <section className={styles.problems} aria-label="Import report">
+    <section className={styles.problems} aria-label={t('Import report')}>
       {imported.scripts.map(row => (
         <p key={row.path} data-status={row.status}>
           {row.path}: {row.status}
@@ -118,15 +125,16 @@ export interface ScriptConsolePanelProps {
 export function ScriptConsolePanel({
   scriptConsole,
 }: ScriptConsolePanelProps): ReactElement {
+  const {t} = useTranslation('shell');
   return (
-    <section className={styles.console} aria-label="Console">
+    <section className={styles.console} aria-label={t('Console')}>
       <pre>{scriptConsole.lines.join('\n')}</pre>
       {scriptConsole.lines.length === 0 && (
-        <p className={styles.notice}>The script printed nothing.</p>
+        <p className={styles.notice}>{t('The script printed nothing.')}</p>
       )}
       {scriptConsole.truncated && (
         <p className={styles.notice}>
-          Output truncated at the runner&apos;s line or byte limit.
+          {t("Output truncated at the runner's line or byte limit.")}
         </p>
       )}
     </section>
@@ -151,12 +159,15 @@ export function ScriptRunReportPanel({
   kind,
   result,
 }: ScriptRunReportPanelProps): ReactElement {
+  const {t} = useTranslation('shell');
   return (
-    <section aria-label="Python execution report">
+    <section aria-label={t('Python execution report')}>
       <p>
-        {result.data_source} ({result.feed_state}) · {result.bars_count} closed
-        bars ·{' '}
-        {result.complete ? 'Complete source window' : 'Partial source coverage'}{' '}
+        {result.data_source} ({result.feed_state}) ·{' '}
+        {t('{{count}} closed bars', {count: result.bars_count})} ·{' '}
+        {result.complete
+          ? t('Complete source window')
+          : t('Partial source coverage')}{' '}
         · {result.source_hash}
       </p>
       {kind === 'strategy' && (
@@ -171,12 +182,12 @@ export function ScriptRunReportPanel({
           <table className="j-table">
             <thead>
               <tr>
-                <th>Fill bar (UTC)</th>
-                <th>Effect</th>
-                <th>Side</th>
-                <th>Price</th>
-                <th>Quantity</th>
-                <th>Fee</th>
+                <th>{t('Fill bar (UTC)')}</th>
+                <th>{t('Effect')}</th>
+                <th>{t('Side')}</th>
+                <th>{t('Price')}</th>
+                <th>{t('Quantity')}</th>
+                <th>{t('Fee')}</th>
               </tr>
             </thead>
             <tbody>
@@ -195,8 +206,11 @@ export function ScriptRunReportPanel({
         </>
       )}
       <p>
-        {result.plots.length} plots · {result.visuals?.length ?? 0} drawings ·{' '}
-        {result.alerts?.length ?? 0} preview conditions (not delivered)
+        {t('{{count}} plots', {count: result.plots.length})} ·{' '}
+        {t('{{count}} drawings', {count: result.visuals?.length ?? 0})} ·{' '}
+        {t('{{count}} preview conditions (not delivered)', {
+          count: result.alerts?.length ?? 0,
+        })}
       </p>
     </section>
   );

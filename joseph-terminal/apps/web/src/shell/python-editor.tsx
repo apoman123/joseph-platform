@@ -34,6 +34,7 @@ import {
   useState,
   type ReactElement,
 } from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 import {useStore, type WebFeature} from './react-bindings';
 import {attachPython, pythonState} from './python-state';
@@ -106,6 +107,7 @@ export function PythonEditor({
   runtime: TerminalRuntime;
 }): ReactElement {
   const state = pythonState(runtime);
+  const {t} = useTranslation('shell');
   const catalog = useStore(state.catalog);
   const editing = useStore(state.editing);
   const workspace = useStore(runtime.workspace);
@@ -280,7 +282,9 @@ export function PythonEditor({
   const ensureSaved = () => {
     if (!saved || isDirty(tab)) {
       throw new Error(
-        'Save this source and its configuration before executing the pinned version.'
+        t(
+          'Save this source and its configuration before executing the pinned version.'
+        )
       );
     }
     return saved;
@@ -295,7 +299,9 @@ export function PythonEditor({
       const version = await state.client.save(draft());
       updateTab(tab.id, {...versionTab(tab.id, version), console: tab.console});
       state.catalog.set(await state.client.list());
-      setMessage(`Saved immutable v${version.version}.`);
+      setMessage(
+        t('Saved immutable v{{version}}.', {version: version.version})
+      );
       return version;
     } finally {
       setSaving(false);
@@ -321,7 +327,7 @@ export function PythonEditor({
     if (
       isDirty(closing) &&
       closing.source !== newTab(id, closing.kind, closing.language).source &&
-      !window.confirm(`Close ${closing.name} without saving?`)
+      !window.confirm(t('Close {{name}} without saving?', {name: closing.name}))
     ) {
       return;
     }
@@ -406,14 +412,17 @@ export function PythonEditor({
   const saveAndRun = () =>
     void run(async () => {
       if (offline) {
-        setMessage('Connect the market engine to save or execute scripts.');
+        setMessage(t('Connect the market engine to save or execute scripts.'));
         return;
       }
       const version = saved && !dirty ? saved : await saveVersion();
       if (!visual) {
         await state.client.validate(draft());
         setMessage(
-          `Saved v${version.version}; ${kind} scripts run from their own panel.`
+          t('Saved v{{version}}; {{kind}} scripts run from their own panel.', {
+            version: version.version,
+            kind,
+          })
         );
         return;
       }
@@ -422,15 +431,24 @@ export function PythonEditor({
           attachPython(runtime, chart, version);
         }
         setMessage(
-          `Saved v${version.version} and put it on the chart. ${DEMO_RUN}`
+          // DEMO_RUN doubles as a protocol error string and stays verbatim.
+          t('Saved v{{version}} and put it on the chart.', {
+            version: version.version,
+          }) + ` ${DEMO_RUN}`
         );
         return;
       }
       if (!canRun) {
         setMessage(
           rust
-            ? `Saved v${version.version}. Running needs the Rust script sandbox: set JOSEPH_SCRIPT_RUST_DIR to a writable directory with a wasm32 toolchain (README).`
-            : `Saved v${version.version}. Running needs JOSEPH_SCRIPT_RUNTIME=docker and the runner image.`
+            ? t(
+                'Saved v{{version}}. Running needs the Rust script sandbox: set JOSEPH_SCRIPT_RUST_DIR to a writable directory with a wasm32 toolchain (README).',
+                {version: version.version}
+              )
+            : t(
+                'Saved v{{version}}. Running needs JOSEPH_SCRIPT_RUNTIME=docker and the runner image.',
+                {version: version.version}
+              )
         );
         return;
       }
@@ -442,20 +460,26 @@ export function PythonEditor({
       updateTab(tab.id, {diagnostics: [], console: output.console ?? null});
       if (chart.view_type !== 'heatmap') {
         attachPython(runtime, chart, version);
-        setMessage(`Ran v${version.version} and updated it on the chart.`);
+        setMessage(
+          t('Ran v{{version}} and updated it on the chart.', {
+            version: version.version,
+          })
+        );
       } else {
-        setMessage(`Ran v${version.version}.`);
+        setMessage(t('Ran v{{version}}.', {version: version.version}));
       }
     });
   /** Saves the active tab when it has changes (Ctrl/Cmd+S). */
   const saveShortcut = () =>
     void run(async () => {
       if (offline) {
-        setMessage('Connect the market engine to save scripts.');
+        setMessage(t('Connect the market engine to save scripts.'));
         return;
       }
       if (saved && !dirty) {
-        setMessage(`No changes since v${saved.version}.`);
+        setMessage(
+          t('No changes since v{{version}}.', {version: saved.version})
+        );
         return;
       }
       await saveVersion();
@@ -492,7 +516,7 @@ export function PythonEditor({
         const [first, ...rest] = files;
         if (!first) {
           setImported({scripts: [], skipped});
-          setMessage('Nothing to import.');
+          setMessage(t('Nothing to import.'));
           return;
         }
         const answer = await state.client.importScripts({
@@ -518,7 +542,15 @@ export function PythonEditor({
         );
         if (version) adopt(version);
         setMessage(
-          `Imported ${done.length} of ${answer.scripts.length} script${answer.scripts.length === 1 ? '' : 's'}.`
+          answer.scripts.length === 1
+            ? t('Imported {{done}} of {{total}} script.', {
+                done: done.length,
+                total: answer.scripts.length,
+              })
+            : t('Imported {{done}} of {{total}} scripts.', {
+                done: done.length,
+                total: answer.scripts.length,
+              })
         );
       } catch (error) {
         if (error instanceof ImportSelectionError) {
@@ -537,28 +569,28 @@ export function PythonEditor({
       ? rustOutline(source)
       : pythonOutline(source);
   const saveState = saving
-    ? 'Saving…'
+    ? t('Saving…')
     : dirty
       ? saved
-        ? 'Unsaved changes'
-        : 'Not saved'
-      : `Saved v${saved?.version ?? 0}`;
+        ? t('Unsaved changes')
+        : t('Not saved')
+      : t('Saved v{{version}}', {version: saved?.version ?? 0});
   const checkState = !pine
     ? null
     : tab.check === 'idle'
-      ? 'Checking…'
+      ? t('Checking…')
       : tab.check === 'unavailable'
-        ? 'Not checked'
+        ? t('Not checked')
         : problemSummary(tab.diagnostics);
   const chartState = !onChart
-    ? 'Not on chart'
+    ? t('Not on chart')
     : onChart.version === saved?.version
-      ? `On chart v${onChart.version ?? ''}`
-      : `On chart v${onChart.version ?? ''} (older)`;
+      ? t('On chart v{{version}}', {version: onChart.version ?? ''})
+      : t('On chart v{{version}} (older)', {version: onChart.version ?? ''});
   return (
     <section
       className={styles.editor}
-      aria-label="Script editor"
+      aria-label={t('Script editor')}
       data-dropping={dropping}
       onDragOver={event => {
         if (!event.dataTransfer.types.includes('Files')) return;
@@ -593,36 +625,50 @@ export function PythonEditor({
       />
       <p className={styles.notice}>
         {runtime.config.demo
-          ? 'DEMO keeps Pine scripts for this session and checks them with the editor; connect the market engine to compile them fully, to run them and for Python and Rust. DEMO never fabricates executed script results.'
+          ? t(
+              'DEMO keeps Pine scripts for this session and checks them with the editor; connect the market engine to compile them fully, to run them and for Python and Rust. DEMO never fabricates executed script results.'
+            )
           : rust
             ? rustEnabled
-              ? 'Rust script sandbox enabled · closed bars · strategy fills are simulations. Live notifications require an explicitly enabled alert job.'
-              : 'Authoring is available. Running Rust needs the Rust script sandbox: set JOSEPH_SCRIPT_RUST_DIR to a writable directory with a wasm32 toolchain (README).'
+              ? t(
+                  'Rust script sandbox enabled · closed bars · strategy fills are simulations. Live notifications require an explicitly enabled alert job.'
+                )
+              : t(
+                  'Authoring is available. Running Rust needs the Rust script sandbox: set JOSEPH_SCRIPT_RUST_DIR to a writable directory with a wasm32 toolchain (README).'
+                )
             : runtimeEnabled
-              ? 'Isolated Python runtime enabled · closed bars · strategy fills are simulations. Live notifications require an explicitly enabled alert job.'
-              : 'Authoring is available. Execution requires JOSEPH_SCRIPT_RUNTIME=docker and the prebuilt runner image (README).'}{' '}
+              ? t(
+                  'Isolated Python runtime enabled · closed bars · strategy fills are simulations. Live notifications require an explicitly enabled alert job.'
+                )
+              : t(
+                  'Authoring is available. Execution requires JOSEPH_SCRIPT_RUNTIME=docker and the prebuilt runner image (README).'
+                )}{' '}
         {chart.instrument_id} · {chart.timeframe}
       </p>
       {pine && (
         <p className={styles.notice} data-testid="pine-note">
-          Pine Script v6: the script is checked as you type. Its name, overlay
-          and inputs come from its declarations; edit inputs from the
-          study&apos;s settings on the chart.
+          {t(
+            "Pine Script v6: the script is checked as you type. Its name, overlay and inputs come from its declarations; edit inputs from the study's settings on the chart."
+          )}
         </p>
       )}
       {dropping && (
         <p className={styles.notice} data-testid="pine-drop">
-          Drop .pine files to import them.
+          {t('Drop .pine files to import them.')}
         </p>
       )}
       {declared && (
         <p className={styles.notice} data-testid="declared-note">
-          Imported script: the name, overlay, default inputs and other
-          timeframes / symbols come from the class declarations and are read
-          again on every save. Edit them in the source.
-          {declared.module ? ` Module ${declared.module}.` : ''}
+          {t(
+            'Imported script: the name, overlay, default inputs and other timeframes / symbols come from the class declarations and are read again on every save. Edit them in the source.'
+          )}
+          {declared.module
+            ? ` ${t('Module {{module}}.', {module: declared.module})}`
+            : ''}
           {Object.keys(declared.modules ?? {}).length > 0
-            ? ` Helper modules bundled: ${Object.keys(declared.modules ?? {}).join(', ')}.`
+            ? ` ${t('Helper modules bundled: {{modules}}.', {
+                modules: Object.keys(declared.modules ?? {}).join(', '),
+              })}`
             : ''}
         </p>
       )}
@@ -637,7 +683,11 @@ export function PythonEditor({
         slug={slug}
         update={update}
       />
-      <div className={styles.tabs} role="tablist" aria-label="Open scripts">
+      <div
+        className={styles.tabs}
+        role="tablist"
+        aria-label={t('Open scripts')}
+      >
         {tabs.map(item => (
           <span
             key={item.id}
@@ -658,7 +708,7 @@ export function PythonEditor({
                   ? ' (Rust)'
                   : ''}
               {isDirty(item) && (
-                <span className={styles.dirty} aria-label="unsaved">
+                <span className={styles.dirty} aria-label={t('unsaved')}>
                   {' ●'}
                 </span>
               )}
@@ -666,7 +716,7 @@ export function PythonEditor({
             <button
               type="button"
               className={styles.tabClose}
-              aria-label={`Close ${item.name}`}
+              aria-label={t('Close {{name}}', {name: item.name})}
               onClick={() => void closeTab(item.id)}
             >
               ×
@@ -688,10 +738,13 @@ export function PythonEditor({
       <div
         className={styles.statusBar}
         role="status"
-        aria-label="Editor status"
+        aria-label={t('Editor status')}
       >
         <span>
-          Ln {cursor.line}, Col {cursor.column}
+          {t('Ln {{line}}, Col {{column}}', {
+            line: cursor.line,
+            column: cursor.column,
+          })}
         </span>
         <span>{pine ? 'Pine Script v6' : rust ? 'Rust' : 'Python'}</span>
         <span data-testid="save-state">{saveState}</span>
@@ -700,8 +753,9 @@ export function PythonEditor({
         )}
         <span>{chartState}</span>
         <span className={styles.notice}>
-          Ctrl/Cmd+S save · Ctrl/Cmd+Enter run and update on chart · Ctrl/Cmd+/
-          comment · Ctrl/Cmd+B outline
+          {t(
+            'Ctrl/Cmd+S save · Ctrl/Cmd+Enter run and update on chart · Ctrl/Cmd+/ comment · Ctrl/Cmd+B outline'
+          )}
         </span>
       </div>
       {tab.diagnostics.length > 0 && (
@@ -795,7 +849,7 @@ export function PythonEditor({
           targets={targets}
         />
       )}
-      {busy && <p role="status">Working…</p>}
+      {busy && <p role="status">{t('Working…')}</p>}
       {message && <p role="status">{message}</p>}
       {failure && <p role="alert">{failure}</p>}
       {result && <ScriptRunReportPanel kind={kind} result={result} />}

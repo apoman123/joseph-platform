@@ -25,6 +25,7 @@ import type {
   ScriptResult,
 } from '@joseph/contracts';
 import type {StudyAlertRequest} from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import {shownOnInterval, type StudyState} from '@joseph/terminal-shell';
 import {
   Bell,
@@ -39,6 +40,7 @@ import {
   X,
 } from 'lucide-react';
 import {useEffect, useRef, useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 import {
   hasBackground,
@@ -527,8 +529,11 @@ export function useStudyRuns(
     const failures: Record<string, string> = {};
     const studies = (JSON.parse(fingerprint) as RunRow[]).filter(row => {
       if (!isLegacyPlaceholder(row)) return true;
-      failures[row.study_id] =
-        `Plugin script "${row.name}" is not installed on the market engine`;
+      failures[row.study_id] = translate(
+        'Plugin script "{{name}}" is not installed on the market engine',
+        'shell',
+        {name: row.name}
+      );
       return false;
     });
     if (studies.length === 0) {
@@ -620,13 +625,15 @@ export function useStudyRuns(
         try {
           if (entry.result) apply(row, entry.result);
           else {
-            const message = entry.error ?? 'Study failed';
+            const message = entry.error ?? translate('Study failed');
             failures[row.study_id] = message;
             fail(row, message, entry.diagnostics ?? []);
           }
         } catch (failure) {
           failures[row.study_id] =
-            failure instanceof Error ? failure.message : 'Study failed';
+            failure instanceof Error
+              ? failure.message
+              : translate('Study failed');
         }
         setErrors({...failures});
         port.invalidate();
@@ -640,7 +647,9 @@ export function useStudyRuns(
         for (const [index, row] of group.entries()) {
           if (completed.has(index)) continue;
           failures[row.study_id] =
-            failure instanceof Error ? failure.message : 'Study failed';
+            failure instanceof Error
+              ? failure.message
+              : translate('Study failed');
         }
       }
     };
@@ -704,6 +713,7 @@ function LegendError({
   testId: string;
   onLogs: () => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const runtimeError = issue !== undefined && isRuntimeError(issue);
   const where = issue?.diagnostics.find(item => item.line > 0);
   return (
@@ -716,7 +726,13 @@ function LegendError({
       <span>
         <CircleAlert size={13} aria-hidden="true" />{' '}
         {runtimeError
-          ? `${name}: runtime error${where ? ` at line ${where.line}` : ''}: ${where?.message ?? error}`
+          ? where
+            ? t('{{name}}: runtime error at line {{line}}: {{message}}', {
+                name,
+                line: where.line,
+                message: where.message ?? error,
+              })
+            : t('{{name}}: runtime error: {{message}}', {name, message: error})
           : `${name}: ${error}`}
       </span>
       {runtimeError && (
@@ -725,7 +741,7 @@ function LegendError({
           className="j-btn j-btn--ghost j-btn--sm"
           onClick={onLogs}
         >
-          Logs
+          {t('Logs')}
         </button>
       )}
     </div>
@@ -850,6 +866,7 @@ export function StudyLegend({
   scaleLeft?: boolean;
 }): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const workspace = useStore(runtime.workspace);
   const collapsed = legendCollapsed(workspace.panels, chart.chart_id);
   const [moreFor, setMoreFor] = useState<string | null>(null);
@@ -867,18 +884,20 @@ export function StudyLegend({
     .some(c => c.id === 'alert.create');
   const readSource = (study: StudyState, name: string) => {
     if (catalogEntry(catalog, study) || study.version === 0) {
-      setSource({name, text: 'Loading source…'});
+      setSource({name, text: t('Loading source…')});
       void runtime.clients.studies.catalogScript(study.script_id).then(
         script =>
           void setSource({
             name,
-            text: script.source ?? 'Source unavailable for this plugin',
+            text: script.source ?? t('Source unavailable for this plugin'),
           }),
         failure =>
           void setSource({
             name,
             text:
-              failure instanceof Error ? failure.message : 'Source unavailable',
+              failure instanceof Error
+                ? failure.message
+                : t('Source unavailable'),
           })
       );
       return;
@@ -893,7 +912,7 @@ export function StudyLegend({
         className={`${styles.legend} ${scaleLeft ? styles.legendScaleLeft : ''}`}
         role="region"
         tabIndex={0}
-        aria-label="Active indicators"
+        aria-label={t('Active indicators')}
         data-drawing-active={drawingTool !== null}
         data-testid="study-legend"
         data-collapsed={collapsed}
@@ -903,13 +922,17 @@ export function StudyLegend({
             type="button"
             className={`j-btn j-btn--ghost j-btn--icon j-btn--sm ${styles.legendFold}`}
             aria-label={
-              collapsed ? 'Show indicator legend' : 'Hide indicator legend'
+              collapsed
+                ? t('Show indicator legend')
+                : t('Hide indicator legend')
             }
             aria-expanded={!collapsed}
             title={
               collapsed
-                ? `Show ${chart.studies.length} indicators`
-                : 'Fold the indicator legend'
+                ? t('Show {{count}} indicators', {
+                    count: chart.studies.length,
+                  })
+                : t('Fold the indicator legend')
             }
             data-testid="legend-collapse"
             onClick={() => {
@@ -960,7 +983,7 @@ export function StudyLegend({
                 <div
                   className={`${styles.legendRow} ${study.visible && shown ? '' : styles.hidden}`}
                   data-testid={`legend-${study.study_id}`}
-                  title={shown ? undefined : 'Hidden on this interval'}
+                  title={shown ? undefined : t('Hidden on this interval')}
                 >
                   <span>
                     {name}
@@ -988,8 +1011,8 @@ export function StudyLegend({
                     <button
                       type="button"
                       className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                      aria-label={`Add alert on ${name}`}
-                      title="Add alert on this indicator"
+                      aria-label={t('Add alert on {{name}}', {name})}
+                      title={t('Add alert on this indicator')}
                       data-testid={`indicator-alert-${study.study_id}`}
                       onClick={() =>
                         void runtime.events.emit(
@@ -1009,7 +1032,7 @@ export function StudyLegend({
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={`${name} settings`}
+                    aria-label={t('{{name}} settings', {name})}
                     data-testid={`indicator-settings-${study.study_id}`}
                     onClick={() =>
                       void runtime.indicatorSettings.set({
@@ -1023,16 +1046,16 @@ export function StudyLegend({
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={`${name} source`}
+                    aria-label={t('{{name}} source', {name})}
                     disabled={sourceOff}
                     title={
                       owned
-                        ? 'Edit source'
+                        ? t('Edit source')
                         : runtime.clients.demo
-                          ? 'Connect a backend to read public Python source'
+                          ? t('Connect a backend to read public Python source')
                           : sourceOff
-                            ? 'Source unavailable for this plugin'
-                            : 'Open public source'
+                            ? t('Source unavailable for this plugin')
+                            : t('Open public source')
                     }
                     onClick={() => void readSource(study, name)}
                   >
@@ -1041,7 +1064,11 @@ export function StudyLegend({
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={`${study.visible ? 'Hide' : 'Show'} ${name}`}
+                    aria-label={
+                      study.visible
+                        ? t('Hide {{name}}', {name})
+                        : t('Show {{name}}', {name})
+                    }
                     onClick={() =>
                       void runtime.dispatch({
                         type: 'updateStudy',
@@ -1060,7 +1087,7 @@ export function StudyLegend({
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={`Remove ${name}`}
+                    aria-label={t('Remove {{name}}', {name})}
                     onClick={() =>
                       void runtime.dispatch({
                         type: 'removeStudy',
@@ -1074,7 +1101,7 @@ export function StudyLegend({
                   <button
                     type="button"
                     className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-                    aria-label={`More actions for ${name}`}
+                    aria-label={t('More actions for {{name}}', {name})}
                     aria-haspopup="menu"
                     aria-expanded={moreFor === study.study_id}
                     data-testid={`legend-more-${study.study_id}`}
@@ -1091,7 +1118,7 @@ export function StudyLegend({
                   <div
                     className={`j-menu ${styles.legendMenu}`}
                     role="menu"
-                    aria-label={`${name} actions`}
+                    aria-label={t('{{name}} actions', {name})}
                   >
                     <button
                       type="button"
@@ -1108,7 +1135,7 @@ export function StudyLegend({
                         setMoreFor(null);
                       }}
                     >
-                      Move up
+                      {t('Move up')}
                     </button>
                     <button
                       type="button"
@@ -1125,7 +1152,7 @@ export function StudyLegend({
                         setMoreFor(null);
                       }}
                     >
-                      Move down
+                      {t('Move down')}
                     </button>
                     <button
                       type="button"
@@ -1136,7 +1163,7 @@ export function StudyLegend({
                         setMoreFor(null);
                       }}
                     >
-                      Object tree
+                      {t('Object tree')}
                     </button>
                   </div>
                 )}
@@ -1169,18 +1196,20 @@ export function StudyLegend({
               .join(', ')}
             onClick={() => void openObjectTree(runtime)}
           >
-            {chart.studies.length - MAX_LEGEND_ROWS} more
+            {t('{{count}} more', {
+              count: chart.studies.length - MAX_LEGEND_ROWS,
+            })}
           </button>
         )}
       </div>
       {source && (
         <ScriptDialog
-          title={`${source.name} source`}
+          title={t('{{name}} source', {name: source.name})}
           onClose={() => void setSource(null)}
         >
           <textarea
             className={styles.source}
-            aria-label="Public indicator source"
+            aria-label={t('Public indicator source')}
             value={source.text}
             readOnly
           />

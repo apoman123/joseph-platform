@@ -27,6 +27,7 @@ import {
   type ScriptVersion,
   type StudyState,
 } from '@joseph/contracts';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 import type {ScriptLanguage} from './editor/code-editor';
 import {attachPython, type PythonState} from './python-state';
@@ -86,13 +87,14 @@ export function ScriptEditorToolbar({
   state,
   update,
 }: ScriptEditorToolbarProps): ReactElement {
+  const {t} = useTranslation('shell');
   return (
     <div className={styles.toolbar}>
       <label>
-        Language{' '}
+        {t('Language')}{' '}
         <select
           className="j-select"
-          aria-label="New script language"
+          aria-label={t('New script language')}
           value={newLanguage}
           onChange={event =>
             void setNewLanguage(
@@ -117,22 +119,22 @@ export function ScriptEditorToolbar({
           disabled={busy || (newLanguage === 'rust' && role === 'library')}
           title={
             newLanguage === 'rust' && role === 'library'
-              ? 'Rust scripts have no library role'
+              ? t('Rust scripts have no library role')
               : undefined
           }
           onClick={() => void fresh(role, newLanguage)}
         >
-          New {role}
+          {t('New {{role}}', {role})}
         </button>
       ))}
       <button
         type="button"
         className="j-btn"
         disabled={busy || importing}
-        title="Import .pine files (or drop them on the editor)"
+        title={t('Import .pine files (or drop them on the editor)')}
         onClick={() => pineFiles.current?.click()}
       >
-        Import .pine
+        {t('Import .pine')}
       </button>
       <input
         ref={pineFiles}
@@ -140,12 +142,12 @@ export function ScriptEditorToolbar({
         accept=".pine"
         multiple
         hidden
-        aria-label="Pine files to import"
+        aria-label={t('Pine files to import')}
         data-testid="pine-import-input"
         onChange={event => void importFiles(event.target.files)}
       />
       <label>
-        My scripts{' '}
+        {t('My scripts')}{' '}
         <select
           className="j-select"
           value={saved?.script_id ?? ''}
@@ -156,7 +158,7 @@ export function ScriptEditorToolbar({
             if (row) adopt(row);
           }}
         >
-          <option value="">Unsaved source</option>
+          <option value="">{t('Unsaved source')}</option>
           {catalog?.scripts.map(row => (
             <option key={row.script_id} value={row.script_id}>
               {row.name} · {row.kind} · v{row.version}
@@ -178,13 +180,13 @@ export function ScriptEditorToolbar({
             })
           }
         >
-          Load more scripts
+          {t('Load more scripts')}
         </button>
       )}
       {saved && (
         <>
           <label>
-            Version{' '}
+            {t('Version')}{' '}
             <input
               className="j-input"
               type="number"
@@ -207,7 +209,7 @@ export function ScriptEditorToolbar({
               )
             }
           >
-            Load version
+            {t('Load version')}
           </button>
         </>
       )}
@@ -293,6 +295,7 @@ export function ScriptActionBar({
   update,
   visual,
 }: ScriptActionBarProps): ReactElement {
+  const {t} = useTranslation('shell');
   return (
     <div className={styles.toolbar}>
       <button
@@ -306,12 +309,12 @@ export function ScriptActionBar({
               ...(pine ? {check: 'ok' as const} : {}),
             });
             setMessage(
-              'Source and dependency pins are valid. No code was executed.'
+              t('Source and dependency pins are valid. No code was executed.')
             );
           })
         }
       >
-        Validate
+        {t('Validate')}
       </button>
       <button
         className="j-btn"
@@ -323,7 +326,7 @@ export function ScriptActionBar({
           })
         }
       >
-        Save version
+        {t('Save version')}
       </button>
       {saved && (
         <button
@@ -337,7 +340,7 @@ export function ScriptActionBar({
             })
           }
         >
-          Archive source
+          {t('Archive source')}
         </button>
       )}
       {visual && (
@@ -357,7 +360,9 @@ export function ScriptActionBar({
               })
             }
           >
-            {kind === 'strategy' ? 'Run backtest' : 'Preview on closed bars'}
+            {kind === 'strategy'
+              ? t('Run backtest')
+              : t('Preview on closed bars')}
           </button>
           <button
             className="j-btn"
@@ -373,13 +378,17 @@ export function ScriptActionBar({
                 attachPython(runtime, chart, version);
                 setMessage(
                   onChart
-                    ? `Updated the chart's study to v${version.version}.`
-                    : 'Pinned source added to this chart. New closed bars refresh the study.'
+                    ? t("Updated the chart's study to v{{version}}.", {
+                        version: version.version,
+                      })
+                    : t(
+                        'Pinned source added to this chart. New closed bars refresh the study.'
+                      )
                 );
               })
             }
           >
-            {onChart ? 'Update on chart' : 'Add to chart'}
+            {onChart ? t('Update on chart') : t('Add to chart')}
           </button>
         </>
       )}

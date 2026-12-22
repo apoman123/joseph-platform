@@ -31,6 +31,7 @@ import {
   REPLAY_SPEEDS,
   type ReplayState,
 } from '@joseph/terminal-shell';
+import {translate} from '@joseph/i18n';
 import {
   createElement,
   useCallback,
@@ -39,6 +40,7 @@ import {
   useState,
   type ReactElement,
 } from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 import {useStore, type WebFeature} from './react-bindings';
 import {shellManifest} from '../features/shell/manifest';
@@ -592,7 +594,7 @@ function browserControl(
   if (!state) {
     state = createStore({
       enabled: false,
-      status: 'Browser control off',
+      status: translate('Browser control off'),
       error: null as string | null,
     });
     browserControls.set(runtime, state);
@@ -619,7 +621,7 @@ function connectBrowserControl(
   let heartbeat: ReturnType<typeof setInterval>;
   const connect = () => {
     socket = new WebSocket(`${runtime.config.marketWsUrl}/v1/terminal/control`);
-    setStatus('Connecting browser control…');
+    setStatus(translate('Connecting browser control…'));
     socket.onopen = () =>
       void socket.send(
         JSON.stringify({token: runtime.sessionTokens.current('market')})
@@ -632,7 +634,11 @@ function connectBrowserControl(
         });
         if (message.length < 2000000) socket.send(message);
         else {
-          setStatus('Workspace exceeds the 2 MB browser control context limit');
+          setStatus(
+            translate(
+              'Workspace exceeds the 2 MB browser control context limit'
+            )
+          );
         }
       }
     };
@@ -644,7 +650,9 @@ function connectBrowserControl(
         >;
         if (message.type === 'connected') {
           setStatus(
-            `Browser control connected · ${String(message.session_id)}`
+            translate('Browser control connected · {{session}}', 'shell', {
+              session: String(message.session_id),
+            })
           );
           publish();
           heartbeat = setInterval(publish, 20000);
@@ -705,7 +713,7 @@ function connectBrowserControl(
     socket.onclose = () => {
       clearInterval(heartbeat);
       if (!disposed) {
-        setStatus('Browser control disconnected; reconnecting…');
+        setStatus(translate('Browser control disconnected; reconnecting…'));
         retry = setTimeout(connect, 3000);
       }
     };
@@ -729,6 +737,7 @@ export function McpControl({
 }: {
   runtime: TerminalRuntime;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const http = useMemo(
     () =>
       new HttpTransport({
@@ -771,23 +780,24 @@ export function McpControl({
     }
   }, [runtime, load]);
   return (
-    <section className={styles.editor} aria-label="MCP settings">
+    <section className={styles.editor} aria-label={t('MCP settings')}>
       <h2>Model Context Protocol</h2>
       <p>
-        The MCP endpoint starts with the market server. This resource uses
-        explicit bearer grants. Configure your MCP client with the endpoint and
-        token below.
+        {t(
+          'The MCP endpoint starts with the market server. This resource uses explicit bearer grants. Configure your MCP client with the endpoint and token below.'
+        )}
       </p>
       {runtime.config.demo ? (
-        <p>Connect the market engine to configure MCP.</p>
+        <p>{t('Connect the market engine to configure MCP.')}</p>
       ) : (
         <>
           <p>
-            Endpoint: <code>{url || `${runtime.config.marketApiUrl}/mcp`}</code>
+            {t('Endpoint')}:{' '}
+            <code>{url || `${runtime.config.marketApiUrl}/mcp`}</code>
           </p>
           <div className={styles.toolbar}>
             <label>
-              Name
+              {t('Name')}
               <input
                 className="j-input"
                 value={name}
@@ -803,7 +813,7 @@ export function McpControl({
                   if (!event.target.checked) setTrade(false);
                 }}
               />
-              Allow writes
+              {t('Allow writes')}
             </label>
             <label className="j-check">
               <input
@@ -812,7 +822,9 @@ export function McpControl({
                 disabled={!write}
                 onChange={event => void setTrade(event.target.checked)}
               />
-              Allow trading (existing account and LIVE consent gates apply)
+              {t(
+                'Allow trading (existing account and LIVE consent gates apply)'
+              )}
             </label>
             <button
               className="j-btn"
@@ -833,15 +845,15 @@ export function McpControl({
                   );
               }}
             >
-              Create MCP connection
+              {t('Create MCP connection')}
             </button>
           </div>
           {token && (
             <label className={styles.field}>
-              One-time MCP token
+              {t('One-time MCP token')}
               <textarea className="j-input" readOnly value={token} />
               <button className="j-btn" onClick={() => void setToken(null)}>
-                Hide token
+                {t('Hide token')}
               </button>
             </label>
           )}
@@ -849,7 +861,7 @@ export function McpControl({
             <div key={row.connection_id} className={styles.row}>
               <span>
                 {row.name} · {row.scopes.join(', ')} ·{' '}
-                {row.revoked ? 'Revoked' : 'Active'}
+                {row.revoked ? t('Revoked') : t('Active')}
               </span>
               <button
                 className="j-btn"
@@ -863,7 +875,7 @@ export function McpControl({
                     .then(load, failure => void setError(String(failure)))
                 }
               >
-                Revoke
+                {t('Revoke')}
               </button>
             </div>
           ))}
@@ -873,17 +885,16 @@ export function McpControl({
               checked={enabled}
               onChange={event => {
                 setEnabled(event.target.checked);
-                if (!event.target.checked) setStatus('Browser control off');
+                if (!event.target.checked) setStatus(t('Browser control off'));
               }}
             />
-            Enable MCP browser control for this window
+            {t('Enable MCP browser control for this window')}
           </label>
           <p role="status">{status}</p>
           <p className={styles.notice}>
-            Turning this off or closing the window disconnects browser control.
-            Backend data, scripts, alerts and trading API tools remain available
-            under their connection grants. Browser gestures such as clipboard,
-            pop-outs and permission dialogs require direct user interaction.
+            {t(
+              'Turning this off or closing the window disconnects browser control. Backend data, scripts, alerts and trading API tools remain available under their connection grants. Browser gestures such as clipboard, pop-outs and permission dialogs require direct user interaction.'
+            )}
           </p>
         </>
       )}
@@ -945,7 +956,7 @@ export function mcpFeature(runtime: TerminalRuntime): WebFeature {
         removePanel();
         control.set({
           enabled: false,
-          status: 'Browser control off',
+          status: translate('Browser control off'),
           error: null,
         });
       };

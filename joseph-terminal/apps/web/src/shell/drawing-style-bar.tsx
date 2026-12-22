@@ -58,6 +58,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {useEffect, useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 import {sessionBreakTimeZone} from './chart-pane-hooks';
 import {
@@ -112,22 +113,23 @@ function Swatches({
   disabled: boolean;
   onPick: (color: string) => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   return (
-    <div className="style-bar__swatches" role="group" aria-label="Color">
+    <div className="style-bar__swatches" role="group" aria-label={t('Color')}>
       {SWATCHES.map(swatch => (
         <button
           key={swatch}
           type="button"
           className="style-bar__swatch"
           style={{background: swatch}}
-          aria-label={`Color ${swatch}`}
+          aria-label={t('Color {{swatch}}', {swatch})}
           aria-pressed={color.toLowerCase() === swatch}
           disabled={disabled}
           onClick={() => void onPick(swatch)}
         />
       ))}
-      <label className="style-bar__custom" title="Custom color">
-        <span className="sr-only">Custom color</span>
+      <label className="style-bar__custom" title={t('Custom color')}>
+        <span className="sr-only">{t('Custom color')}</span>
         <input
           type="color"
           value={color.slice(0, 7)}
@@ -156,6 +158,7 @@ function GroupBar({
   store: DrawingStore;
   ids: readonly string[];
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const docs = ids
     .map(id => store.find(id))
     .filter((doc): doc is DrawingDocument => doc !== undefined);
@@ -165,12 +168,12 @@ function GroupBar({
     <div
       className="style-bar"
       role="toolbar"
-      aria-label={`Style of ${docs.length} drawings`}
+      aria-label={t('Style of {{count}} drawings', {count: docs.length})}
       data-testid="drawing-group-bar"
       onPointerDown={event => void event.stopPropagation()}
     >
       <span className="style-bar__name" data-testid="drawing-group-count">
-        {docs.length} drawings
+        {t('{{count}} drawings', {count: docs.length})}
       </span>
       <Swatches
         color={docs.at(-1)?.style.color ?? SWATCHES[0] ?? '#e66fd2'}
@@ -184,7 +187,7 @@ function GroupBar({
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-        aria-label={allLocked ? 'Unlock drawings' : 'Lock drawings'}
+        aria-label={allLocked ? t('Unlock drawings') : t('Lock drawings')}
         aria-pressed={allLocked}
         data-testid="group-lock"
         onClick={() => {
@@ -201,7 +204,7 @@ function GroupBar({
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-        aria-label="Delete drawings"
+        aria-label={t('Delete drawings')}
         data-testid="group-delete"
         disabled={allLocked || runtime.drawing.lockAll.get()}
         onClick={() => {
@@ -225,6 +228,7 @@ function GroupBar({
  */
 export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const selection = useStore(runtime.drawing.selection);
   useStore(runtime.drawing.revision);
   const lockAll = useStore(runtime.drawing.lockAll);
@@ -274,7 +278,11 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
   const bump = () => void runtime.drawing.revision.update(n => n + 1);
   const refused = (what: string) =>
     void runtime.notifier.notify(
-      `Unlock the drawing to change its ${what}.`,
+      what === 'inputs'
+        ? t('Unlock the drawing to change its inputs.')
+        : what === 'price'
+          ? t('Unlock the drawing to change its price.')
+          : t('Unlock the drawing to change its style.'),
       'warning'
     );
   const restyle = (patch: Partial<DrawingStyle>) => {
@@ -325,7 +333,7 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
     (!options.secondColor ||
       style.fill_color?.toLowerCase() === fillFor(style.color).toLowerCase());
   const locked = doc.locked || lockAll;
-  const name = tool?.manifest.displayName ?? 'Unsupported drawing';
+  const name = tool?.manifest.displayName ?? t('Unsupported drawing');
   const restricted = !showsEveryInterval(doc.intervals);
   const isDefault =
     JSON.stringify(runtime.drawing.templates.defaultFor(doc.tool_id)) ===
@@ -336,7 +344,7 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
     <div
       className="style-bar"
       role="toolbar"
-      aria-label={`Style of ${name}`}
+      aria-label={t('Style of {{name}}', {name})}
       data-testid="drawing-style-bar"
       onPointerDown={event => void event.stopPropagation()}
     >
@@ -368,8 +376,8 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-        aria-label="Drawing settings"
-        title="Drawing settings"
+        aria-label={t('Drawing settings')}
+        title={t('Drawing settings')}
         data-testid="drawing-settings"
         onClick={() => void setSettings('Style')}
       >
@@ -379,8 +387,8 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
         <button
           type="button"
           className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-          aria-label="Advanced drawing settings"
-          title="Advanced settings (tables, images, every tool property)"
+          aria-label={t('Advanced drawing settings')}
+          title={t('Advanced settings (tables, images, every tool property)')}
           disabled={locked}
           onClick={() => void setAdvanced(true)}
         >
@@ -400,11 +408,11 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
         }
       />
       {options.secondColor && (
-        <label className="style-bar__custom" title="Second colour (fill)">
-          <span className="sr-only">Second colour</span>
+        <label className="style-bar__custom" title={t('Second colour (fill)')}>
+          <span className="sr-only">{t('Second colour')}</span>
           <input
             type="color"
-            aria-label="Second colour"
+            aria-label={t('Second colour')}
             value={values.secondColor ?? style.color.slice(0, 7)}
             disabled={locked}
             onChange={event =>
@@ -414,10 +422,10 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
         </label>
       )}
       <label className="style-bar__field">
-        <span className="sr-only">Line width</span>
+        <span className="sr-only">{t('Line width')}</span>
         <select
           className="j-select"
-          aria-label="Line width"
+          aria-label={t('Line width')}
           value={style.line_width}
           disabled={locked}
           onChange={event =>
@@ -432,10 +440,10 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
         </select>
       </label>
       <label className="style-bar__field">
-        <span className="sr-only">Line style</span>
+        <span className="sr-only">{t('Line style')}</span>
         <select
           className="j-select"
-          aria-label="Line style"
+          aria-label={t('Line style')}
           value={style.line_style}
           disabled={locked}
           // The options below are exactly the line styles.
@@ -445,14 +453,14 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
             })
           }
         >
-          <option value="solid">Solid</option>
-          <option value="dashed">Dashed</option>
-          <option value="dotted">Dotted</option>
+          <option value="solid">{t('Solid')}</option>
+          <option value="dashed">{t('Dashed')}</option>
+          <option value="dotted">{t('Dotted')}</option>
         </select>
       </label>
       {options.inlinePrice && (
         <PriceField
-          label="Price"
+          label={t('Price')}
           value={price}
           tickSize={tickSize}
           disabled={locked}
@@ -468,7 +476,7 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
         <span
           className="style-bar__inputs"
           role="group"
-          aria-label="Inputs"
+          aria-label={t('Inputs')}
           data-testid="drawing-inputs"
         >
           {tool.inputs.map(input =>
@@ -517,7 +525,7 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
               })
             }
           />
-          Fill
+          {t('Fill')}
         </label>
       )}
       {!options.secondColor && style.fill_color !== undefined && (
@@ -532,7 +540,7 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
               })
             }
           />
-          Fill
+          {t('Fill')}
         </label>
       )}
       {(options.extend || style.extend_left !== undefined) && (
@@ -545,7 +553,7 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
               void setOption({extendLeft: event.target.checked})
             }
           />
-          Extend left
+          {t('Extend left')}
         </label>
       )}
       {(options.extend || style.extend_right !== undefined) && (
@@ -558,7 +566,7 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
               void setOption({extendRight: event.target.checked})
             }
           />
-          Extend right
+          {t('Extend right')}
         </label>
       )}
       {options.stats && (
@@ -570,7 +578,7 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
             data-testid="drawing-stats"
             onChange={event => void setOption({stats: event.target.checked})}
           />
-          {options.position ? 'Always show stats' : 'Stats'}
+          {options.position ? t('Always show stats') : t('Stats')}
         </label>
       )}
       {options.priceLabels && (
@@ -583,13 +591,13 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
               void setOption({priceLabels: event.target.checked})
             }
           />
-          Price labels
+          {t('Price labels')}
         </label>
       )}
       {options.text && (
         <input
           className="j-input style-bar__text"
-          aria-label="Drawing text"
+          aria-label={t('Drawing text')}
           value={text}
           maxLength={2000}
           disabled={locked}
@@ -612,8 +620,10 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-        aria-label="Use for new drawings"
-        title={`Use this look for new ${name.toLowerCase()} drawings`}
+        aria-label={t('Use for new drawings')}
+        title={t('Use this look for new {{name}} drawings', {
+          name: name.toLowerCase(),
+        })}
         aria-pressed={isDefault}
         data-testid="drawing-default-star"
         onClick={() => {
@@ -622,7 +632,9 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
             lookOfDrawing(doc, false)
           );
           runtime.notifier.notify(
-            `New ${name.toLowerCase()} drawings use this look.`,
+            t('New {{name}} drawings use this look.', {
+              name: name.toLowerCase(),
+            }),
             'info'
           );
           bump();
@@ -638,8 +650,8 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
         <button
           type="button"
           className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-          aria-label="Templates"
-          title="Templates"
+          aria-label={t('Templates')}
+          title={t('Templates')}
           aria-haspopup="menu"
           aria-expanded={templates}
           data-testid="drawing-templates"
@@ -669,8 +681,10 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-        aria-label="Visibility on intervals"
-        title={`Visibility on intervals: ${describeIntervals(doc.intervals)}`}
+        aria-label={t('Visibility on intervals')}
+        title={t('Visibility on intervals: {{summary}}', {
+          summary: describeIntervals(doc.intervals),
+        })}
         aria-pressed={restricted}
         data-testid="drawing-visibility"
         onClick={() => void setSettings('Visibility')}
@@ -681,8 +695,8 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-        aria-label="Bring to front"
-        title="Bring to front"
+        aria-label={t('Bring to front')}
+        title={t('Bring to front')}
         onClick={() => void move('front')}
       >
         <ArrowUpToLine size={14} aria-hidden="true" />
@@ -690,8 +704,8 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-        aria-label="Send to back"
-        title="Send to back"
+        aria-label={t('Send to back')}
+        title={t('Send to back')}
         onClick={() => void move('back')}
       >
         <ArrowDownToLine size={14} aria-hidden="true" />
@@ -699,7 +713,7 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-        aria-label={doc.locked ? 'Unlock drawing' : 'Lock drawing'}
+        aria-label={doc.locked ? t('Unlock drawing') : t('Lock drawing')}
         aria-pressed={doc.locked}
         data-testid="style-lock"
         onClick={() => {
@@ -716,7 +730,7 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-        aria-label="Hide drawing"
+        aria-label={t('Hide drawing')}
         onClick={() => {
           setDrawingFlags(store, doc.drawing_id, {visible: false}, now());
           runtime.drawing.selection.set(null);
@@ -728,7 +742,7 @@ export function DrawingStyleBar({chartId}: StyleBarProps): ReactElement | null {
       <button
         type="button"
         className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-        aria-label="Delete drawing"
+        aria-label={t('Delete drawing')}
         disabled={locked}
         onClick={() => {
           if (store.remove(doc.drawing_id)) {

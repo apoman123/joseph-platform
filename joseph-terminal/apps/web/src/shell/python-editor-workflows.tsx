@@ -21,6 +21,7 @@ import {
   type ScriptVersion,
   type Venue,
 } from '@joseph/contracts';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 import {type PythonState} from './python-state';
 import {object} from './python-editor-model';
@@ -92,12 +93,13 @@ export function ScriptMarketFilterPanel({
   setScan,
   state,
 }: ScriptMarketFilterPanelProps): ReactElement {
+  const {t} = useTranslation('shell');
   return (
     <fieldset>
-      <legend>Market filter</legend>
+      <legend>{t('Market filter')}</legend>
       <div className={styles.toolbar}>
         <label>
-          Market
+          {t('Market')}
           <select
             className="j-select"
             value={market}
@@ -123,7 +125,7 @@ export function ScriptMarketFilterPanel({
           </select>
         </label>
         <label>
-          Category
+          {t('Category')}
           <select
             className="j-select"
             value={marketType}
@@ -137,7 +139,7 @@ export function ScriptMarketFilterPanel({
           </select>
         </label>
         <label>
-          Maximum symbols
+          {t('Maximum symbols')}
           <input
             className="j-input"
             type="number"
@@ -148,7 +150,7 @@ export function ScriptMarketFilterPanel({
           />
         </label>
         <label>
-          History bars (0 = snapshots)
+          {t('History bars (0 = snapshots)')}
           <input
             className="j-input"
             type="number"
@@ -182,7 +184,7 @@ export function ScriptMarketFilterPanel({
             })
           }
         >
-          Scan market
+          {t('Scan market')}
         </button>
         {scan && ['pending', 'running'].includes(scan.status) && (
           <button
@@ -194,16 +196,25 @@ export function ScriptMarketFilterPanel({
               )
             }
           >
-            Cancel scan
+            {t('Cancel scan')}
           </button>
         )}
       </div>
       {scan && (
         <>
           <p role="status">
-            {scan.status} · {scan.scanned}/{scan.total} evaluated ·{' '}
-            {scan.universe_count} eligible · {(scan.matches ?? []).length}{' '}
-            matches · {(scan.errors ?? []).length} errors {scan.error}
+            {t(
+              '{{status}} · {{scanned}}/{{total}} evaluated · {{universe}} eligible · {{matches}} matches · {{errors}} errors {{error}}',
+              {
+                status: scan.status,
+                scanned: scan.scanned,
+                total: scan.total,
+                universe: scan.universe_count,
+                matches: (scan.matches ?? []).length,
+                errors: (scan.errors ?? []).length,
+                error: scan.error ?? '',
+              }
+            )}
           </p>
           <div className={styles.toolbar}>
             {(scan.matches ?? []).map((match, index) => (
@@ -225,7 +236,7 @@ export function ScriptMarketFilterPanel({
             ))}
           </div>
           <details>
-            <summary>Per-symbol errors</summary>
+            <summary>{t('Per-symbol errors')}</summary>
             <pre>{JSON.stringify(scan.errors, null, 2)}</pre>
           </details>
         </>
@@ -285,13 +296,14 @@ export function ScriptAlertsPanel({
   subscriptions,
   targets,
 }: ScriptAlertsPanelProps): ReactElement {
+  const {t} = useTranslation('shell');
   return (
     <fieldset>
-      <legend>Live alerts on this script</legend>
+      <legend>{t('Live alerts on this script')}</legend>
       <p className={styles.notice}>
-        Enabling pins this saved version and evaluates only future closed bars.
-        Browser/UI is included; select external destinations below. Built-in
-        alert conditions are in the Alert manager.
+        {t(
+          'Enabling pins this saved version and evaluates only future closed bars. Browser/UI is included; select external destinations below. Built-in alert conditions are in the Alert manager.'
+        )}
       </p>
       <div className={styles.toolbar}>
         {subscriptions
@@ -328,11 +340,11 @@ export function ScriptAlertsPanel({
                 enabled: true,
               });
               await load();
-              setMessage('Future-bar Python alert enabled.');
+              setMessage(t('Future-bar Python alert enabled.'));
             })
           }
         >
-          Enable new live alert
+          {t('Enable new live alert')}
         </button>
       </div>
       {alerts
@@ -340,9 +352,18 @@ export function ScriptAlertsPanel({
         .map(job => (
           <div key={job.job_id} className={styles.row}>
             <span>
-              {job.script_id} v{job.version} · {job.instrument_id} {job.tf} ·{' '}
-              {job.enabled ? 'Enabled' : 'Disabled'} · {job.emitted} alerts{' '}
-              {job.last_error}
+              {t(
+                '{{script}} v{{version}} · {{instrument}} {{tf}} · {{state}} · {{count}} alerts {{error}}',
+                {
+                  script: job.script_id,
+                  version: job.version,
+                  instrument: job.instrument_id,
+                  tf: job.tf,
+                  state: job.enabled ? t('Enabled') : t('Disabled'),
+                  count: job.emitted,
+                  error: job.last_error ?? '',
+                }
+              )}
             </span>
             <button
               className="j-btn"
@@ -381,7 +402,7 @@ export function ScriptAlertsPanel({
                 })
               }
             >
-              {job.enabled ? 'Disable' : 'Enable'}
+              {job.enabled ? t('Disable') : t('Enable')}
             </button>
             <button
               className="j-btn"
@@ -393,7 +414,7 @@ export function ScriptAlertsPanel({
                 })
               }
             >
-              Delete alert
+              {t('Delete alert')}
             </button>
           </div>
         ))}

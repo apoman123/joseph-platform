@@ -43,6 +43,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import {useEffect, useRef, useState, type ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
 import {Icon} from './icons';
 import {useStore} from './react-bindings';
 import {useRuntime} from './runtime-context';
@@ -147,6 +148,7 @@ function GroupFlyout({
   onFavorite,
   onPick,
 }: FlyoutProps): ReactElement {
+  const {t} = useTranslation('shell');
   const shortcut = useShortcutLabels();
   const [position, setPosition] = useState<{left: number; top: number} | null>(
     null
@@ -180,8 +182,12 @@ function GroupFlyout({
         ref={trigger}
         type="button"
         className="drawbar__btn"
-        aria-label={`${GROUP_NAMES[group]} drawing tools`}
-        title={`Choose ${GROUP_NAMES[group].toLowerCase()} drawing tool`}
+        aria-label={t('{{group}} drawing tools', {
+          group: t(GROUP_NAMES[group]),
+        })}
+        title={t('Choose {{group}} drawing tool', {
+          group: t(GROUP_NAMES[group]).toLowerCase(),
+        })}
         aria-pressed={activeTool === selectedTool.manifest.id}
         aria-haspopup="menu"
         aria-expanded={position !== null}
@@ -202,7 +208,7 @@ function GroupFlyout({
           ref={panel}
           className="drawbar__flyout j-menu"
           role="menu"
-          aria-label={`${GROUP_NAMES[group]} tools`}
+          aria-label={t('{{group}} tools', {group: t(GROUP_NAMES[group])})}
           style={{left: position.left, top: position.top}}
         >
           {tools.map(tool => (
@@ -231,7 +237,9 @@ function GroupFlyout({
               <button
                 type="button"
                 role="menuitemcheckbox"
-                aria-label={`Favorite ${tool.manifest.displayName}`}
+                aria-label={t('Favorite {{name}}', {
+                  name: tool.manifest.displayName,
+                })}
                 aria-checked={favorites.includes(tool.manifest.id)}
                 className="j-btn j-btn--ghost j-btn--icon"
                 onClick={() => void onFavorite(tool.manifest.id)}
@@ -260,6 +268,7 @@ function GroupFlyout({
  */
 export function DrawingToolbar(): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const shortcut = useShortcutLabels();
   const registered = useTools().filter(tool => !tool.manifest.hidden);
   // With the reference tools installed the toolbar offers them, the
@@ -358,8 +367,8 @@ export function DrawingToolbar(): ReactElement {
       <button
         type="button"
         className="drawbar__btn"
-        aria-label={label}
-        title={withShortcut(label, shortcut(`drawing.tool.${mode}`))}
+        aria-label={t(label)}
+        title={withShortcut(t(label), shortcut(`drawing.tool.${mode}`))}
         aria-pressed={activeTool === mode}
         data-testid={`tool-${mode}`}
         onClick={() => void run(`drawing.tool.${mode}`)}
@@ -373,20 +382,20 @@ export function DrawingToolbar(): ReactElement {
       ?.view_type === 'heatmap'
   ) {
     return (
-      <nav className="drawbar" aria-label="Heatmap controls">
-        <span title="Select a stock tile to open its candle chart">
+      <nav className="drawbar" aria-label={t('Heatmap controls')}>
+        <span title={t('Select a stock tile to open its candle chart')}>
           <LayoutGrid size={18} aria-hidden="true" />
         </span>
       </nav>
     );
   }
   return (
-    <nav className="drawbar" aria-label="Drawing tools">
+    <nav className="drawbar" aria-label={t('Drawing tools')}>
       <button
         type="button"
         className="drawbar__btn"
-        aria-label="Pointer"
-        title="Pointer (Esc)"
+        aria-label={t('Pointer')}
+        title={t('Pointer (Esc)')}
         aria-pressed={activeTool === null}
         onClick={() => void run('drawing.pointer')}
       >
@@ -467,8 +476,8 @@ export function DrawingToolbar(): ReactElement {
       <button
         type="button"
         className="drawbar__btn"
-        aria-label="Undo"
-        title="Undo (Ctrl + Z)"
+        aria-label={t('Undo')}
+        title={t('Undo (Ctrl + Z)')}
         disabled={!store?.canUndo()}
         data-testid="undo"
         onClick={() => void run('drawing.undo')}
@@ -478,8 +487,8 @@ export function DrawingToolbar(): ReactElement {
       <button
         type="button"
         className="drawbar__btn"
-        aria-label="Redo"
-        title="Redo (Ctrl + Shift + Z)"
+        aria-label={t('Redo')}
+        title={t('Redo (Ctrl + Shift + Z)')}
         disabled={!store?.canRedo()}
         data-testid="redo"
         onClick={() => void run('drawing.redo')}
@@ -489,8 +498,10 @@ export function DrawingToolbar(): ReactElement {
       <button
         type="button"
         className="drawbar__btn"
-        aria-label="Magnet snapping to candles"
-        title="Magnet: snap to open, high, low or close (hold Alt to invert)"
+        aria-label={t('Magnet snapping to candles')}
+        title={t(
+          'Magnet: snap to open, high, low or close (hold Alt to invert)'
+        )}
         aria-pressed={magnet}
         onClick={() => void run('drawing.magnet')}
       >
@@ -499,8 +510,8 @@ export function DrawingToolbar(): ReactElement {
       <button
         type="button"
         className="drawbar__btn"
-        aria-label="Stay in drawing mode"
-        title="Stay in drawing mode: keep the tool after each drawing"
+        aria-label={t('Stay in drawing mode')}
+        title={t('Stay in drawing mode: keep the tool after each drawing')}
         aria-pressed={stayInDrawing}
         data-testid="stay-in-drawing"
         onClick={() => void run('drawing.stay-in-drawing.toggle')}
@@ -510,11 +521,11 @@ export function DrawingToolbar(): ReactElement {
       <button
         type="button"
         className="drawbar__btn"
-        aria-label="Lock all drawings"
+        aria-label={t('Lock all drawings')}
         title={
           lockAll
-            ? 'Unlock all drawings (each keeps its own lock)'
-            : 'Lock all drawings'
+            ? t('Unlock all drawings (each keeps its own lock)')
+            : t('Lock all drawings')
         }
         aria-pressed={lockAll}
         data-testid="lock-all"
@@ -529,11 +540,11 @@ export function DrawingToolbar(): ReactElement {
       <button
         type="button"
         className="drawbar__btn"
-        aria-label="Hide all drawings"
+        aria-label={t('Hide all drawings')}
         title={withShortcut(
           hideAll
-            ? 'Show all drawings (each keeps its own visibility)'
-            : 'Hide all drawings',
+            ? t('Show all drawings (each keeps its own visibility)')
+            : t('Hide all drawings'),
           shortcut('drawing.hide-all.toggle')
         )}
         aria-pressed={hideAll}
@@ -550,8 +561,8 @@ export function DrawingToolbar(): ReactElement {
         <button
           type="button"
           className="drawbar__btn"
-          aria-label="Remove drawings"
-          title="Remove drawings"
+          aria-label={t('Remove drawings')}
+          title={t('Remove drawings')}
           aria-haspopup="menu"
           aria-expanded={removeMenu}
           data-testid="remove-drawings"
@@ -567,7 +578,7 @@ export function DrawingToolbar(): ReactElement {
           <div
             className="drawbar__flyout j-menu"
             role="menu"
-            aria-label="Remove"
+            aria-label={t('Remove')}
             style={removePosition}
           >
             <button
@@ -581,8 +592,9 @@ export function DrawingToolbar(): ReactElement {
                 run('drawing.remove-all');
               }}
             >
-              Remove {drawings.length} drawing
-              {drawings.length === 1 ? '' : 's'}
+              {drawings.length === 1
+                ? t('Remove {{count}} drawing', {count: drawings.length})
+                : t('Remove {{count}} drawings', {count: drawings.length})}
             </button>
           </div>
         )}

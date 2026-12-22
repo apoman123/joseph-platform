@@ -19,6 +19,7 @@ import {
   lazy,
 } from 'react';
 import {DEFAULT_KEYMAP, contextBindings} from '@joseph/terminal-shell';
+import {useTranslation} from 'react-i18next';
 import {type JumpRequest} from './editor/code-editor';
 import {
   type EditorCommand,
@@ -82,12 +83,13 @@ export function ScriptWorkbench({
   tab,
   update,
 }: ScriptWorkbenchProps): ReactElement {
+  const {t} = useTranslation('shell');
   return (
     <div className={styles.workbench} data-sidebar={sidebar}>
       {sidebar && (
-        <nav className={styles.outline} aria-label="Outline">
+        <nav className={styles.outline} aria-label={t('Outline')}>
           {outline.length === 0 && (
-            <p className={styles.notice}>No definitions yet.</p>
+            <p className={styles.notice}>{t('No definitions yet.')}</p>
           )}
           {outline.map(entry => (
             <button
@@ -111,7 +113,7 @@ export function ScriptWorkbench({
       )}
       <div className={styles.code}>
         <Suspense
-          fallback={<p className={styles.notice}>Loading the editor…</p>}
+          fallback={<p className={styles.notice}>{t('Loading the editor…')}</p>}
         >
           <CodeEditor
             className={styles.codeHost}
@@ -122,10 +124,10 @@ export function ScriptWorkbench({
             keys={EDITOR_KEYS}
             label={
               tab.language === 'pine'
-                ? 'Pine source'
+                ? t('Pine source')
                 : tab.language === 'rust'
-                  ? 'Rust source'
-                  : 'Python source'
+                  ? t('Rust source')
+                  : t('Python source')
             }
             jump={jump}
             onChange={text => void update({source: text})}

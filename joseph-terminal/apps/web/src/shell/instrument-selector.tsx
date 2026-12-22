@@ -45,6 +45,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import {useTranslation} from 'react-i18next';
 import type {TerminalRuntime} from '../composition/runtime';
 import {
   GROUP_VENUES,
@@ -305,6 +306,7 @@ export function InstrumentSelector({
   searchCommand?: boolean;
 }): ReactElement {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const current = parseInstrumentId(instrumentId);
   const [open, setOpen] = useState(false);
   const [seed, setSeed] = useState({text: '', serial: 0});
@@ -329,7 +331,7 @@ export function InstrumentSelector({
   }, [runtime, searchCommand]);
   return (
     <Popover
-      ariaLabel="Choose instrument"
+      ariaLabel={t('Choose instrument')}
       testId="instrument-selector"
       className="instrument-trigger"
       open={open}
@@ -345,7 +347,7 @@ export function InstrumentSelector({
           <span className="instrument-trigger__venue">
             {VENUE_NAMES[current.venue]}
           </span>
-          <span className="sr-only">, change instrument</span>
+          <span className="sr-only">{t(', change instrument')}</span>
           <ChevronDown size={14} aria-hidden="true" />
         </>
       }
@@ -404,6 +406,7 @@ function InstrumentOption({
   onStar: (instrument: Instrument) => void;
   onHover: () => void;
 }): ReactElement {
+  const {t} = useTranslation('shell');
   const venue = item.key.venue;
   const access = venueAccess(capabilities);
   const group = marketGroupOf(item);
@@ -419,9 +422,9 @@ function InstrumentOption({
   }
   const unit =
     type === 'rate'
-      ? 'Yield, %'
+      ? t('Yield, %')
       : type === 'perp'
-        ? `${item.key.settlement}-settled`
+        ? t('{{settlement}}-settled', {settlement: item.key.settlement})
         : item.key.quote;
   const change = quote?.change ?? null;
   return (
@@ -436,7 +439,10 @@ function InstrumentOption({
       title={
         access.missingCredentials ??
         (access.delay
-          ? `${access.delay}: this deployment receives delayed data for ${VENUE_NAMES[venue]}`
+          ? t(
+              '{{delay}}: this deployment receives delayed data for {{venue}}',
+              {delay: access.delay, venue: VENUE_NAMES[venue]}
+            )
           : item.instrument_id)
       }
       onClick={() => void onPick(item)}
@@ -453,7 +459,10 @@ function InstrumentOption({
           {VENUE_BADGES[venue]}
         </span>
         {showListing && (
-          <span className="j-badge" title={`Listed on ${listing}`}>
+          <span
+            className="j-badge"
+            title={t('Listed on {{listing}}', {listing})}
+          >
             {listing}
           </span>
         )}
@@ -470,7 +479,7 @@ function InstrumentOption({
             className="j-badge j-badge--stale"
             data-testid="instrument-no-credentials"
           >
-            No API key
+            {t('No API key')}
           </span>
         )}
       </span>
@@ -496,8 +505,12 @@ function InstrumentOption({
           data-starred={starred}
           title={
             starred
-              ? `Remove ${item.display_symbol} from the watchlist`
-              : `Add ${item.display_symbol} to the watchlist`
+              ? t('Remove {{symbol}} from the watchlist', {
+                  symbol: item.display_symbol,
+                })
+              : t('Add {{symbol}} to the watchlist', {
+                  symbol: item.display_symbol,
+                })
           }
           data-testid={`instrument-star-${item.instrument_id}`}
           onClick={event => {
@@ -513,7 +526,7 @@ function InstrumentOption({
           />
         </span>
       )}
-      {starred && <span className="sr-only">, in the watchlist</span>}
+      {starred && <span className="sr-only">{t(', in the watchlist')}</span>}
       {names.length > 0 && (
         <span className="instrument-option__name">{names}</span>
       )}
@@ -543,6 +556,7 @@ function InstrumentSearch({
   onPick: (instrument: Instrument) => void;
 }) {
   const runtime = useRuntime();
+  const {t} = useTranslation('shell');
   const listboxId = useId();
   const watchlist = useStore(runtime.activeWatchlist);
   const [venues, setVenues] = useState<Venue[]>([initialVenue]);
@@ -632,7 +646,9 @@ function InstrumentSearch({
             },
             (error: unknown) => {
               failures.push(
-                error instanceof Error ? error.message : 'Source search failed'
+                error instanceof Error
+                  ? error.message
+                  : t('Source search failed')
               );
             }
           )
@@ -640,7 +656,7 @@ function InstrumentSearch({
             completed += 1;
             if (alive && completed === searched.length && ready.size === 0) {
               setHits([]);
-              setError(failures.join('; ') || 'No source answered');
+              setError(failures.join('; ') || t('No source answered'));
             }
           });
       }
@@ -649,6 +665,7 @@ function InstrumentSearch({
       alive = false;
       clearTimeout(timer);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `t` only feeds the failure fallback; a locale change must not re-fetch the search
   }, [runtime, searched, query, prefer]);
   // Name search over the listings of exchange venues, loaded only when a
   // name may be meant (non-Latin text, or few engine matches).
@@ -710,7 +727,7 @@ function InstrumentSearch({
         item => group === 'all' || marketGroupOf(item) === group
       );
       if (own.length > 0) {
-        found.push({key: 'recent', label: 'Recent', items: own});
+        found.push({key: 'recent', label: t('Recent'), items: own});
       }
     }
     const taken = new Set(
@@ -730,7 +747,7 @@ function InstrumentSearch({
       }
     }
     return found;
-  }, [results, group, query, recents, showRecents]);
+  }, [results, group, query, recents, showRecents, t]);
   const rows = useMemo(
     () => sections.flatMap(section => section.items),
     [sections]
@@ -814,7 +831,7 @@ function InstrumentSearch({
       <div
         className="instrument-search__groups"
         role="tablist"
-        aria-label="Market groups"
+        aria-label={t('Market groups')}
       >
         {MARKET_GROUPS.map(g => (
           <button
@@ -840,7 +857,7 @@ function InstrumentSearch({
       </div>
       <div className="instrument-search__row">
         <label className="sr-only" htmlFor="venue-filter">
-          Venue
+          {t('Venue')}
         </label>
         <select
           id="venue-filter"
@@ -849,7 +866,7 @@ function InstrumentSearch({
           // The options are `all` and the venues listed below.
           onChange={e => void setVenue(e.target.value as Venue | 'all')}
         >
-          {!demo && <option value="all">All venues</option>}
+          {!demo && <option value="all">{t('All venues')}</option>}
           {venues.map(v => (
             <option key={v} value={v}>
               {VENUE_NAMES[v]}
@@ -865,8 +882,10 @@ function InstrumentSearch({
         <input
           ref={input}
           className="j-input"
-          placeholder="Symbol, coin or name, e.g. BTC, bitcoin, binance:eth, 台積電"
-          aria-label="Search instruments"
+          placeholder={t(
+            'Symbol, coin or name, e.g. BTC, bitcoin, binance:eth, 台積電'
+          )}
+          aria-label={t('Search instruments')}
           aria-controls={listboxId}
           aria-autocomplete="list"
           aria-activedescendant={
@@ -882,10 +901,9 @@ function InstrumentSearch({
       </div>
       {demo && (
         <p className="j-field__hint">
-          Demo mode lists synthetic instruments on the demo venue: crypto
-          perpetuals, a US stock, a US bond ETF, a TWSE stock, a TPEx bond ETF
-          and the 10-year Treasury yield. Connect a market engine for real
-          venues.
+          {t(
+            'Demo mode lists synthetic instruments on the demo venue: crypto perpetuals, a US stock, a US bond ETF, a TWSE stock, a TPEx bond ETF and the 10-year Treasury yield. Connect a market engine for real venues.'
+          )}
         </p>
       )}
       {error && (
@@ -901,7 +919,7 @@ function InstrumentSearch({
         id={listboxId}
         className="instrument-search__results"
         role="listbox"
-        aria-label="Instruments"
+        aria-label={t('Instruments')}
         tabIndex={0}
       >
         {sections.map(section => (
@@ -909,7 +927,7 @@ function InstrumentSearch({
             key={section.key}
             className="instrument-search__section"
             role="group"
-            aria-label={section.label ?? 'Results'}
+            aria-label={section.label ?? t('Results')}
             data-testid={
               section.label ? `market-section-${section.key}` : undefined
             }
@@ -945,14 +963,17 @@ function InstrumentSearch({
         {results && rows.length === 0 && (
           <p className="j-muted instrument-search__empty">
             {query.trim()
-              ? `No instruments match “${query}”.`
-              : 'No instruments in this group on the connected venues.'}
+              ? t('No instruments match “{{query}}”.', {query})
+              : t('No instruments in this group on the connected venues.')}
           </p>
         )}
       </div>
       <p className="j-field__hint instrument-search__keys">
-        ↑↓ move · Enter opens{canStar ? ' · Shift+Enter or ☆ stars' : ''} ·
-        EXCHANGE: lists one venue
+        {canStar
+          ? t(
+              '↑↓ move · Enter opens · Shift+Enter or ☆ stars · EXCHANGE: lists one venue'
+            )
+          : t('↑↓ move · Enter opens · EXCHANGE: lists one venue')}
       </p>
     </div>
   );

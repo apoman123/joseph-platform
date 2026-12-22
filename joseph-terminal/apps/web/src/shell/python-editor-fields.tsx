@@ -14,6 +14,7 @@
 'use client';
 import {type Dispatch, type ReactElement, type SetStateAction} from 'react';
 import type {ScriptVersion} from '@joseph/contracts';
+import {useTranslation} from 'react-i18next';
 import {type Kind, type ScriptTab} from './python-editor-model';
 import styles from './script-ui.module.css';
 
@@ -55,12 +56,13 @@ export function ScriptIdentityFields({
   slug,
   update,
 }: ScriptIdentityFieldsProps): ReactElement {
+  const {t} = useTranslation('shell');
   // A Pine or Rust script's name and overlay come from its declaration.
   const declaredName = declared !== null || pine || rust;
   return (
     <div className={styles.fields}>
       <label className={styles.field}>
-        Script ID
+        {t('Script ID')}
         <input
           className="j-input"
           value={slug}
@@ -69,23 +71,23 @@ export function ScriptIdentityFields({
         />
       </label>
       <label className={styles.field}>
-        Name
+        {t('Name')}
         <input
           className="j-input"
           value={name}
           readOnly={declaredName}
           title={
             pine
-              ? 'The declaration statement’s title'
+              ? t('The declaration statement’s title')
               : rust
-                ? 'The module declaration’s title'
+                ? t('The module declaration’s title')
                 : undefined
           }
           onChange={event => void update({name: event.target.value})}
         />
       </label>
       <label className={styles.field}>
-        Kind
+        {t('Kind')}
         <input
           className="j-input"
           readOnly
@@ -99,7 +101,7 @@ export function ScriptIdentityFields({
           disabled={declaredName}
           onChange={event => void update({overlay: event.target.checked})}
         />
-        Overlay price chart
+        {t('Overlay price chart')}
       </label>
     </div>
   );
@@ -137,11 +139,12 @@ export function ScriptSettingsFields({
   rust,
   update,
 }: ScriptSettingsFieldsProps): ReactElement {
+  const {t} = useTranslation('shell');
   return (
     <div className={styles.fields}>
       {!pine && (
         <label className={styles.field}>
-          Default inputs (JSON)
+          {t('Default inputs (JSON)')}
           <textarea
             className="j-input"
             value={defaults}
@@ -156,8 +159,8 @@ export function ScriptSettingsFields({
       {!rust && (
         <label className={styles.field}>
           {pine
-            ? 'Library pins by import path (JSON)'
-            : 'Pinned libraries (JSON)'}
+            ? t('Library pins by import path (JSON)')
+            : t('Pinned libraries (JSON)')}
           <textarea
             className="j-input"
             placeholder={
@@ -173,7 +176,7 @@ export function ScriptSettingsFields({
       )}
       {!pine && !rust && (
         <label className={styles.field}>
-          Other timeframes / symbols (JSON)
+          {t('Other timeframes / symbols (JSON)')}
           <textarea
             className="j-input"
             placeholder='{"daily": {"tf": "1d", "limit": 500}}'
@@ -217,10 +220,11 @@ export function ScriptStrategyFields({
   setSlippage,
   slippage,
 }: ScriptStrategyFieldsProps): ReactElement {
+  const {t} = useTranslation('shell');
   return (
     <div className={styles.toolbar}>
       <label>
-        Initial equity
+        {t('Initial equity')}
         <input
           className="j-input"
           type="number"
@@ -230,7 +234,7 @@ export function ScriptStrategyFields({
         />
       </label>
       <label>
-        Commission (bps)
+        {t('Commission (bps)')}
         <input
           className="j-input"
           type="number"
@@ -240,7 +244,7 @@ export function ScriptStrategyFields({
         />
       </label>
       <label>
-        Slippage (bps)
+        {t('Slippage (bps)')}
         <input
           className="j-input"
           type="number"
