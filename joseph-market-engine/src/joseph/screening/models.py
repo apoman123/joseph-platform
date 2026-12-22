@@ -210,7 +210,7 @@ class ScreenColumnPin(pydantic.BaseModel):
         source_hash: Exact source identity evaluated.
         title: Column title.
         kind: The script's role.
-        language: ``python`` or ``pine``.
+        language: ``python``, ``pine`` or ``rust``.
         tf: Timeframe of its bars.
         plot: The plot read, or None.
         alertcondition: The alert condition read, or None.
@@ -226,7 +226,7 @@ class ScreenColumnPin(pydantic.BaseModel):
     source_hash: str
     title: str
     kind: str
-    language: Literal["python", "pine"]
+    language: Literal["python", "pine", "rust"]
     tf: str
     plot: str | None = None
     alertcondition: str | None = None
@@ -332,7 +332,7 @@ class ScreenSourceOutputs(pydantic.BaseModel):
         version: Own script version, or 0 for a catalog script.
         title: Script name.
         kind: The script's role.
-        language: ``python`` or ``pine``.
+        language: ``python``, ``pine`` or ``rust``.
         inputs: Declared inputs (``InputSpec`` objects) by id.
         defaults: Default input values by id.
         plots: Plot series names, known before a run for Pine scripts;
@@ -347,7 +347,7 @@ class ScreenSourceOutputs(pydantic.BaseModel):
     version: int
     title: str
     kind: str
-    language: Literal["python", "pine"]
+    language: Literal["python", "pine", "rust"]
     inputs: dict[str, dict[str, pydantic.JsonValue]]
     defaults: dict[str, pydantic.JsonValue]
     plots: list[str]

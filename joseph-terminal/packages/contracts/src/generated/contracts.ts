@@ -6404,7 +6404,8 @@ export interface ScriptImportResult {
  *     script_id: Stable tenant-local slug; must match the path on updates.
  *     kind: One of the five script roles; immutable after creation.
  *     name: Display title, one to one hundred twenty characters.
- *     source: UTF-8 Python, Pine or Rust source, at most sixty-four KiB.
+ *     source: UTF-8 Python, Pine or Rust source, at most
+ *         sixty-four KiB.
  *     overlay: Whether indicator/strategy plots share the main price pane.
  *     defaults: Default JSON input values overridden by an individual run.
  *     libraries: Python import aliases mapped to pinned library versions.
@@ -6428,13 +6429,14 @@ export interface ScriptImportResult {
  *         ``PROPERTIES`` keys), set by the server on save; None
  *         otherwise.
  *     language: ``python`` (the default, left out of output), ``pine``
- *         or ``rust``. A Pine script's name, overlay, inputs and defaults
- *         come from its declarations on every save; it has no requests,
- *         modules or periods, and its ``libraries`` pin import paths. A
- *         Rust script's name, overlay, inputs and defaults come from its
- *         module declaration on every save; it has no requests, modules,
- *         periods or libraries, and reads other series with
- *         ``Declaration::request``.
+ *         or ``rust``. A Pine script's name, overlay, inputs and
+ *         defaults come from its declarations on every save; it has no
+ *         requests, modules or periods, and its ``libraries`` pin
+ *         import paths. A Rust script's name, overlay, inputs and
+ *         defaults come from its module declaration on every save; it
+ *         has no requests, modules, periods or libraries. The Rust
+ *         engine compiles, validates and runs Rust source; this Python
+ *         service refuses it.
  *     pine: What the compiler read from a Pine script, set by the server
  *         on save; None for Python.
  *
@@ -6592,14 +6594,15 @@ export interface Inputs11 {
  *         diagnostics.
  *     kind: The script's role.
  *     executed: Always false: validation never runs user code.
- *     language: ``pine`` for a Pine script and ``rust`` for a Rust one;
- *         left out for Python.
+ *     language: ``pine`` for a Pine script and ``rust`` for one the
+ *         Rust engine validated; left out for Python.
  *     declaration: What the Pine compiler read: role, version, title,
  *         inputs, requests, imports and alert conditions; for a Rust
  *         script, its module manifest's declaration; left out for
  *         Python.
- *     inputs: A Pine or Rust script's typed inputs in declaration order,
- *         as the settings dialog renders them; left out for Python.
+ *     inputs: A Pine or Rust script's typed inputs in declaration
+ *         order, as the settings dialog renders them; left out for
+ *         Python.
  *     diagnostics: A Pine script's compiler warnings with line and
  *         column; left out when there are none.
  *

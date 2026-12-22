@@ -152,6 +152,11 @@ class ExecutionOperations(
         if script.entry is None:
             if script.tenant is None:
                 raise errors.NotFoundError("script source is unavailable")
+            if script.tenant.language == "rust":
+                raise errors.UnsupportedError(
+                    "Rust scripts are compiled and executed by the Rust "
+                    "engine; this service cannot run them."
+                )
             if script.tenant.language == "pine":
                 return await self._execute_pine(tenant_id, script, data)
             if not self.runner.enabled:

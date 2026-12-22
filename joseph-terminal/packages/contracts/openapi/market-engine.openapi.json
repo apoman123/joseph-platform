@@ -1682,6 +1682,249 @@
         "title": "FoldResult",
         "type": "object"
       },
+      "FundamentalsBoard": {
+        "description": "The delayed fundamentals board of one bounded request.\n\nAttributes:\n    fundamentals: One row per requested instrument; a symbol the\n        feed cannot serve is a row carrying ``error``, never a\n        missing row or an HTTP failure.\n    as_of_ms: Board creation time in UTC epoch milliseconds.\n    delayed: Whether the prices are delayed (always for Yahoo).\n    source: Provenance label, fixed to ``yahoo.rest.delayed``.",
+        "properties": {
+          "as_of_ms": {
+            "title": "As Of Ms",
+            "type": "integer"
+          },
+          "delayed": {
+            "title": "Delayed",
+            "type": "boolean"
+          },
+          "fundamentals": {
+            "items": {
+              "$ref": "#/components/schemas/FundamentalsRow"
+            },
+            "title": "Fundamentals",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fundamentals",
+          "as_of_ms",
+          "delayed",
+          "source"
+        ],
+        "title": "FundamentalsBoard",
+        "type": "object"
+      },
+      "FundamentalsRow": {
+        "description": "One instrument's delayed fundamentals.\n\nAttributes:\n    instrument: Canonical Joseph instrument id of the row.\n    currency: Quote currency the feed published, e.g. ``USD``.\n    financial_currency: Reporting currency of the financials, or\n        None when the feed states none.\n    price: Latest delayed price in ``currency``, or None.\n    market_cap: Market capitalization, or None.\n    shares_outstanding: Shares outstanding, or None.\n    float_shares: Floating shares, or None.\n    trailing_pe: Trailing price-to-earnings ratio, or None.\n    enterprise_value: Enterprise value, or None.\n    ev_ebitda: Enterprise value over EBITDA, or None.\n    ebitda: Earnings before interest, taxes, depreciation and\n        amortization, or None.\n    revenue: Latest annual revenue, or None.\n    revenue_growth: Revenue growth as a fraction, or None.\n    gross_margin: Gross margin as a fraction, or None.\n    ebitda_margin: EBITDA margin as a fraction, or None.\n    operating_margin: Operating margin as a fraction, or None.\n    profit_margin: Profit margin as a fraction, or None.\n    net_income: Latest annual net income, or None.\n    as_of_ms: Observation time in UTC epoch milliseconds.\n    error: Why the feed could not serve this symbol, or None.",
+        "properties": {
+          "as_of_ms": {
+            "title": "As Of Ms",
+            "type": "integer"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "ebitda": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ebitda"
+          },
+          "ebitda_margin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ebitda Margin"
+          },
+          "enterprise_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enterprise Value"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "ev_ebitda": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ev Ebitda"
+          },
+          "financial_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Financial Currency"
+          },
+          "float_shares": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Float Shares"
+          },
+          "gross_margin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Margin"
+          },
+          "instrument": {
+            "title": "Instrument",
+            "type": "string"
+          },
+          "market_cap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Cap"
+          },
+          "net_income": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Income"
+          },
+          "operating_margin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operating Margin"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "profit_margin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Margin"
+          },
+          "revenue": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue"
+          },
+          "revenue_growth": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Growth"
+          },
+          "shares_outstanding": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shares Outstanding"
+          },
+          "trailing_pe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trailing Pe"
+          }
+        },
+        "required": [
+          "instrument",
+          "currency",
+          "as_of_ms"
+        ],
+        "title": "FundamentalsRow",
+        "type": "object"
+      },
       "GroupExpansion": {
         "additionalProperties": false,
         "description": "One preset group's resolved membership.\n\nAttributes:\n    group_id: The group the resolver expanded.\n    top_n: The membership cap the resolver was handed, or None.\n    instrument_ids: Resolved member ids, resolver order.\n    resolved_at_ms: When the expansion resolved, epoch milliseconds.",
@@ -6083,7 +6326,7 @@
       },
       "ScreenColumnPin": {
         "additionalProperties": false,
-        "description": "A value column resolved and pinned when its screen started.\n\nAttributes:\n    column_id: Column id.\n    script_id: Script id.\n    version: Own script version, or 0 for a catalog script.\n    source_hash: Exact source identity evaluated.\n    title: Column title.\n    kind: The script's role.\n    language: ``python`` or ``pine``.\n    tf: Timeframe of its bars.\n    plot: The plot read, or None.\n    alertcondition: The alert condition read, or None.\n    inputs: Effective inputs (defaults plus overrides).\n    plots: The plot names the script gave on its first successful\n        evaluation; empty until then.",
+        "description": "A value column resolved and pinned when its screen started.\n\nAttributes:\n    column_id: Column id.\n    script_id: Script id.\n    version: Own script version, or 0 for a catalog script.\n    source_hash: Exact source identity evaluated.\n    title: Column title.\n    kind: The script's role.\n    language: ``python``, ``pine`` or ``rust``.\n    tf: Timeframe of its bars.\n    plot: The plot read, or None.\n    alertcondition: The alert condition read, or None.\n    inputs: Effective inputs (defaults plus overrides).\n    plots: The plot names the script gave on its first successful\n        evaluation; empty until then.",
         "properties": {
           "alertcondition": {
             "anyOf": [
@@ -6114,7 +6357,8 @@
           "language": {
             "enum": [
               "python",
-              "pine"
+              "pine",
+              "rust"
             ],
             "title": "Language",
             "type": "string"
@@ -6490,7 +6734,7 @@
       },
       "ScreenSourceOutputs": {
         "additionalProperties": false,
-        "description": "What a script offers a value column (``GET /v1/screener/outputs``).\n\nAttributes:\n    script_id: Script id.\n    version: Own script version, or 0 for a catalog script.\n    title: Script name.\n    kind: The script's role.\n    language: ``python`` or ``pine``.\n    inputs: Declared inputs (``InputSpec`` objects) by id.\n    defaults: Default input values by id.\n    plots: Plot series names, known before a run for Pine scripts;\n        empty for Python scripts, whose plots a first screen reports.\n    screener_plots: The Pine plots shown in the Pine Screener\n        (``display.pine_screener``).\n    alertconditions: Pine ``alertcondition()`` titles.",
+        "description": "What a script offers a value column (``GET /v1/screener/outputs``).\n\nAttributes:\n    script_id: Script id.\n    version: Own script version, or 0 for a catalog script.\n    title: Script name.\n    kind: The script's role.\n    language: ``python``, ``pine`` or ``rust``.\n    inputs: Declared inputs (``InputSpec`` objects) by id.\n    defaults: Default input values by id.\n    plots: Plot series names, known before a run for Pine scripts;\n        empty for Python scripts, whose plots a first screen reports.\n    screener_plots: The Pine plots shown in the Pine Screener\n        (``display.pine_screener``).\n    alertconditions: Pine ``alertcondition()`` titles.",
         "properties": {
           "alertconditions": {
             "items": {
@@ -6523,7 +6767,8 @@
           "language": {
             "enum": [
               "python",
-              "pine"
+              "pine",
+              "rust"
             ],
             "title": "Language",
             "type": "string"
@@ -7340,7 +7585,7 @@
       },
       "ScriptInput": {
         "additionalProperties": false,
-        "description": "Creates an immutable script version with explicit type and dependencies.\n\nAttributes:\n    script_id: Stable tenant-local slug; must match the path on updates.\n    kind: One of the five script roles; immutable after creation.\n    name: Display title, one to one hundred twenty characters.\n    source: UTF-8 Python source, at most sixty-four KiB.\n    overlay: Whether indicator/strategy plots share the main price pane.\n    defaults: Default JSON input values overridden by an individual run.\n    libraries: Python import aliases mapped to pinned library versions.\n    expected_version: Optimistic lock for edits; required for a new version.\n    requests: Up to four declared cross-symbol/timeframe source aliases.\n    declared: Whether name, overlay, defaults, requests and the fields\n        below come from the class declarations (``TITLE``, ``INPUTS``,\n        ``REQUESTS``...); the engine reads them in the isolated runner\n        on every save. Imported scripts are declared.\n    module: Dotted module name of the source when it belongs to a\n        package (relative imports resolve from it), otherwise None.\n    modules: Helper modules the source imports, by dotted module name\n        (a package by its own name); they load only inside the runner.\n    inputs: Declared inputs in display order.\n    short_title: Compact legend name.\n    description: Catalog description.\n    category: Catalog section.\n    periods: Calendar periods read with ``ctx.period``.\n    metrics: Market data a filter loads beyond the snapshot.\n    strategy: A declared strategy's class properties (Python\n        ``PROPERTIES`` keys), set by the server on save; None\n        otherwise.\n    language: ``python`` (the default, left out of output) or\n        ``pine``. A Pine script's name, overlay, inputs and defaults\n        come from its declarations on every save; it has no requests,\n        modules or periods, and its ``libraries`` pin import paths.\n    pine: What the compiler read from a Pine script, set by the server\n        on save; None for Python.",
+        "description": "Creates an immutable script version with explicit type and dependencies.\n\nAttributes:\n    script_id: Stable tenant-local slug; must match the path on updates.\n    kind: One of the five script roles; immutable after creation.\n    name: Display title, one to one hundred twenty characters.\n    source: UTF-8 Python, Pine or Rust source, at most\n        sixty-four KiB.\n    overlay: Whether indicator/strategy plots share the main price pane.\n    defaults: Default JSON input values overridden by an individual run.\n    libraries: Python import aliases mapped to pinned library versions.\n    expected_version: Optimistic lock for edits; required for a new version.\n    requests: Up to four declared cross-symbol/timeframe source aliases.\n    declared: Whether name, overlay, defaults, requests and the fields\n        below come from the class declarations (``TITLE``, ``INPUTS``,\n        ``REQUESTS``...); the engine reads them in the isolated runner\n        on every save. Imported scripts are declared.\n    module: Dotted module name of the source when it belongs to a\n        package (relative imports resolve from it), otherwise None.\n    modules: Helper modules the source imports, by dotted module name\n        (a package by its own name); they load only inside the runner.\n    inputs: Declared inputs in display order.\n    short_title: Compact legend name.\n    description: Catalog description.\n    category: Catalog section.\n    periods: Calendar periods read with ``ctx.period``.\n    metrics: Market data a filter loads beyond the snapshot.\n    strategy: A declared strategy's class properties (Python\n        ``PROPERTIES`` keys), set by the server on save; None\n        otherwise.\n    language: ``python`` (the default, left out of output), ``pine``\n        or ``rust``. A Pine script's name, overlay, inputs and\n        defaults come from its declarations on every save; it has no\n        requests, modules or periods, and its ``libraries`` pin\n        import paths. A Rust script's name, overlay, inputs and\n        defaults come from its module declaration on every save; it\n        has no requests, modules, periods or libraries. The Rust\n        engine compiles, validates and runs Rust source; this Python\n        service refuses it.\n    pine: What the compiler read from a Pine script, set by the server\n        on save; None for Python.",
         "properties": {
           "category": {
             "default": "",
@@ -7401,7 +7646,8 @@
             "default": "python",
             "enum": [
               "python",
-              "pine"
+              "pine",
+              "rust"
             ],
             "title": "Language",
             "type": "string"
@@ -7969,7 +8215,7 @@
       },
       "ScriptValidation": {
         "additionalProperties": false,
-        "description": "The outcome of validating a script without running it.\n\nAttributes:\n    valid: Always true; an invalid script is an error response with\n        diagnostics.\n    kind: The script's role.\n    executed: Always false: validation never runs user code.\n    language: ``pine`` for a Pine script; left out for Python.\n    declaration: What the Pine compiler read: role, version, title,\n        inputs, requests, imports and alert conditions; left out for\n        Python.\n    inputs: A Pine script's typed inputs in declaration order, as the\n        settings dialog renders them; left out for Python.\n    diagnostics: A Pine script's compiler warnings with line and\n        column; left out when there are none.",
+        "description": "The outcome of validating a script without running it.\n\nAttributes:\n    valid: Always true; an invalid script is an error response with\n        diagnostics.\n    kind: The script's role.\n    executed: Always false: validation never runs user code.\n    language: ``pine`` for a Pine script and ``rust`` for one the\n        Rust engine validated; left out for Python.\n    declaration: What the Pine compiler read: role, version, title,\n        inputs, requests, imports and alert conditions; for a Rust\n        script, its module manifest's declaration; left out for\n        Python.\n    inputs: A Pine or Rust script's typed inputs in declaration\n        order, as the settings dialog renders them; left out for\n        Python.\n    diagnostics: A Pine script's compiler warnings with line and\n        column; left out when there are none.",
         "properties": {
           "declaration": {
             "anyOf": [
@@ -8029,7 +8275,8 @@
               {
                 "enum": [
                   "python",
-                  "pine"
+                  "pine",
+                  "rust"
                 ],
                 "type": "string"
               },
@@ -8119,7 +8366,8 @@
             "default": "python",
             "enum": [
               "python",
-              "pine"
+              "pine",
+              "rust"
             ],
             "title": "Language",
             "type": "string"
@@ -11437,6 +11685,54 @@
         "summary": "Candles",
         "tags": [
           "market"
+        ]
+      }
+    },
+    "/v1/fundamentals": {
+      "get": {
+        "description": "Returns keyless, delayed Yahoo fundamentals for up to 50 symbols.\n\nEvery number is optional: a value the feed does not publish stays\n``null``, growth and margins are fractions, and a symbol the feed\ncannot serve answers a row carrying ``error`` instead of failing\nthe request. ``delayed`` and ``source`` are always set.\n\nArgs:\n    symbol: Repeated canonical instrument ids (1..50).\n\nReturns:\n    Fundamentals rows with the board time, delay flag and source\n    label.\n\nRaises:\n    errors.ValidationFailedError: On a malformed instrument id\n        (422).\n    errors.VenueUnavailableError: Without the configured Rust\n        Yahoo helper (503), or on an invalid helper payload.\n    errors.RateLimitedError: When the helper throttles the batch\n        (429).",
+        "operationId": "fundamentals_v1_fundamentals_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "title": "Symbol",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundamentalsBoard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fundamentals",
+        "tags": [
+          "fundamentals"
         ]
       }
     },

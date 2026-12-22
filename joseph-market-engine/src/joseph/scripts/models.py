@@ -43,8 +43,10 @@ ScriptKind: TypeAlias = Literal[
 ]
 """Visual studies, simulations, reusable libraries, market filters or alerts."""
 
-ScriptLanguage: TypeAlias = Literal["python", "pine"]
-"""The language of a tenant script version's source."""
+ScriptLanguage: TypeAlias = Literal["python", "pine", "rust"]
+"""The language of a tenant script version's source. Rust versions are
+stored and listed — the Rust engine compiles and runs them — while this
+service declines Rust source with an honest error."""
 
 InputType: TypeAlias = Literal[
     "int",
@@ -383,7 +385,8 @@ class ScriptInput(pydantic.BaseModel):
         script_id: Stable tenant-local slug; must match the path on updates.
         kind: One of the five script roles; immutable after creation.
         name: Display title, one to one hundred twenty characters.
-        source: UTF-8 Python source, at most sixty-four KiB.
+        source: UTF-8 Python, Pine or Rust source, at most
+            sixty-four KiB.
         overlay: Whether indicator/strategy plots share the main price pane.
         defaults: Default JSON input values overridden by an individual run.
         libraries: Python import aliases mapped to pinned library versions.
@@ -406,10 +409,15 @@ class ScriptInput(pydantic.BaseModel):
         strategy: A declared strategy's class properties (Python
             ``PROPERTIES`` keys), set by the server on save; None
             otherwise.
-        language: ``python`` (the default, left out of output) or
-            ``pine``. A Pine script's name, overlay, inputs and defaults
-            come from its declarations on every save; it has no requests,
-            modules or periods, and its ``libraries`` pin import paths.
+        language: ``python`` (the default, left out of output), ``pine``
+            or ``rust``. A Pine script's name, overlay, inputs and
+            defaults come from its declarations on every save; it has no
+            requests, modules or periods, and its ``libraries`` pin
+            import paths. A Rust script's name, overlay, inputs and
+            defaults come from its module declaration on every save; it
+            has no requests, modules, periods or libraries. The Rust
+            engine compiles, validates and runs Rust source; this Python
+            service refuses it.
         pine: What the compiler read from a Pine script, set by the server
             on save; None for Python.
     """
@@ -531,12 +539,15 @@ class ScriptValidation(pydantic.BaseModel):
             diagnostics.
         kind: The script's role.
         executed: Always false: validation never runs user code.
-        language: ``pine`` for a Pine script; left out for Python.
+        language: ``pine`` for a Pine script and ``rust`` for one the
+            Rust engine validated; left out for Python.
         declaration: What the Pine compiler read: role, version, title,
-            inputs, requests, imports and alert conditions; left out for
+            inputs, requests, imports and alert conditions; for a Rust
+            script, its module manifest's declaration; left out for
             Python.
-        inputs: A Pine script's typed inputs in declaration order, as the
-            settings dialog renders them; left out for Python.
+        inputs: A Pine or Rust script's typed inputs in declaration
+            order, as the settings dialog renders them; left out for
+            Python.
         diagnostics: A Pine script's compiler warnings with line and
             column; left out when there are none.
     """
@@ -2028,12 +2039,18 @@ def validate_source(script: ScriptInput) -> None:
     Raises:
         errors.ScriptError: For a source over its size limits, malformed
             Python, an inconsistent kind or a missing entry point.
-        errors.ValidationFailedError: For invalid dependency aliases or
-            helper modules.
+        errors.ValidationFailedError: For Rust source (the Rust engine
+            validates it), invalid dependency aliases or helper modules.
     """
     if len(script.source.encode()) > 65536 or len(script.libraries) > 16:
         raise _script_error(
             "script source or dependency limit exceeded", "ScriptLimit"
+        )
+    if script.language == "rust":
+        raise errors.ValidationFailedError(
+            "Rust script source is compiled and executed by the Rust "
+            "engine; this service cannot validate it. Connect the Rust "
+            "market engine, or submit Python or Pine source."
         )
     if script.language == "pine":
         validate_pine_structure(script)
