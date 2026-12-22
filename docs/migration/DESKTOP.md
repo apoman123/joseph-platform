@@ -3,8 +3,10 @@
 `crates/terminal-desktop` is the Joseph Terminal desktop app: a Tauri 2
 window around the Terminal web UI, with the OS keychain, tray and background
 mode, single instance, `joseph://` deep links, native workspace file dialogs,
-signed updates with rollback, encrypted LAN handoff and an opt-in bridge to a
-local coding agent CLI. This is stage 6 of the
+signed updates with rollback, encrypted LAN handoff, and the local agent
+bridge behind the Terminal's Agent panel — status, conversation and
+execution with approvals over a locally installed Claude Code, Codex or
+Hermes CLI. This is stage 6 of the
 [migration proposal](OPENTERN_RUST_MIGRATION_PROPOSAL.md) ("Opentern 桌面功能驗收").
 
 - [Design](#design)
@@ -16,6 +18,7 @@ local coding agent CLI. This is stage 6 of the
 - [LAN handoff](#lan-handoff)
 - [Updates](#updates)
 - [Local agent bridge](#local-agent-bridge)
+- [Agent surface and approvals](#agent-surface-and-approvals)
 - [Commands for the Terminal UI](#commands-for-the-terminal-ui)
 - [Verified on Linux](#verified-on-linux)
 - [Verified on macOS and Windows](#verified-on-macos-and-windows)
@@ -58,7 +61,8 @@ default, because the CI image has no WebKitGTK:
 | `keychain` | Market and Execution session tokens in the OS keychain |
 | `update`, `update::install` | Ed25519-signed manifests, consent, staged installs, trial start and rollback |
 | `handoff` | LAN transfer of a workspace (X25519 PAKE, ChaCha20-Poly1305) |
-| `agent` | opt-in Claude Code or Codex CLI bridge |
+| `agent` | the opt-in agent bridge: the one-shot CLI run, the chat-session runtime over the three CLIs, the Hermes ACP approval transport and the approvals policy |
+| `chat_session` | the shell-side chat-session registry, payloads and turn driver behind the agent session commands |
 | `workspace_file` | the Terminal's workspace file formats at the dialogs |
 | `deep_link` | `joseph://` links and files passed at launch |
 | `ui_source`, `settings` | where the UI comes from; the settings file |
@@ -282,32 +286,135 @@ key to pin.
 
 Off by default. When the user turns it on in the panel (and confirms the
 native dialog), `agent_run` starts the locally installed `claude -p
---output-format text` or `codex exec -` (on `PATH` or an absolute path),
-directly and never through a shell, with the prompt on standard input, in an
-empty folder under the app data directory, with a cleared environment. Only
-an explicit allowlist (`agent::AgentKind::passes_env`) passes through:
+--output-format text`, `codex exec -` or `hermes chat --query-file -
+--format stream-json --source tool` (on `PATH` or an absolute path),
+directly and never through a shell, with the prompt on standard input,
+in an empty folder under the app data directory, with a cleared
+environment. Hermes additionally takes an optional profile: the panel's
+profile field becomes the global `-p NAME` flag before the subcommand,
+validated against the CLI's own profile-name rule first; the profile
+folder holds Hermes's sign-in, so Hermes needs no sign-in variables.
+Only an explicit allowlist (`agent::AgentKind::passes_env`) passes
+through:
 
 | Variables | Passed to | Why |
 | --- | --- | --- |
-| `PATH`, `HOME`, `USER`, `LANG`, `LC_*`, `TMPDIR`, `XDG_*`, `SystemRoot`, `USERPROFILE`, `APPDATA` and the other `agent::PASSED_ENV` names | both CLIs | paths, locale, home and temp folders |
-| `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` (both cases), `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE` | both CLIs | reaching the provider through a proxy |
+| `PATH`, `HOME`, `USER`, `LANG`, `LC_*`, `TMPDIR`, `XDG_*`, `SystemRoot`, `USERPROFILE`, `APPDATA` and the other `agent::PASSED_ENV` names | all three CLIs | paths, locale, home and temp folders |
+| `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` (both cases), `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE` | all three CLIs | reaching the provider through a proxy |
 | `CLAUDE_CONFIG_DIR`; `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_OAUTH_TOKEN`; Bedrock (`CLAUDE_CODE_USE_BEDROCK`, `AWS_*` credentials, profile and region, `AWS_BEARER_TOKEN_BEDROCK`); Vertex (`CLAUDE_CODE_USE_VERTEX`, `ANTHROPIC_VERTEX_PROJECT_ID`, `CLOUD_ML_REGION`, `GOOGLE_APPLICATION_CREDENTIALS`); Foundry (`CLAUDE_CODE_USE_FOUNDRY`, `ANTHROPIC_FOUNDRY_*`) | Claude Code only | its account folder and env-var sign-ins |
 | `CODEX_HOME`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` | Codex only | its account folder and API sign-in |
 
-Nothing named `JOSEPH_*` ever passes, so no Joseph session token or Joseph
-credential reaches a CLI, and neither CLI gets the other's sign-in. Without
-those variables the CLI uses its own sign-in from the user's home folder.
-Runs stop after 5 minutes and keep at most 1 MiB of output per stream. Only
-the panel can call it.
+Nothing named `JOSEPH_*` or `HERMES_*` ever passes, so no Joseph
+session token or Joseph credential reaches a CLI, no variable can
+switch Hermes's approval guardrails off, and no CLI gets another's
+sign-in. Without the sign-in variables each CLI uses its own sign-in
+from the user's home folder (Hermes's from its profile folder). Runs
+stop after 5 minutes and keep at most 1 MiB of output per stream. Only
+the panel can call it. The chat-session runtime and the ACP approval
+transport run the same CLIs under the very same environment policy —
+the allowlist, `env_clear` and the `JOSEPH_*`/`HERMES_*` deny rules —
+so nothing switches a CLI's approval guardrails off anywhere.
+
+## Agent surface and approvals
+
+The Terminal's Agent panel (the
+[user manual](../USER_MANUAL.md#agent-chat-and-approvals)) runs on
+fourteen commands the Terminal window may call. `agent_status` is
+read-only: it projects the bridge settings — enabled, backend, Hermes
+profile, binary path, timeout — and never runs the CLI, looks for the
+binary or touches the session vault. The four session commands
+(`agent_session_start`, `agent_session_send`, `agent_session_stop`,
+`agent_session_state`) host a chat over per-turn one-shot subprocesses
+with the continuity each CLI offers — Hermes continues its own named
+thread, Claude Code resumes its session id, Codex resumes its thread
+id through `codex exec` — and stream the parsed turn events on
+`joseph-desktop://agent-event`, `…agent-turn-finished` and
+`…agent-turn-failed`. The nine ACP commands (`agent_acp_status`,
+`agent_acp_start`, `agent_acp_send`, `agent_acp_stop`,
+`agent_acp_state`, `agent_acp_close`, `agent_acp_set_mode`,
+`agent_acp_policy`, `agent_permission_respond`) drive the execution
+surface with approvals.
+
+The ACP transport is Hermes-only, the one true interactive approval
+surface: `AcpHost` runs one long-lived `hermes acp` process for the
+whole shell and maps chats to ACP sessions (`session/new`,
+`session/load`, `session/prompt`, `session/cancel`, `session/close`,
+`session/set_mode`), speaking JSON-RPC 2.0 over newline-delimited
+stdio. A dangerous command becomes a `session/request_permission` ask,
+which bridges to the panel as an approval card and travels back on the
+wire as the decision; requests, resolutions and the info, session and
+server updates ride `…agent-permission-request`,
+`…agent-permission-resolved`, `…agent-acp-info`, `…agent-acp-session`
+and `…agent-acp-server`. The server spawns under the bridge's exact
+environment policy, and frames are read with a bound: an over-long line
+is drained, dropped and logged, so a corrupt peer cannot grow the
+reader — an ask dropped that way self-denies on Hermes's own timeout.
+
+### The approvals stance
+
+The host never second-guesses the agent's own approval gate
+(`agent/confirm.rs`):
+
+- **Default mode `smart`** (Hermes's built-in default, surfaced
+  read-only through `agent_acp_policy`): a flagged command reaches the
+  approval gate, and a guardian LLM reviews it first — the clearly safe
+  auto-approve, while the uncertain and the genuinely dangerous arrive
+  as a permission request; the panel's decision is the decision. Under
+  `manual` every flagged command asks; under `off` the recoverable
+  layer is bypassed — the floors still apply.
+- **The floors are never bypassed.** Hardline patterns, `sudo -S`
+  password piping and the user's own `approvals.deny` globs fire
+  before any prompt, before the guardian and before every bypass
+  (`--yolo`, `approvals.mode: off`, an unattended approve knob): a
+  floored command never produces a permission request at all — it is
+  blocked inside the turn. The host never offers a way around a floor.
+- **Fail-closed decision rules.** No auto-approval: every request is
+  surfaced, the host never answers one on the user's behalf. No answer
+  is a deny: Hermes self-denies after `approvals.timeout` (default 300
+  s), and the host answers `cancelled` for a request whose session it
+  cannot map to a chat. An answer must carry an `optionId` the request
+  offered (`allow_once`, `allow_session`, `allow_always`, `deny`,
+  `deny_always`); anything else is rejected.
+- **Nothing loosens the guardrails.** The host never passes `--yolo`,
+  never sets `HERMES_*`/`JOSEPH_*` variables and never writes Hermes's
+  config; `agent_acp_policy` only *reads* the profile's `approvals`
+  settings — `$HOME/.hermes/config.yaml` for the default profile,
+  `$HOME/.hermes/profiles/<name>/config.yaml` for a named one, the
+  layout the `-p` flag selects — so the panel can surface them; an
+  unreadable file is reported, never repaired.
+- **File edits follow the ACP session mode** (`default` asks,
+  `accept_edits`/`dont_ask` relax workspace edits, sensitive paths
+  always ask in every mode). The panel's mode switcher is an explicit
+  user action; the host never switches a mode on its own.
+
+The agent is not trade-capable by default (a recorded product decision,
+2026-12-22): execution tools need an explicit trade-scope grant and the
+existing gates are never bypassed.
 
 ## Commands for the Terminal UI
 
 The Terminal window can call these through `window.__TAURI__.core.invoke`
-(the global API is on) from the configured UI origin:
+(the global API is on) from the configured UI origin — the agent
+commands of [Agent surface and approvals](#agent-surface-and-approvals),
+plus the shell commands:
 
 | Command | Arguments | Returns |
 | --- | --- | --- |
 | `desktop_info` | | platform, version, primary modifier, `keeps_browser_reserved_keys` |
+| `agent_status` | | the read-only bridge status: enabled, backend, Hermes profile, binary path, timeout |
+| `agent_session_start` | `chatId` | the chat's state snapshot; fails now on everything the first turn would hit |
+| `agent_session_send` | `chatId`, `prompt` | the send receipt — the ran turn's outcome or the prompt's queue place; turn events stream while it runs |
+| `agent_session_stop` | `chatId` | whether the chat had a running turn to cancel |
+| `agent_session_state` | `chatId` | the state snapshot or `null` |
+| `agent_acp_status` | | the ACP server's lifecycle status |
+| `agent_acp_start` | `chatId` | the ACP chat's state snapshot |
+| `agent_acp_send` | `chatId`, `prompt` | the turn receipt with the stop reason and token counts; the deadline pauses while an approval card waits |
+| `agent_acp_stop` | `chatId` | whether the chat had a running turn to cancel |
+| `agent_acp_state` | `chatId` | the ACP state snapshot or `null` |
+| `agent_acp_close` | `chatId` | whether the session closed |
+| `agent_acp_set_mode` | `chatId`, `modeId` (`default`, `accept_edits`, `dont_ask`) | the chat's state in the new mode |
+| `agent_acp_policy` | | the profile's read-only `approvals` settings |
+| `agent_permission_respond` | `chatId`, `requestId`, `optionId` | the decision's acknowledgement; wrong chat, expired request or unoffered option is refused fail-closed |
 | `session_token_get` | `kind` (`market`/`execution`), `origin` | token or `null` |
 | `session_token_set` | `kind`, `origin`, `token` | |
 | `session_token_clear` | `kind`, `origin` | |
@@ -315,6 +422,13 @@ The Terminal window can call these through `window.__TAURI__.core.invoke`
 | `workspace_export` | `text`, `fileName?` | saved path or `null` |
 | `handoff_offer` | `text` | `{code, address}`; result in the `joseph-desktop://handoff-finished` event |
 | `handoff_receive` | `address`, `code` | `{format, text}` |
+
+The list is the Terminal window's share of the shell's command ACL:
+`build.rs` generates the per-command permissions from the full command
+list and `src/app.rs` grants the Terminal window only these
+(`TERMINAL_COMMANDS`); turning the bridge on (`agent_enable`), the
+one-shot `agent_run`, the settings, update and file-delivery commands
+stay panel-only (`PANEL_COMMANDS`).
 
 The Terminal (`joseph-terminal/apps/web`) uses them when
 `window.__JOSEPH_DESKTOP__` and the Tauri API are present
@@ -331,6 +445,11 @@ The Terminal (`joseph-terminal/apps/web`) uses them when
   Terminal's own importer, so drawings come through; the Terminal registers
   `window.__JOSEPH_DESKTOP_IMPORT__` for files the shell opens (tray, launch
   argument, handoff).
+- Agent panel (`features/agent/`): with the desktop bridge present the
+  status board reads `agent_status`, the conversation drives the four
+  session commands and the execution surface the nine ACP commands,
+  subscribing to the event channels above; in a browser the panel
+  reports the honest desktop-required state instead.
 - Links: the command "Copy workspace desktop link (joseph://)" copies
   `joseph://open?ws=<token>`, the same token as the `#ws=` share link.
 

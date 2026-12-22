@@ -18,14 +18,33 @@ DEMO instruments: `mock:perp:BTCUSD`, `ETHUSD`, `SOLUSD`; `mock:stock:ACME` (NYS
 | Area | Contents |
 |---|---|
 | Workspace row | One tab per workspace, *+* for a new one (see [Workspaces](#workspaces)) |
-| Top bar | Instrument, timeframes, style, scale, *Indicators*, *Layout*, compare, templates, replay, screenshot, data badge, order mode, theme, ⌘K |
+| Top bar | Instrument, timeframes, style, scale, *Indicators*, *Layout*, compare, templates, replay, screenshot, data badge, order mode, theme, language, ⌘K |
 | Left toolbar | Pointer, eraser, drawing tools, measure, zoom, undo/redo, magnet, stay in drawing mode, lock all, hide all, remove drawings |
 | Centre | 1, 2, 4 or 8 charts |
-| Side panel | Market, Watchlist, Order flow, News, Screener, Strategy, Multi backtest, Objects, Order ticket |
+| Side panel | Market, Watchlist, Order flow, News, Agent, Screener, Strategy, Multi backtest, Objects, Order ticket |
 | Bottom panel | Positions, Orders, Executions, Order history, Alerts, Notifications, Strategy Report, Multi Report, Audit, Risk controls, Accounts, Data health |
 | Status bar | Venue feed health, UTC clock, chart attribution, licences |
 
 Pane headers show instrument, timeframe, bar-close countdown, market status, link group (*Link A–D*: linked charts follow each other), feed menu (*Auto feed*, *WebSocket*, *REST polling*), OHLC and data badge. Panels collapse; drag edges and chart gaps to resize.
+
+### Language
+
+The top bar's language button picks the interface language: *System first*
+(follow the browser's language list) or a fixed locale. The preference is
+saved in this browser and survives reloads; number, date and chart-axis
+formatting follow the active locale, and pinning English keeps the
+historic English formatting byte for byte.
+
+Two locales ship resources today: **English** and **Traditional Chinese
+(繁體中文)**; the registry plans more (German, Spanish, French, Brazilian
+Portuguese, Swedish, Russian, Hindi, Japanese, Simplified Chinese) without
+shipping them yet. The English source text is the key every translation
+hangs off, so English is always the canonical copy. The zh-TW copy is a
+**machine-translation draft awaiting human review** — order refusals, risk
+warnings and kill-switch confirmations in particular — so prefer English
+when a zh-TW string reads wrong. Brand names, venue and instrument data
+stay verbatim in every locale, and key codes (*Alt B*) are identifiers,
+never translated; the shortcut action labels do translate.
 
 ### Chart tabs
 
@@ -313,6 +332,64 @@ The *News* tab shows the licensed Marketaux feed and the news-driven sentiment v
 ### Order-flow depth ladder
 
 The *Order flow* tab shows the depth ladder of the selected instrument's venue order book: ask and bid rows with their price, size and the side's running total behind a depth bar, the mid and spread between the best bid and ask, and a Live, Stale, Reconnecting or Connecting status with the venue and the book's age. It follows the chart's symbol, merges the engine's live `orderbook` stream with a REST refresh every five seconds, and runs only while its tab is open. DEMO serves a made-up ladder; a market the engine serves no book for shows the honest *No free order book for this market*. Price grouping, a value/coin toggle and a delta tab are not built yet. Agents read the same book through `market_get_market_orderbook`.
+
+## Agent chat and approvals
+
+The *Agent* tab (side panel, after News) reads and drives the Joseph
+desktop app's local agent bridge. The bridge runs a coding agent CLI
+installed on your computer — **Claude Code**, **Codex** or **Hermes**
+(Hermes selects its profile in the desktop app's settings) — with its
+own sign-in; it is off by default, turning it on asks a native dialog,
+and no Joseph session token ever reaches the CLI. The agent is not
+trade-capable by default: its execution tools need an explicit
+trade-scope grant and the platform's existing gates are never bypassed.
+The panel itself never places an order.
+
+Availability is honest in every deployment: the hosted web terminal
+reports that the agent needs the desktop app, and DEMO refuses the
+reads instead of fabricating a status, a conversation or an approval.
+The desktop app's command surface and the approvals stance are
+documented in the [desktop shell doc](migration/DESKTOP.md#agent-surface-and-approvals).
+
+### Status board
+
+The board answers one sentence per row — the market feeds' health, the
+open positions with their single-account P&L, the armed alert jobs and
+the on-screen selection — above the bridge's own status: the wired
+backend (and the Hermes profile when one is selected), or the honest
+*desktop-required*, *bridge-off* or *bridge-disabled* states. It
+refreshes every minute and on demand, and a ready status older than
+three missed cycles reads stale rather than pretending to be current.
+
+### Conversation
+
+The conversation is a chat thread over the desktop bridge's agent
+session. Answers stream in as they are generated; tool calls pair with
+their results by call id; queued turns show their queue place and a
+drained turn folds into an honest notice. The thread is feature-level:
+it survives tab switches, and while the panel is closed an unread turn
+dots the Agent tab. Nothing is persisted — the thread, the unread
+counts and the badge live only in the page.
+
+### Execution with approvals
+
+The *Execution with approvals* section is its own thread for running
+the agent where dangerous commands stop at your decision. When a turn
+flags one, an approval card arrives showing the **full command**, the
+agent's description and **exactly the options the request offered** —
+deny is always reachable and there is no auto-approve path. The turn's
+deadline is paused while a card waits, and the card says so; if nobody
+answers, Hermes self-denies after its approvals timeout. A card whose
+session ended or whose turn is gone is cleared with an honest note that
+the card stopped waiting and the request was never answered — clearing
+sends nothing to the agent. All four resolutions render back on the
+card (your answer, the timeout self-denial, the server going away, the
+host denying an unmappable request), and a refused answer keeps the
+card open. While the panel is closed, a waiting card dots the Agent
+tab with its count (*1 pending approval* / *N pending approvals*),
+outranking the conversation's unread news because a waiting card is a
+decision you owe; the badge only counts and names — it can never answer
+a request. Opening the panel clears the dot.
 
 ## Strategies and alerts
 

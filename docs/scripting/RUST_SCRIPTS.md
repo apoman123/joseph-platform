@@ -30,6 +30,7 @@ the [overview](README.md) first. Rust and Python scripts can run side by side.
 - [Building a guest](#building-a-guest)
 - [Installing a module](#installing-a-module)
 - [Tenant Rust source](#tenant-rust-source)
+- [Regenerating the guest lockfile template](#regenerating-the-guest-lockfile-template)
 - [Running a job](#running-a-job)
 - [Limits](#limits)
 - [Differences from Python](#differences-from-python)
@@ -395,12 +396,50 @@ build must produce a single `.wasm` within 32 MiB, the same module bound
 as installed guests ([Limits](#limits)). Compiled modules are cached (at
 most 64 in memory), keyed by the version's content hash.
 
+The `--locked` resolves against a **shipped guest lockfile template**
+(`crates/script-runner/src/guest_lockfile.toml`, embedded at compile
+time): the guest `Cargo.toml` shape is fixed — only the tenant source
+varies — so its lockfile is deterministic. Every build substitutes the
+template's placeholder package name with the tenant's own and builds
+against it, so resolution never selects a version: a pin crates.io
+yanks can never leave a cache-only CI runner without a candidate (the
+serde 1.0.229 incident), and the template's pins match the main
+workspace lock — what a runner's cache holds after a workspace build —
+so an offline locked build always finds its dependencies. A
+`lock_template_is_fresh` guard and the sandbox's staleness error path
+both name the [regeneration command](#regenerating-the-guest-lockfile-template)
+when the template goes stale; a cold runner cache whose offline
+resolution fails on a dependency the workspace build never reaches
+skips the guard honestly with a note instead of failing the build.
+
 The guest is a single-crate guest implementing one of the four roles the
 SDK exports; the `library` kind the Python `ScriptKind` accepts is refused,
 and the stored version's declaration-derived fields are overwritten from
 the module on save. A script's language cannot change afterwards —
 "a script's language cannot change; create a new script" is the platform's
 answer (`scripts/tenant.rs`), in both directions.
+
+### Regenerating the guest lockfile template
+
+Maintainers only. The template pins the guest graph as of its generation.
+When the `joseph-script-sdk` dependency set changes — or a pin moves, as
+after a yank — the template goes stale and every locked guest build
+fails; the `lock_template_is_fresh` test and the sandbox's staleness
+error path both name the regeneration command:
+
+```sh
+cargo test -p joseph-script-runner --lib regenerates_the_guest_lockfile_template -- --ignored
+```
+
+Run from the repository root, with network access and a current
+workspace lock. The ignored test rebuilds the fixed guest manifest in a
+throwaway directory, seeds it with the workspace `Cargo.lock` so the
+pins match what the main workspace build caches, converges the seed
+with `cargo fetch` (a fresh `cargo generate-lockfile` would instead
+float every pin to the latest compatible version), and rewrites
+`crates/script-runner/src/guest_lockfile.toml` — the single source of
+truth the sandbox embeds. Review the diff and commit it together with
+the dependency change.
 
 ## Running a job
 
