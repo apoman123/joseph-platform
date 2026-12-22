@@ -23,6 +23,7 @@ import type {
   AgentTurnOutcome,
   AgentUnavailableReason,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {DemoAgentChatClient} from '@joseph/mock-provider';
 import type {DesktopBridge} from '../../composition/desktop-bridge';
 import {backendLabel, messageOf} from './agent-model';
@@ -499,7 +500,9 @@ export function chatThreadReducer(
       return mapAgent(state, action.responseId, entry => ({
         ...entry,
         status: 'failed',
-        error: `Couldn’t send the prompt: ${action.error}`,
+        error: translate('Couldn’t send the prompt: {{error}}', 'agent', {
+          error: action.error,
+        }),
       }));
     }
     case 'drained': {
@@ -515,7 +518,10 @@ export function chatThreadReducer(
             ...state.entries,
             applyOutcome(
               agentEntry(state.nextId, {
-                notice: 'A queued turn finished outside this panel’s thread.',
+                notice: translate(
+                  'A queued turn finished outside this panel’s thread.',
+                  'agent'
+                ),
                 segments: foldEvents([], action.outcome.events),
               }),
               action.outcome
@@ -547,7 +553,13 @@ export function chatThreadReducer(
             ...state.entries,
             agentEntry(state.nextId, {
               status: 'failed',
-              error: `A queued turn could not run: ${action.error}.`,
+              error: translate(
+                'A queued turn could not run: {{error}}.',
+                'agent',
+                {
+                  error: action.error,
+                }
+              ),
             }),
           ],
           nextId: state.nextId + 1,
@@ -563,7 +575,11 @@ export function chatThreadReducer(
       return mapAgent(state, first, entry => ({
         ...entry,
         status: 'failed',
-        error: `The queued turn could not run: ${action.error}. The prompt keeps its queue place.`,
+        error: translate(
+          'The queued turn could not run: {{error}}. The prompt keeps its queue place.',
+          'agent',
+          {error: action.error}
+        ),
       }));
     }
     default:
@@ -598,7 +614,13 @@ export function turnNotes(entry: ThreadEntry): readonly TurnNote[] {
   }
   if (entry.status === 'queued' && entry.position !== null) {
     notes.push({
-      text: `The prompt is queued at position ${entry.position}.`,
+      text: translate(
+        'The prompt is queued at position {{position}}.',
+        'agent',
+        {
+          position: entry.position,
+        }
+      ),
       tone: 'info',
     });
   }
@@ -606,37 +628,54 @@ export function turnNotes(entry: ThreadEntry): readonly TurnNote[] {
   if (outcome !== null) {
     if (outcome.pre_session_failure !== null) {
       notes.push({
-        text: `The turn never started: ${outcome.pre_session_failure}`,
+        text: translate('The turn never started: {{error}}', 'agent', {
+          error: outcome.pre_session_failure,
+        }),
         tone: 'error',
       });
     }
     const error = outcome.result?.error;
     if (error !== null && error !== undefined && error !== '') {
       notes.push({
-        text: `The turn ended in error: ${error}`,
+        text: translate('The turn ended in error: {{error}}', 'agent', {error}),
         tone: 'error',
       });
     }
     if (outcome.stopped) {
-      notes.push({text: 'You stopped this turn.', tone: 'info'});
+      notes.push({
+        text: translate('You stopped this turn.', 'agent'),
+        tone: 'info',
+      });
     }
     if (outcome.exit_code !== null && outcome.exit_code !== 0) {
       notes.push({
-        text: `The CLI exited with code ${outcome.exit_code}.`,
+        text: translate('The CLI exited with code {{code}}.', 'agent', {
+          code: outcome.exit_code,
+        }),
         tone: 'info',
       });
     }
     if (outcome.truncated) {
       notes.push({
-        text: 'The output was cut at the size limit.',
+        text: translate('The output was cut at the size limit.', 'agent'),
         tone: 'info',
       });
     }
     if (outcome.ignored_events > 0) {
       notes.push({
-        text: `${outcome.ignored_events} stream ${
-          outcome.ignored_events === 1 ? 'line was' : 'lines were'
-        } not understood and skipped.`,
+        text:
+          outcome.ignored_events === 1
+            ? translate(
+                '1 stream line was not understood and skipped.',
+                'agent'
+              )
+            : translate(
+                '{{count}} stream lines were not understood and skipped.',
+                'agent',
+                {
+                  count: outcome.ignored_events,
+                }
+              ),
         tone: 'info',
       });
     }
@@ -661,30 +700,56 @@ export function sessionStateSentence(
     const profile = status.profile?.profile ?? null;
     parts.push(
       profile !== null
-        ? `The conversation runs ${backendLabel(status.backend)} with the ${profile} profile.`
-        : `The conversation runs ${backendLabel(status.backend)}.`
+        ? translate(
+            'The conversation runs {{backend}} with the {{profile}} profile.',
+            'agent',
+            {
+              backend: backendLabel(status.backend),
+              profile,
+            }
+          )
+        : translate('The conversation runs {{backend}}.', 'agent', {
+            backend: backendLabel(status.backend),
+          })
     );
   }
   if (session === null) {
-    parts.push('The session has not started. Send a prompt to start it.');
+    parts.push(
+      translate(
+        'The session has not started. Send a prompt to start it.',
+        'agent'
+      )
+    );
     return parts.join(' ');
   }
   parts.push(
-    session.phase === 'running' ? 'A turn is running.' : 'The session is idle.'
+    session.phase === 'running'
+      ? translate('A turn is running.', 'agent')
+      : translate('The session is idle.', 'agent')
   );
   if (session.queued > 0) {
     parts.push(
       session.queued === 1
-        ? '1 prompt is queued.'
-        : `${session.queued} prompts are queued.`
+        ? translate('1 prompt is queued.', 'agent')
+        : translate('{{count}} prompts are queued.', 'agent', {
+            count: session.queued,
+          })
     );
   }
   parts.push(
-    session.turns === 1 ? '1 turn has run.' : `${session.turns} turns have run.`
+    session.turns === 1
+      ? translate('1 turn has run.', 'agent')
+      : translate('{{count}} turns have run.', 'agent', {count: session.turns})
   );
-  parts.push(`Turns run in ${session.workdir}.`);
+  parts.push(
+    translate('Turns run in {{workdir}}.', 'agent', {workdir: session.workdir})
+  );
   if (session.cli_session_id !== null) {
-    parts.push(`The CLI session is ${session.cli_session_id}.`);
+    parts.push(
+      translate('The CLI session is {{id}}.', 'agent', {
+        id: session.cli_session_id,
+      })
+    );
   }
   return parts.join(' ');
 }
@@ -700,14 +765,17 @@ export function chatUnavailableSentence(
   reason: AgentUnavailableReason,
   detail: string | null
 ): string {
-  return detail ?? CHAT_UNAVAILABLE_SENTENCES[reason];
+  return detail ?? translate(CHAT_UNAVAILABLE_SENTENCES[reason], 'agent');
 }
 
 /**
- * Returns the rail badge's label for the unread count.
+ * Returns the rail badge's label for the unread count. The sentences
+ * carry full-sentence plural keys.
  * @param unread How many turns finished or failed unread.
  * @return Text such as `2 unread agent turns`.
  */
 export function unreadBadgeLabel(unread: number): string {
-  return unread === 1 ? '1 unread agent turn' : `${unread} unread agent turns`;
+  return unread === 1
+    ? translate('1 unread agent turn', 'agent')
+    : translate('{{count}} unread agent turns', 'agent', {count: unread});
 }

@@ -25,6 +25,7 @@ export const NAMESPACES = [
   'features-other',
   'packages',
   'desktop',
+  'agent',
 ] as const;
 
 /** The namespace `translate` and the picker read by default. */

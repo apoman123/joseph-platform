@@ -24,6 +24,7 @@ import {
   type FeedHealth,
   type Position,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {DemoAgentStatusClient} from '@joseph/mock-provider';
 import type {DesktopBridge} from '../../composition/desktop-bridge';
 
@@ -147,7 +148,8 @@ export function backendLabel(backend: AgentBackend): string {
 }
 
 /**
- * Returns the sentence a ready status shows.
+ * Returns the sentence a ready status shows. The brand names stay
+ * verbatim; the sentence frames translate with the active locale.
  * @param status The ready status.
  * @return Text such as `The agent bridge runs Claude Code.`.
  */
@@ -157,10 +159,21 @@ export function readySentence(
   const {backend, profile} = status;
   if (backend === 'hermes') {
     return profile?.profile
-      ? `The agent bridge runs Hermes with the ${profile.profile} profile.`
-      : 'The agent bridge runs Hermes with its default profile.';
+      ? translate(
+          'The agent bridge runs Hermes with the {{profile}} profile.',
+          'agent',
+          {
+            profile: profile.profile,
+          }
+        )
+      : translate(
+          'The agent bridge runs Hermes with its default profile.',
+          'agent'
+        );
   }
-  return `The agent bridge runs ${backendLabel(backend)}.`;
+  return translate('The agent bridge runs {{backend}}.', 'agent', {
+    backend: backendLabel(backend),
+  });
 }
 
 /**
@@ -172,7 +185,9 @@ export function readySentence(
 export function unavailableSentence(
   status: Extract<AgentStatus, {state: 'unavailable'}>
 ): string {
-  return status.detail ?? UNAVAILABLE_SENTENCES[status.reason];
+  return (
+    status.detail ?? translate(UNAVAILABLE_SENTENCES[status.reason], 'agent')
+  );
 }
 
 /**
@@ -213,15 +228,15 @@ export function statusView(
 export function statusLabel(view: AgentStatusView): string {
   switch (view) {
     case 'ready':
-      return 'Ready';
+      return translate('Ready', 'agent');
     case 'stale':
-      return 'Stale';
+      return translate('Stale', 'agent');
     case 'unavailable':
-      return 'Unavailable';
+      return translate('Unavailable', 'agent');
     case 'error':
-      return 'Error';
+      return translate('Error', 'agent');
     default:
-      return 'Loading';
+      return translate('Loading', 'agent');
   }
 }
 
@@ -238,13 +253,14 @@ export function statusBadge(view: AgentStatusView): string {
 }
 
 /**
- * Returns the feeds row's answer over the venues' health.
+ * Returns the feeds row's answer over the venues' health. The health
+ * words translate with the active locale.
  * @param health One health record per venue.
  * @return A complete sentence.
  */
 export function feedSentence(health: readonly FeedHealth[]): string {
   const total = health.length;
-  if (total === 0) return 'No market feeds are configured.';
+  if (total === 0) return translate('No market feeds are configured.', 'agent');
   const counts: Record<FeedHealth['state'], number> = {
     HEALTHY: 0,
     DEGRADED: 0,
@@ -258,13 +274,26 @@ export function feedSentence(health: readonly FeedHealth[]): string {
   }
   if (total === 1 && first !== null) {
     return first.state === 'HEALTHY'
-      ? 'The market feed is healthy.'
-      : `The market feed is ${HEALTH_LABELS[first.state]}.`;
+      ? translate('The market feed is healthy.', 'agent')
+      : translate('The market feed is {{state}}.', 'agent', {
+          state: translate(HEALTH_LABELS[first.state], 'agent'),
+        });
   }
   if (counts.HEALTHY === total) {
-    return `All ${total} market feeds are healthy.`;
+    return translate('All {{count}} market feeds are healthy.', 'agent', {
+      count: total,
+    });
   }
-  return `The market feeds are not all healthy: ${counts.HEALTHY} healthy, ${counts.DEGRADED} degraded, ${counts.STALE} stale and ${counts.UNAVAILABLE} unavailable.`;
+  return translate(
+    'The market feeds are not all healthy: {{healthy}} healthy, {{degraded}} degraded, {{stale}} stale and {{unavailable}} unavailable.',
+    'agent',
+    {
+      healthy: counts.HEALTHY,
+      degraded: counts.DEGRADED,
+      stale: counts.STALE,
+      unavailable: counts.UNAVAILABLE,
+    }
+  );
 }
 
 /**
@@ -281,16 +310,21 @@ function formatPnl(value: Decimal): string {
  * Returns the positions row's answer: the open positions with their
  * summed unrealized PnL when they all belong to one account (summing
  * across accounts would mix currencies), and plain counts otherwise.
+ * The sentences carry full-sentence plural keys.
  * @param positions The engine's positions.
  * @return A complete sentence.
  */
 export function positionSentence(positions: readonly Position[]): string {
   const open = positions.filter(position => position.side !== 'flat');
   const total = open.length;
-  if (total === 0) return 'No positions are open.';
+  if (total === 0) return translate('No positions are open.', 'agent');
   const accounts = new Set(open.map(position => position.account_id));
   if (accounts.size > 1) {
-    return `There are ${total} open positions across ${accounts.size} accounts.`;
+    return translate(
+      'There are {{count}} open positions across {{accounts}} accounts.',
+      'agent',
+      {count: total, accounts: accounts.size}
+    );
   }
   let unrealized: Decimal | null = null;
   for (const position of open) {
@@ -300,34 +334,60 @@ export function positionSentence(positions: readonly Position[]): string {
     const parsed = Decimal.parse(value);
     unrealized = unrealized === null ? parsed : unrealized.add(parsed);
   }
-  const count = total === 1 ? '1 open position' : `${total} open positions`;
-  const verb = total === 1 ? 'is' : 'are';
-  return unrealized === null
-    ? `There ${verb} ${count}.`
-    : `There ${verb} ${count} with ${formatPnl(unrealized)} unrealized PnL.`;
+  if (unrealized === null) {
+    return total === 1
+      ? translate('There is 1 open position.', 'agent')
+      : translate('There are {{count}} open positions.', 'agent', {
+          count: total,
+        });
+  }
+  const pnl = formatPnl(unrealized);
+  return total === 1
+    ? translate(
+        'There is 1 open position with {{pnl}} unrealized PnL.',
+        'agent',
+        {
+          pnl,
+        }
+      )
+    : translate(
+        'There are {{count}} open positions with {{pnl}} unrealized PnL.',
+        'agent',
+        {count: total, pnl}
+      );
 }
 
 /**
  * Returns the alert jobs row's answer: the job count by lifecycle
  * state (a job without a state counts as active, the way the engine
- * treats a freshly saved job).
+ * treats a freshly saved job). The sentences carry full-sentence
+ * plural keys.
  * @param jobs The owned alert jobs.
  * @return A complete sentence.
  */
 export function alertSentence(jobs: readonly AlertJob[]): string {
   const total = jobs.length;
-  if (total === 0) return 'No alert jobs are armed.';
+  if (total === 0) return translate('No alert jobs are armed.', 'agent');
   const counts = {active: 0, triggered: 0, expired: 0};
   for (const job of jobs) {
     counts[job.state ?? 'active'] += 1;
   }
-  const count = total === 1 ? '1 alert job' : `${total} alert jobs`;
-  const verb = total === 1 ? 'is' : 'are';
-  return `There ${verb} ${count}: ${counts.active} active, ${counts.triggered} triggered and ${counts.expired} expired.`;
+  return total === 1
+    ? translate(
+        'There is 1 alert job: {{active}} active, {{triggered}} triggered and {{expired}} expired.',
+        'agent',
+        counts
+      )
+    : translate(
+        'There are {{count}} alert jobs: {{active}} active, {{triggered}} triggered and {{expired}} expired.',
+        'agent',
+        {count: total, ...counts}
+      );
 }
 
 /**
  * Returns the on-screen row's answer over the terminal's selection.
+ * The instrument and timeframe data stay verbatim.
  * @param instrumentId The selected instrument.
  * @param timeframe The selected timeframe.
  * @return A complete sentence.
@@ -342,12 +402,20 @@ export function selectionSentence(
   } catch {
     // A malformed id shows itself; the row stays honest.
   }
-  return `The active chart shows ${symbol} on the ${timeframe} timeframe.`;
+  return translate(
+    'The active chart shows {{symbol}} on the {{timeframe}} timeframe.',
+    'agent',
+    {
+      symbol,
+      timeframe,
+    }
+  );
 }
 
 /**
  * Maps one settled board read to its row: the built answer sentence on
- * success, or the honest error sentence on rejection.
+ * success, or the honest error sentence on rejection. The row label
+ * arrives already translated by the caller.
  * @param result The settled read.
  * @param label What the row reads, for the error sentence.
  * @param build The answer builder for a fulfilled value.
@@ -363,6 +431,9 @@ export function boardRow<T>(
   }
   return {
     answer: null,
-    error: `Couldn’t read the ${label}: ${messageOf(result.reason)}`,
+    error: translate('Couldn’t read the {{label}}: {{error}}', 'agent', {
+      label,
+      error: messageOf(result.reason),
+    }),
   };
 }

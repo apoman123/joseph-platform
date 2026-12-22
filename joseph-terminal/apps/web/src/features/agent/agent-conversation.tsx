@@ -16,6 +16,7 @@
 
 'use client';
 import type {AgentStatus} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {
   type FormEvent,
   type ReactElement,
@@ -71,7 +72,11 @@ function ChatSegmentView({segment}: {segment: ChatSegment}): ReactElement {
       }
       data-testid="agent-msg-tool"
     >
-      <p className={styles.toolName}>Used {name ?? 'a tool'}.</p>
+      <p className={styles.toolName}>
+        {translate('Used {{tool}}.', 'agent', {
+          tool: name ?? translate('a tool', 'agent'),
+        })}
+      </p>
       {input !== null && (
         <pre className={styles.toolDetail}>
           {JSON.stringify(input, null, 2)}
@@ -79,7 +84,7 @@ function ChatSegmentView({segment}: {segment: ChatSegment}): ReactElement {
       )}
       {result === null && (
         <p className="j-muted" data-testid="agent-tool-pending">
-          The call has not returned yet.
+          {translate('The call has not returned yet.', 'agent')}
         </p>
       )}
       {result !== null && (
@@ -89,7 +94,11 @@ function ChatSegmentView({segment}: {segment: ChatSegment}): ReactElement {
               {result.output}
             </pre>
           )}
-          {result.isError && <p className="j-muted">The tool call failed.</p>}
+          {result.isError && (
+            <p className="j-muted">
+              {translate('The tool call failed.', 'agent')}
+            </p>
+          )}
         </>
       )}
     </div>
@@ -132,7 +141,7 @@ function AgentResponseView({entry}: {entry: AgentThreadEntry}): ReactElement {
         entry.segments.length === 0 &&
         entry.error === null && (
           <p className="j-muted" data-testid="agent-waiting">
-            The agent is working on the answer…
+            {translate('The agent is working on the answer…', 'agent')}
           </p>
         )}
       {notes.map((note, index) => (
@@ -148,7 +157,7 @@ function AgentResponseView({entry}: {entry: AgentThreadEntry}): ReactElement {
       ))}
       {entry.outcome !== null && entry.outcome.stderr !== '' && (
         <details className={styles.diagnostics} data-testid="agent-turn-stderr">
-          <summary>CLI diagnostics</summary>
+          <summary>{translate('CLI diagnostics', 'agent')}</summary>
           <pre>{entry.outcome.stderr}</pre>
         </details>
       )}
@@ -240,11 +249,13 @@ export function AgentConversation({
 
   return (
     <section
-      aria-label="Agent conversation"
+      aria-label={translate('Agent conversation', 'agent')}
       className={styles.conversation}
       data-testid="agent-conversation"
     >
-      <h3 className={styles.conversationTitle}>Conversation</h3>
+      <h3 className={styles.conversationTitle}>
+        {translate('Conversation', 'agent')}
+      </h3>
       <p className="j-muted" data-testid="agent-session-state">
         {sessionStateSentence(state.session, status)}
       </p>
@@ -259,7 +270,7 @@ export function AgentConversation({
       )}
       {availability === null && (
         <p className="j-muted" data-testid="agent-chat-loading">
-          Checking the agent bridge…
+          {translate('Checking the agent bridge…', 'agent')}
         </p>
       )}
       {availability?.state === 'unavailable' && (
@@ -277,7 +288,10 @@ export function AgentConversation({
           >
             {state.thread.entries.length === 0 && (
               <p className="j-muted" data-testid="agent-thread-empty">
-                No messages yet. Send a prompt to start the conversation.
+                {translate(
+                  'No messages yet. Send a prompt to start the conversation.',
+                  'agent'
+                )}
               </p>
             )}
             {state.thread.entries.map(entry =>
@@ -300,12 +314,12 @@ export function AgentConversation({
             onSubmit={onSubmit}
           >
             <textarea
-              aria-label="Prompt for the agent"
+              aria-label={translate('Prompt for the agent', 'agent')}
               className={styles.composerInput}
               data-testid="agent-chat-input"
               disabled={!ready}
               onChange={event => void setDraft(event.target.value)}
-              placeholder="Send a prompt to the agent"
+              placeholder={translate('Send a prompt to the agent', 'agent')}
               rows={2}
               value={draft}
             />
@@ -316,7 +330,7 @@ export function AgentConversation({
                 disabled={!canSend}
                 type="submit"
               >
-                Send
+                {translate('Send', 'agent')}
               </button>
               <button
                 className="j-btn j-btn--sm j-btn--ghost"
@@ -325,7 +339,7 @@ export function AgentConversation({
                 onClick={() => void stop()}
                 type="button"
               >
-                Stop
+                {translate('Stop', 'agent')}
               </button>
             </div>
           </form>

@@ -18,6 +18,7 @@
 
 'use client';
 import {type AgentStatus} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {type ReactElement, useEffect, useRef, useState} from 'react';
 import {useOptionalRuntime} from '../../shell/runtime-context';
 import {
@@ -78,7 +79,7 @@ const INITIAL: AgentPanelState = {
  * @return The text to render.
  */
 function answerText(row: BoardRow | null): string {
-  if (row === null) return 'Loading…';
+  if (row === null) return translate('Loading…', 'agent');
   return row.error ?? row.answer ?? '';
 }
 
@@ -135,13 +136,19 @@ export function AgentPanel({
         if (!alive) return;
         setState(current => ({
           ...current,
-          feeds: boardRow(feeds, 'feed status', value =>
+          feeds: boardRow(feeds, translate('feed status', 'agent'), value =>
             feedSentence(value.venues.map(venue => venue.health))
           ),
-          positions: boardRow(positions, 'positions', value =>
-            positionSentence(value.positions)
+          positions: boardRow(
+            positions,
+            translate('positions', 'agent'),
+            value => positionSentence(value.positions)
           ),
-          alerts: boardRow(alerts, 'alert jobs', alertSentence),
+          alerts: boardRow(
+            alerts,
+            translate('alert jobs', 'agent'),
+            alertSentence
+          ),
         }));
       });
     };
@@ -162,7 +169,7 @@ export function AgentPanel({
       <header className={styles.head}>
         <div>
           <h2 data-testid="agent-title">
-            Agent
+            {translate('Agent', 'agent')}
             {attention && (
               <span
                 className={styles.dot}
@@ -172,22 +179,28 @@ export function AgentPanel({
             )}
           </h2>
           <p className="j-muted">
-            Status and conversation of the local agent bridge.
+            {translate(
+              'Status and conversation of the local agent bridge.',
+              'agent'
+            )}
           </p>
         </div>
         <button
           type="button"
           className="j-btn j-btn--ghost j-btn--sm"
           data-testid="agent-refresh"
-          aria-label="Refresh agent status"
-          title="Refresh the agent status; it also refreshes every minute"
+          aria-label={translate('Refresh agent status', 'agent')}
+          title={translate(
+            'Refresh the agent status; it also refreshes every minute',
+            'agent'
+          )}
           disabled={state.loading}
           onClick={() => void loadRef.current()}
         >
           {state.loading ? (
             <span className={styles.spinner} aria-hidden="true" />
           ) : (
-            'Refresh'
+            translate('Refresh', 'agent')
           )}
         </button>
       </header>
@@ -197,13 +210,15 @@ export function AgentPanel({
           role="alert"
           data-testid="agent-error"
         >
-          Couldn’t read the agent status: {state.error}
+          {translate('Couldn’t read the agent status: {{error}}', 'agent', {
+            error: state.error,
+          })}
         </div>
       )}
       {state.status === null ? (
         state.error === null && (
           <p className="j-muted" data-testid="agent-loading">
-            Loading the agent status…
+            {translate('Loading the agent status…', 'agent')}
           </p>
         )
       ) : (
@@ -216,23 +231,31 @@ export function AgentPanel({
       )}
       <section
         className={styles.board}
-        aria-label="Terminal status"
+        aria-label={translate('Terminal status', 'agent')}
         data-testid="agent-board"
       >
         <div className={styles.row} data-testid="agent-row-feeds">
-          <p className={styles.question}>How are the market feeds?</p>
+          <p className={styles.question}>
+            {translate('How are the market feeds?', 'agent')}
+          </p>
           <p className="j-muted">{answerText(state.feeds)}</p>
         </div>
         <div className={styles.row} data-testid="agent-row-positions">
-          <p className={styles.question}>What positions are open?</p>
+          <p className={styles.question}>
+            {translate('What positions are open?', 'agent')}
+          </p>
           <p className="j-muted">{answerText(state.positions)}</p>
         </div>
         <div className={styles.row} data-testid="agent-row-alerts">
-          <p className={styles.question}>Are any alert jobs armed?</p>
+          <p className={styles.question}>
+            {translate('Are any alert jobs armed?', 'agent')}
+          </p>
           <p className="j-muted">{answerText(state.alerts)}</p>
         </div>
         <div className={styles.row} data-testid="agent-row-screen">
-          <p className={styles.question}>What is on screen?</p>
+          <p className={styles.question}>
+            {translate('What is on screen?', 'agent')}
+          </p>
           <p className="j-muted">
             {selectionSentence(selection.instrumentId, selection.timeframe)}
           </p>

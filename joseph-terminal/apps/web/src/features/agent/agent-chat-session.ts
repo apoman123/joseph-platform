@@ -23,6 +23,7 @@ import type {
   AgentChatMessage,
   AgentChatState,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {messageOf} from './agent-model';
 import {
   AGENT_CHAT_ID,
@@ -124,7 +125,11 @@ export function createAgentChatSession(
       if (disposed) return;
       store.update(current => ({
         ...current,
-        sessionError: `Couldn’t read the session state: ${messageOf(error)}`,
+        sessionError: translate(
+          'Couldn’t read the session state: {{error}}',
+          'agent',
+          {error: messageOf(error)}
+        ),
       }));
     }
   };
@@ -214,7 +219,9 @@ export function createAgentChatSession(
           store.update(current => ({...current, session}));
         }
         if (client.sendChat === undefined) {
-          throw new Error('This build cannot send agent prompts.');
+          throw new Error(
+            translate('This build cannot send agent prompts.', 'agent')
+          );
         }
         const receipt = await client.sendChat(AGENT_CHAT_ID, text);
         if (disposed) return;
@@ -260,12 +267,17 @@ export function createAgentChatSession(
         const stopped = await client.stopChat(AGENT_CHAT_ID);
         if (disposed) return;
         if (!stopped) {
-          input.notify?.('No turn was running to stop.', 'info');
+          input.notify?.(
+            translate('No turn was running to stop.', 'agent'),
+            'info'
+          );
         }
       } catch (error: unknown) {
         if (!disposed) {
           input.notify?.(
-            `Couldn’t stop the turn: ${messageOf(error)}`,
+            translate('Couldn’t stop the turn: {{error}}', 'agent', {
+              error: messageOf(error),
+            }),
             'error'
           );
         }
