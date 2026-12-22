@@ -19,6 +19,7 @@ import type {
   PriceLineOverlay,
 } from '@joseph/chart-core';
 import {Decimal, type AlertJob, type AlertJobInput} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {alertTitle, jobInput} from './alert-model';
 
 /** Layer id of the alert lines. */
@@ -118,7 +119,13 @@ export function buildAlertLayer(
         ...(style.color && !paused ? {color: style.color} : {}),
         lineStyle: style.lineStyle,
         lineWidth: style.lineWidth,
-        label: `Alert: ${alertTitle(job)}${paused ? ' (paused)' : ''}`,
+        label: paused
+          ? translate('Alert: {{title}} (paused)', 'features-other', {
+              title: alertTitle(job),
+            })
+          : translate('Alert: {{title}}', 'features-other', {
+              title: alertTitle(job),
+            }),
         draggable,
         tag: true,
       });

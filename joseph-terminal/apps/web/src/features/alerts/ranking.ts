@@ -14,6 +14,7 @@
  */
 
 import type {Signal} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 
 /** Sort keys offered by the alerts panel. */
 export type SignalSort = 'newest' | 'rr' | 'age';
@@ -152,6 +153,8 @@ export function setDismissed(
 export function snoozeLabel(untilMs: number, nowMs: number): string {
   const minutes = Math.max(1, Math.round((untilMs - nowMs) / 60_000));
   return minutes >= 60
-    ? `for ${Math.round(minutes / 6) / 10} h`
-    : `for ${minutes} min`;
+    ? translate('for {{hours}} h', 'features-other', {
+        hours: Math.round(minutes / 6) / 10,
+      })
+    : translate('for {{minutes}} min', 'features-other', {minutes});
 }

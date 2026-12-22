@@ -13,6 +13,7 @@
 
 'use client';
 import type {OverlayLineStyle, OverlayLineWidth} from '@joseph/chart-core';
+import {translate} from '@joseph/i18n';
 import type {ReactNode} from 'react';
 import {useStore} from '../../shell/react-bindings';
 import type {AlertLineStyle} from './alert-lines';
@@ -46,25 +47,32 @@ export function AlertLineStyleEditor({runtime}: AlertSettingsProps): ReactNode {
   return (
     <fieldset
       className={styles.destinations}
-      aria-label="Alert lines"
+      aria-label={translate('Alert lines', 'features-other')}
       data-testid="alert-line-style"
     >
-      <legend className="j-label">Alert lines on the chart</legend>
+      <legend className="j-label">
+        {translate('Alert lines on the chart', 'features-other')}
+      </legend>
       <label className="j-check">
         <input
           type="checkbox"
           checked={lines.visible}
           onChange={e => void set({visible: e.target.checked})}
         />
-        Show price alerts as lines with tags on the price scale
+        {translate(
+          'Show price alerts as lines with tags on the price scale',
+          'features-other'
+        )}
       </label>
       <div className={styles.soundRow}>
         <label className="j-field">
-          <span className="j-label">Colour</span>
+          <span className="j-label">
+            {translate('Colour', 'features-other')}
+          </span>
           <input
             type="color"
             className="j-input"
-            aria-label="Alert line colour"
+            aria-label={translate('Alert line colour', 'features-other')}
             value={lines.color ?? '#f0b429'}
             onChange={e => void set({color: e.target.value})}
           />
@@ -75,14 +83,16 @@ export function AlertLineStyleEditor({runtime}: AlertSettingsProps): ReactNode {
             className="j-btn j-btn--sm j-btn--ghost"
             onClick={() => void set({color: null})}
           >
-            Theme colour
+            {translate('Theme colour', 'features-other')}
           </button>
         )}
         <label className="j-field">
-          <span className="j-label">Style</span>
+          <span className="j-label">
+            {translate('Style', 'features-other')}
+          </span>
           <select
             className="j-select"
-            aria-label="Alert line style"
+            aria-label={translate('Alert line style', 'features-other')}
             value={lines.lineStyle}
             onChange={e =>
               void set({lineStyle: e.target.value as OverlayLineStyle})
@@ -90,16 +100,18 @@ export function AlertLineStyleEditor({runtime}: AlertSettingsProps): ReactNode {
           >
             {LINE_STYLES.map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {translate(label, 'features-other')}
               </option>
             ))}
           </select>
         </label>
         <label className="j-field">
-          <span className="j-label">Width</span>
+          <span className="j-label">
+            {translate('Width', 'features-other')}
+          </span>
           <select
             className="j-select"
-            aria-label="Alert line width"
+            aria-label={translate('Alert line width', 'features-other')}
             value={lines.lineWidth}
             onChange={e =>
               void set({
@@ -109,7 +121,7 @@ export function AlertLineStyleEditor({runtime}: AlertSettingsProps): ReactNode {
           >
             {[1, 2, 3, 4].map(width => (
               <option key={width} value={width}>
-                {width} px
+                {translate('{{width}} px', 'features-other', {width})}
               </option>
             ))}
           </select>
@@ -137,17 +149,20 @@ export function AlertSoundSettings({runtime}: AlertSettingsProps): ReactNode {
   return (
     <section
       className={styles.soundSettings}
-      aria-label="In-app alerts"
+      aria-label={translate('In-app alerts', 'features-other')}
       data-testid="alert-sound-settings"
     >
-      <h3 className="j-label">In the app</h3>
+      <h3 className="j-label">{translate('In the app', 'features-other')}</h3>
       <label className="j-check">
         <input
           type="checkbox"
           checked={settings.popups}
           onChange={e => void update({popups: e.target.checked})}
         />
-        Show a card at the top right when an alert fires
+        {translate(
+          'Show a card at the top right when an alert fires',
+          'features-other'
+        )}
       </label>
       <label className="j-check">
         <input
@@ -155,11 +170,14 @@ export function AlertSoundSettings({runtime}: AlertSettingsProps): ReactNode {
           checked={settings.sound}
           onChange={e => void update({sound: e.target.checked})}
         />
-        Play a sound when an alert fires (works while this window is open)
+        {translate(
+          'Play a sound when an alert fires (works while this window is open)',
+          'features-other'
+        )}
       </label>
       <div className={styles.soundRow}>
         <label className="j-field">
-          <span className="j-label">Tone</span>
+          <span className="j-label">{translate('Tone', 'features-other')}</span>
           <select
             className="j-select"
             data-testid="alert-default-tone"
@@ -168,7 +186,7 @@ export function AlertSoundSettings({runtime}: AlertSettingsProps): ReactNode {
           >
             {TONES.map(tone => (
               <option key={tone} value={tone}>
-                {TONE_NAMES[tone]}
+                {translate(TONE_NAMES[tone], 'features-other')}
               </option>
             ))}
           </select>
@@ -179,10 +197,12 @@ export function AlertSoundSettings({runtime}: AlertSettingsProps): ReactNode {
           data-testid="alert-default-play"
           onClick={() => void runtime.player.preview(settings.defaults)}
         >
-          Play
+          {translate('Play', 'features-other')}
         </button>
         <label className="j-field">
-          <span className="j-label">Repeat</span>
+          <span className="j-label">
+            {translate('Repeat', 'features-other')}
+          </span>
           <select
             className="j-select"
             data-testid="alert-default-repeat"
@@ -198,14 +218,16 @@ export function AlertSoundSettings({runtime}: AlertSettingsProps): ReactNode {
         </label>
         <label className="j-field">
           <span className="j-label">
-            Volume {Math.round(settings.defaults.volume * 100)}%
+            {translate('Volume {{pct}}%', 'features-other', {
+              pct: Math.round(settings.defaults.volume * 100),
+            })}
           </span>
           <input
             type="range"
             min={0}
             max={100}
             step={5}
-            aria-label="Alert volume"
+            aria-label={translate('Alert volume', 'features-other')}
             value={Math.round(settings.defaults.volume * 100)}
             onChange={e =>
               void setDefaults({volume: Number(e.target.value) / 100})
@@ -218,13 +240,14 @@ export function AlertSoundSettings({runtime}: AlertSettingsProps): ReactNode {
             checked={muted}
             onChange={e => void runtime.player.setMuted(e.target.checked)}
           />
-          Mute for now
+          {translate('Mute for now', 'features-other')}
         </label>
       </div>
       <p className={styles.hint}>
-        Each alert can use its own tone and repeat (Sound in the alert dialog).
-        With the app closed, your device notifications sound instead; their Stop
-        button silences a ringing alert.
+        {translate(
+          'Each alert can use its own tone and repeat (Sound in the alert dialog). With the app closed, your device notifications sound instead; their Stop button silences a ringing alert.',
+          'features-other'
+        )}
       </p>
       <AlertLineStyleEditor runtime={runtime} />
     </section>

@@ -7,6 +7,7 @@
 /** @fileoverview The top bar's Alert button (Create alert, Alt+A). */
 
 'use client';
+import {translate} from '@joseph/i18n';
 import {AlarmClock} from 'lucide-react';
 import type {ReactNode} from 'react';
 
@@ -25,8 +26,8 @@ export function AlertTopBarButton({run}: {run: () => void}): ReactNode {
     <button
       type="button"
       className="j-btn j-btn--ghost j-btn--icon"
-      aria-label="Create alert"
-      title="Create alert (Alt+A)"
+      aria-label={translate('Create alert', 'features-other')}
+      title={translate('Create alert (Alt+A)', 'features-other')}
       data-testid="topbar-alert"
       onClick={run}
     >

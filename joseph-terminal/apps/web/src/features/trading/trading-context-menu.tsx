@@ -12,6 +12,7 @@
 
 'use client';
 import {ticketFromMenuItem, type ContextMenuItem} from '@joseph/chart-trading';
+import {translate} from '@joseph/i18n';
 import type {ReactNode} from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import styles from './trading.module.css';
@@ -75,7 +76,10 @@ export function TradingContextMenu({
   if (menu.items.length === 0) {
     return (
       <p className={styles.menuHint}>
-        Trading is unavailable for this instrument.
+        {translate(
+          'Trading is unavailable for this instrument.',
+          'features-trading'
+        )}
       </p>
     );
   }
@@ -83,7 +87,7 @@ export function TradingContextMenu({
     <div
       className={styles.menu}
       role="group"
-      aria-label="Trade at price"
+      aria-label={translate('Trade at price', 'features-trading')}
       data-testid="trading-context-menu"
     >
       {menu.items.map(item => (

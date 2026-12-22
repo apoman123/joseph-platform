@@ -19,6 +19,7 @@ import type {
   ScriptVersion,
   Timeframe,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 
 /** Timeframes offered for alert conditions. */
 export const ALERT_TIMEFRAMES: readonly Timeframe[] = [
@@ -118,7 +119,9 @@ export function ownedCondition(script: ScriptVersion): AlertCondition {
     scriptId: script.script_id,
     version: script.version,
     title: `${script.name} (v${script.version})`,
-    description: `Your ${script.kind} script`,
+    description: translate('Your {{kind}} script', 'features-other', {
+      kind: script.kind,
+    }),
     inputs: Object.fromEntries(
       Object.entries(script.defaults ?? {}).map(([name, value]) => [
         name,
@@ -148,7 +151,9 @@ export function alertTitle(job: AlertJob): string {
     .split('\n')
     .map(text => text.trim())
     .find(text => text.length > 0);
-  return line ?? (job.title || job.script_id || 'Alert');
+  return (
+    line ?? (job.title || job.script_id || translate('Alert', 'features-other'))
+  );
 }
 
 /**

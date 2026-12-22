@@ -19,6 +19,7 @@ import {
   randomKey,
 } from '@joseph/chart-trading';
 import type {OrderPreview, Position} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useEffect, useState, type ReactNode} from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import styles from './trading.module.css';
@@ -55,7 +56,10 @@ export function CancelPanel({ctx, runtime}: ChartTradePanelProps): ReactNode {
     try {
       await ctx.clients.execution.cancelOrder(order.order_id);
       ctx.notifier.notify(
-        'Cancel requested. The order is canceled once the venue confirms.',
+        translate(
+          'Cancel requested. The order is canceled once the venue confirms.',
+          'features-trading'
+        ),
         'info'
       );
       runtime.cancel.set(null);
@@ -70,17 +74,37 @@ export function CancelPanel({ctx, runtime}: ChartTradePanelProps): ReactNode {
     <div
       className={styles.amend}
       role="group"
-      aria-label="Cancel order"
+      aria-label={translate('Cancel order', 'features-trading')}
       data-testid="cancel-panel"
     >
       <p>
-        Cancel {order.side} {order.order_type.replace('_', '-')}{' '}
-        {order.quantity_base}
-        {at ? ` at ${at}` : ''}?
+        {at
+          ? translate(
+              'Cancel {{side}} {{orderType}} {{quantity}} at {{price}}?',
+              'features-trading',
+              {
+                side: order.side,
+                orderType: order.order_type.replace('_', '-'),
+                quantity: order.quantity_base,
+                price: at,
+              }
+            )
+          : translate(
+              'Cancel {{side}} {{orderType}} {{quantity}}?',
+              'features-trading',
+              {
+                side: order.side,
+                orderType: order.order_type.replace('_', '-'),
+                quantity: order.quantity_base,
+              }
+            )}
       </p>
       {!guard.allowed && <Notice tone="warning">{guard.reason}</Notice>}
       <p className="j-muted">
-        Canceling does not undo fills that already happened.
+        {translate(
+          'Canceling does not undo fills that already happened.',
+          'features-trading'
+        )}
       </p>
       {error && <Notice tone="danger">{error}</Notice>}
       <div className={styles.inline}>
@@ -90,7 +114,7 @@ export function CancelPanel({ctx, runtime}: ChartTradePanelProps): ReactNode {
           onClick={() => void runtime.cancel.set(null)}
           disabled={busy}
         >
-          Keep order
+          {translate('Keep order', 'features-trading')}
         </button>
         <button
           type="button"
@@ -98,7 +122,9 @@ export function CancelPanel({ctx, runtime}: ChartTradePanelProps): ReactNode {
           onClick={() => void confirm()}
           disabled={busy || !guard.allowed}
         >
-          {busy ? 'Sending…' : 'Cancel order'}
+          {busy
+            ? translate('Sending…', 'features-trading')
+            : translate('Cancel order', 'features-trading')}
         </button>
       </div>
     </div>
@@ -190,8 +216,14 @@ function ClosePosition({
       );
       ctx.notifier.notify(
         result.orders.length
-          ? 'Close sent as a reduce-only order. The position updates when the venue fills it.'
-          : 'The close was blocked by risk checks.',
+          ? translate(
+              'Close sent as a reduce-only order. The position updates when the venue fills it.',
+              'features-trading'
+            )
+          : translate(
+              'The close was blocked by risk checks.',
+              'features-trading'
+            ),
         result.orders.length ? 'success' : 'error'
       );
       runtime.close.set(null);
@@ -207,17 +239,18 @@ function ClosePosition({
     <div
       className={styles.amend}
       role="group"
-      aria-label="Close position"
+      aria-label={translate('Close position', 'features-trading')}
       data-testid="close-panel"
     >
       <p>
-        Close <InstrumentLabel instrumentId={position.instrument_id} />{' '}
+        {translate('Close', 'features-trading')}{' '}
+        <InstrumentLabel instrumentId={position.instrument_id} />{' '}
         {position.side} {position.quantity_base}?
       </p>
       <p className="j-muted">
         {'error' in plan
           ? plan.error
-          : `${plan.summary}. Reduce-only: it can only shrink this position, never flip it.`}
+          : `${plan.summary}. ${translate('Reduce-only: it can only shrink this position, never flip it.', 'features-trading')}`}
       </p>
       {failed.map(check => (
         <Notice key={check.check} tone="danger">
@@ -232,7 +265,7 @@ function ClosePosition({
           onClick={() => void runtime.close.set(null)}
           disabled={busy}
         >
-          Keep position
+          {translate('Keep position', 'features-trading')}
         </button>
         <button
           type="button"
@@ -240,7 +273,11 @@ function ClosePosition({
           onClick={() => void confirm()}
           disabled={busy || !preview?.allowed}
         >
-          {busy ? 'Sending…' : preview ? 'Close position' : 'Previewing…'}
+          {busy
+            ? translate('Sending…', 'features-trading')
+            : preview
+              ? translate('Close position', 'features-trading')
+              : translate('Previewing…', 'features-trading')}
         </button>
       </div>
     </div>

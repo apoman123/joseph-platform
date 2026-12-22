@@ -18,6 +18,7 @@ import type {
   Severity,
   SignalKind,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {
   useCallback,
   useEffect,
@@ -177,7 +178,9 @@ export function NotificationsPanel({
     try {
       await ctx.clients.strategy.putAlertSubscription(draft);
       ctx.notifier.notify(
-        `Saved notification "${draft.subscription_id}"`,
+        translate('Saved notification "{{id}}"', 'features-other', {
+          id: draft.subscription_id,
+        }),
         'success'
       );
       setDraft(blankDraft());
@@ -213,7 +216,10 @@ export function NotificationsPanel({
           await removeDevicePush(sub.target);
         } catch {
           setMessage(
-            'Destination removed from the server. If this browser still shows a push subscription, disable notifications in its settings.'
+            translate(
+              'Destination removed from the server. If this browser still shows a push subscription, disable notifications in its settings.',
+              'features-other'
+            )
           );
         }
       }
@@ -236,7 +242,10 @@ export function NotificationsPanel({
       );
       setDraft(saved);
       setMessage(
-        'Push enabled on this device. Use Send test to check delivery.'
+        translate(
+          'Push enabled on this device. Use Send test to check delivery.',
+          'features-other'
+        )
       );
       await load();
     } catch (err) {
@@ -257,13 +266,16 @@ export function NotificationsPanel({
         {settingsSection}
         <section
           className={styles.deviceCard}
-          aria-label="Browser and mobile push"
+          aria-label={translate('Browser and mobile push', 'features-other')}
         >
-          <strong>Receive alerts on this device</strong>
+          <strong>
+            {translate('Receive alerts on this device', 'features-other')}
+          </strong>
           <p>
-            Enable background notifications, then send a test. On iPhone or
-            iPad, add Joseph to your Home Screen and open it there. HTTPS and
-            notification permission are required.
+            {translate(
+              'Enable background notifications, then send a test. On iPhone or iPad, add Joseph to your Home Screen and open it there. HTTPS and notification permission are required.',
+              'features-other'
+            )}
           </p>
           <button
             type="button"
@@ -271,12 +283,14 @@ export function NotificationsPanel({
             disabled={busy || !list?.web_push_public_key}
             onClick={() => void enablePush()}
           >
-            Enable push on this device
+            {translate('Enable push on this device', 'features-other')}
           </button>
           {list && !list.web_push_public_key && (
             <p className="j-field__hint">
-              An operator must configure Web Push keys on the market engine
-              first. See README → Alert delivery.
+              {translate(
+                'An operator must configure Web Push keys on the market engine first. See README → Alert delivery.',
+                'features-other'
+              )}
             </p>
           )}
           {message && <p role="status">{message}</p>}
@@ -284,22 +298,36 @@ export function NotificationsPanel({
         {delivery && (
           <p className="j-notice" role="status">
             {delivery.status === 'DELIVERED'
-              ? 'Test accepted by the provider. Check the receiving device; acceptance is not a read receipt.'
+              ? translate(
+                  'Test accepted by the provider. Check the receiving device; acceptance is not a read receipt.',
+                  'features-other'
+                )
               : delivery.status === 'DEAD'
-                ? `Test failed: ${delivery.last_error ?? 'Delivery rejected'}`
-                : `Test queued (${delivery.attempts} attempts). Delivery may retry; check this destination before sending another test.`}
+                ? translate('Test failed: {{error}}', 'features-other', {
+                    error:
+                      delivery.last_error ??
+                      translate('Delivery rejected', 'features-other'),
+                  })
+                : translate(
+                    'Test queued ({{count}} attempts). Delivery may retry; check this destination before sending another test.',
+                    'features-other',
+                    {count: delivery.attempts}
+                  )}
           </p>
         )}
-        <table className="j-table" aria-label="Notification subscriptions">
+        <table
+          className="j-table"
+          aria-label={translate('Notification subscriptions', 'features-other')}
+        >
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Channel</th>
-              <th>Target</th>
-              <th>Signals</th>
-              <th>Quiet hours</th>
-              <th>Status</th>
-              <th>Actions</th>
+              <th>{translate('Name', 'features-other')}</th>
+              <th>{translate('Channel', 'features-other')}</th>
+              <th>{translate('Target', 'features-other')}</th>
+              <th>{translate('Signals', 'features-other')}</th>
+              <th>{translate('Quiet hours', 'features-other')}</th>
+              <th>{translate('Status', 'features-other')}</th>
+              <th>{translate('Actions', 'features-other')}</th>
             </tr>
           </thead>
           <tbody>
@@ -312,35 +340,48 @@ export function NotificationsPanel({
                   <button
                     type="button"
                     className="j-btn j-btn--ghost"
-                    aria-label={`Edit ${sub.subscription_id}`}
+                    aria-label={translate('Edit {{id}}', 'features-other', {
+                      id: sub.subscription_id,
+                    })}
                     onClick={() => void setDraft(structuredClone(sub))}
                   >
                     {sub.subscription_id}
                   </button>
                 </td>
-                <td>{CHANNELS[sub.channel].label}</td>
+                <td>
+                  {translate(CHANNELS[sub.channel].label, 'features-other')}
+                </td>
                 <td>{sub.target}</td>
                 <td>
                   {sub.kinds.length
                     ? sub.kinds
-                        .map(k => KINDS.find(x => x.kind === k)?.label ?? k)
+                        .map(k =>
+                          translate(
+                            KINDS.find(x => x.kind === k)?.label ?? k,
+                            'features-other'
+                          )
+                        )
                         .join(', ')
-                    : 'All'}
+                    : translate('All', 'features-other')}
                 </td>
                 <td>
                   {sub.quiet_hours
                     ? `${sub.quiet_hours.start}–${sub.quiet_hours.end} ${sub.quiet_hours.tz}`
-                    : 'None'}
+                    : translate('None', 'features-other')}
                 </td>
                 <td>
                   {!configured.has(sub.channel) ? (
                     <span className="j-badge j-badge--sodium">
-                      Not delivered
+                      {translate('Not delivered', 'features-other')}
                     </span>
                   ) : sub.enabled ? (
-                    <span className="j-badge j-badge--live">On</span>
+                    <span className="j-badge j-badge--live">
+                      {translate('On', 'features-other')}
+                    </span>
                   ) : (
-                    <span className="j-badge j-badge--muted">Off</span>
+                    <span className="j-badge j-badge--muted">
+                      {translate('Off', 'features-other')}
+                    </span>
                   )}
                 </td>
                 <td>
@@ -352,18 +393,26 @@ export function NotificationsPanel({
                         busy || !sub.enabled || !configured.has(sub.channel)
                       }
                       onClick={() => void test(sub.subscription_id)}
-                      aria-label={`Send test to ${sub.subscription_id}`}
+                      aria-label={translate(
+                        'Send test to {{id}}',
+                        'features-other',
+                        {
+                          id: sub.subscription_id,
+                        }
+                      )}
                     >
-                      Send test
+                      {translate('Send test', 'features-other')}
                     </button>
                     <button
                       type="button"
                       className="j-btn j-btn--ghost"
                       disabled={busy}
                       onClick={() => void remove(sub)}
-                      aria-label={`Delete ${sub.subscription_id}`}
+                      aria-label={translate('Delete {{id}}', 'features-other', {
+                        id: sub.subscription_id,
+                      })}
                     >
-                      Delete
+                      {translate('Delete', 'features-other')}
                     </button>
                   </div>
                 </td>
@@ -373,23 +422,29 @@ export function NotificationsPanel({
         </table>
         {list && list.subscriptions.length === 0 && (
           <div className="j-empty">
-            <strong>No notifications yet</strong>
+            <strong>
+              {translate('No notifications yet', 'features-other')}
+            </strong>
             <p>
-              Signals always appear in Alerts. Add a channel below to also get
-              them on your phone or another system.
+              {translate(
+                'Signals always appear in Alerts. Add a channel below to also get them on your phone or another system.',
+                'features-other'
+              )}
             </p>
           </div>
         )}
         <form
           className={styles.notifyForm}
-          aria-label="Notification settings"
+          aria-label={translate('Notification settings', 'features-other')}
           onSubmit={event => {
             event.preventDefault();
             void save();
           }}
         >
           <label className="j-field">
-            <span className="j-label">Name</span>
+            <span className="j-label">
+              {translate('Name', 'features-other')}
+            </span>
             <input
               className="j-input"
               value={draft.subscription_id}
@@ -401,7 +456,9 @@ export function NotificationsPanel({
             />
           </label>
           <label className="j-field">
-            <span className="j-label">Channel</span>
+            <span className="j-label">
+              {translate('Channel', 'features-other')}
+            </span>
             <select
               className="j-select"
               value={draft.channel}
@@ -411,13 +468,15 @@ export function NotificationsPanel({
             >
               {(Object.keys(CHANNELS) as UserChannel[]).map(key => (
                 <option key={key} value={key}>
-                  {CHANNELS[key].label}
+                  {translate(CHANNELS[key].label, 'features-other')}
                 </option>
               ))}
             </select>
           </label>
           <label className="j-field">
-            <span className="j-label">{channel.target}</span>
+            <span className="j-label">
+              {translate(channel.target, 'features-other')}
+            </span>
             <input
               className="j-input"
               value={draft.target}
@@ -430,14 +489,24 @@ export function NotificationsPanel({
           {(draft.channel === 'WHATSAPP' || draft.channel === 'TELEGRAM') && (
             <p className="j-field__hint">
               {draft.channel === 'WHATSAPP'
-                ? 'Use an opted-in international phone number. The server needs a Meta Business token, phone number id and approved template. Meta charges may apply.'
-                : 'Start a chat with your Telegram bot first. Enter your numeric chat id; the bot token stays on the server.'}{' '}
-              See README → Alert delivery. Strategy alerts must also allow this
-              channel.
+                ? translate(
+                    'Use an opted-in international phone number. The server needs a Meta Business token, phone number id and approved template. Meta charges may apply.',
+                    'features-other'
+                  )
+                : translate(
+                    'Start a chat with your Telegram bot first. Enter your numeric chat id; the bot token stays on the server.',
+                    'features-other'
+                  )}{' '}
+              {translate(
+                'See README → Alert delivery. Strategy alerts must also allow this channel.',
+                'features-other'
+              )}
             </p>
           )}
           <label className="j-field">
-            <span className="j-label">Lowest severity</span>
+            <span className="j-label">
+              {translate('Lowest severity', 'features-other')}
+            </span>
             <select
               className="j-select"
               value={draft.min_severity}
@@ -453,7 +522,9 @@ export function NotificationsPanel({
             </select>
           </label>
           <fieldset className={styles.notifyKinds}>
-            <legend className="j-label">Signals to send</legend>
+            <legend className="j-label">
+              {translate('Signals to send', 'features-other')}
+            </legend>
             {KINDS.map(({kind, label}) => (
               <label key={kind} className="j-check">
                 <input
@@ -467,7 +538,7 @@ export function NotificationsPanel({
                     })
                   }
                 />
-                {label}
+                {translate(label, 'features-other')}
               </label>
             ))}
           </fieldset>
@@ -488,12 +559,17 @@ export function NotificationsPanel({
                 })
               }
             />
-            Hold notifications during quiet hours (critical ones still arrive)
+            {translate(
+              'Hold notifications during quiet hours (critical ones still arrive)',
+              'features-other'
+            )}
           </label>
           {draft.quiet_hours && (
             <div className={styles.inline}>
               <label className="j-field">
-                <span className="j-label">From</span>
+                <span className="j-label">
+                  {translate('From', 'features-other')}
+                </span>
                 <input
                   className="j-input"
                   type="time"
@@ -510,7 +586,9 @@ export function NotificationsPanel({
                 />
               </label>
               <label className="j-field">
-                <span className="j-label">Until</span>
+                <span className="j-label">
+                  {translate('Until', 'features-other')}
+                </span>
                 <input
                   className="j-input"
                   type="time"
@@ -532,13 +610,15 @@ export function NotificationsPanel({
               checked={draft.enabled}
               onChange={e => void patch({enabled: e.target.checked})}
             />
-            Enabled
+            {translate('Enabled', 'features-other')}
           </label>
           {list && !configured.has(draft.channel) && (
             <p className="j-notice j-notice--warning" role="status">
-              The server has no {channel.label} credentials, so these
-              notifications are saved but not delivered until an operator
-              configures the channel.
+              {translate(
+                'The server has no {{channel}} credentials, so these notifications are saved but not delivered until an operator configures the channel.',
+                'features-other',
+                {channel: translate(channel.label, 'features-other')}
+              )}
             </p>
           )}
           <div className={styles.actions}>
@@ -547,14 +627,16 @@ export function NotificationsPanel({
               className="j-btn j-btn--primary"
               disabled={saving}
             >
-              {saving ? 'Saving…' : 'Save notification'}
+              {saving
+                ? translate('Saving…', 'features-other')
+                : translate('Save notification', 'features-other')}
             </button>
             <button
               type="button"
               className="j-btn j-btn--ghost"
               onClick={() => void setDraft(blankDraft())}
             >
-              Clear form
+              {translate('Clear form', 'features-other')}
             </button>
           </div>
         </form>

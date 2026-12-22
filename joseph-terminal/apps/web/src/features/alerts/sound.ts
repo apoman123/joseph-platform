@@ -22,6 +22,8 @@
  * all of them, cuts the tone playing now).
  */
 
+import {translate} from '@joseph/i18n';
+
 /** Sample rate the tones are rendered at. */
 export const SAMPLE_RATE = 44_100;
 
@@ -84,9 +86,9 @@ export function isTone(value: unknown): value is Tone {
  * @return `Until I stop it`, `Once` or `N times`.
  */
 export function repeatLabel(repeat: number): string {
-  if (repeat <= 0) return 'Until I stop it';
-  if (repeat === 1) return 'Once';
-  return `${repeat} times`;
+  if (repeat <= 0) return translate('Until I stop it', 'features-other');
+  if (repeat === 1) return translate('Once', 'features-other');
+  return translate('{{count}} times', 'features-other', {count: repeat});
 }
 
 /**

@@ -13,6 +13,7 @@
 'use client';
 import type {WritableStore} from '@joseph/feature-registry';
 import type {Timeframe} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import type {ReactNode} from 'react';
 import {formatNumber} from '../../shell/format';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
@@ -63,10 +64,18 @@ export function AlertChartMenu({
   const fail = (err: unknown) =>
     void ctx.notifier.notify(errorMessage(err), 'error');
   return (
-    <div role="group" aria-label="Alerts" data-testid="alert-context-menu">
+    <div
+      role="group"
+      aria-label={translate('Alerts', 'features-other')}
+      data-testid="alert-context-menu"
+    >
       {job && (
         <>
-          <p className="chart-menu__price">Alert: {alertTitle(job)}</p>
+          <p className="chart-menu__price">
+            {translate('Alert: {{title}}', 'features-other', {
+              title: alertTitle(job),
+            })}
+          </p>
           <button
             type="button"
             role="menuitem"
@@ -76,7 +85,7 @@ export function AlertChartMenu({
               runtime.dialog.set({mode: 'edit', job});
             }}
           >
-            Edit alert…
+            {translate('Edit alert…', 'features-other')}
           </button>
           <button
             type="button"
@@ -87,7 +96,9 @@ export function AlertChartMenu({
               runtime.save(jobInput(job, !job.enabled), job.job_id).catch(fail);
             }}
           >
-            {job.enabled ? 'Pause alert' : 'Resume alert'}
+            {job.enabled
+              ? translate('Pause alert', 'features-other')
+              : translate('Resume alert', 'features-other')}
           </button>
           <button
             type="button"
@@ -98,12 +109,16 @@ export function AlertChartMenu({
               runtime
                 .remove(job.job_id)
                 .then(
-                  () => void ctx.notifier.notify('Alert deleted.', 'info'),
+                  () =>
+                    void ctx.notifier.notify(
+                      translate('Alert deleted.', 'features-other'),
+                      'info'
+                    ),
                   fail
                 );
             }}
           >
-            Delete alert
+            {translate('Delete alert', 'features-other')}
           </button>
         </>
       )}
@@ -122,7 +137,9 @@ export function AlertChartMenu({
             );
           }}
         >
-          Add alert at {formatNumber(state.price, 2)}…
+          {translate('Add alert at {{price}}…', 'features-other', {
+            price: formatNumber(state.price, 2),
+          })}
         </button>
       )}
     </div>

@@ -21,6 +21,7 @@ import {
   type TicketPhase,
 } from '@joseph/chart-trading';
 import {Decimal, type FeedState, type OrderPreview} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {type ReactNode} from 'react';
 import {outcomeClass} from './order-ticket-helpers';
 import styles from './trading.module.css';
@@ -67,9 +68,9 @@ export function TicketPreview({
       data-testid="ticket-preview"
       aria-live="polite"
     >
-      <h3>Preview</h3>
+      <h3>{translate('Preview', 'features-trading')}</h3>
       <dl className={styles.facts}>
-        <dt>Quantity</dt>
+        <dt>{translate('Quantity', 'features-trading')}</dt>
         <dd className="j-tabular">
           {equity && precision
             ? formatShares(
@@ -85,7 +86,7 @@ export function TicketPreview({
         </dd>
         {preview.normalized.limit_price && (
           <>
-            <dt>Limit</dt>
+            <dt>{translate('Limit', 'features-trading')}</dt>
             <dd className="j-tabular">
               {equity && precision
                 ? formatEquityPrice(
@@ -103,26 +104,34 @@ export function TicketPreview({
         )}
         {equity && (
           <>
-            <dt>Time in force</dt>
+            <dt>{translate('Time in force', 'features-trading')}</dt>
             <dd>{preview.normalized.time_in_force}</dd>
           </>
         )}
-        <dt>Notional</dt>
+        <dt>{translate('Notional', 'features-trading')}</dt>
         <dd className="j-tabular">
           {formatFixed(preview.notional, 2)}
           {equity && currency ? ` ${currency}` : ''}
         </dd>
-        <dt>Estimated fee</dt>
+        <dt>{translate('Estimated fee', 'features-trading')}</dt>
         <dd className="j-tabular">{formatFixed(preview.estimated_fee, 4)}</dd>
-        <dt>{equity ? 'Cash required' : 'Margin required'}</dt>
+        <dt>
+          {equity
+            ? translate('Cash required', 'features-trading')
+            : translate('Margin required', 'features-trading')}
+        </dt>
         <dd className="j-tabular">{formatFixed(preview.margin_required, 2)}</dd>
-        <dt>Estimated slippage</dt>
+        <dt>{translate('Estimated slippage', 'features-trading')}</dt>
         <dd className="j-tabular">
           {preview.estimated_slippage_pct
             ? `${preview.estimated_slippage_pct}%`
-            : 'None for resting orders'}
+            : translate('None for resting orders', 'features-trading')}
         </dd>
-        <dt>{equity ? 'Last' : 'Mark'}</dt>
+        <dt>
+          {equity
+            ? translate('Last', 'features-trading')
+            : translate('Mark', 'features-trading')}
+        </dt>
         <dd className="j-tabular">
           {preview.mark_price ?? '—'}{' '}
           {feedState && <FeedBadge state={feedState} />}
@@ -131,10 +140,19 @@ export function TicketPreview({
       <p className={styles.meta}>
         {preview.protection.note ||
           (preview.protection.native_stop_loss
-            ? 'Stop-loss is held natively by the venue.'
-            : 'The venue has no native stop-loss; any stop is software-managed and not guaranteed.')}
+            ? translate(
+                'Stop-loss is held natively by the venue.',
+                'features-trading'
+              )
+            : translate(
+                'The venue has no native stop-loss; any stop is software-managed and not guaranteed.',
+                'features-trading'
+              ))}
       </p>
-      <ul className={styles.checks} aria-label="Risk checks">
+      <ul
+        className={styles.checks}
+        aria-label={translate('Risk checks', 'features-trading')}
+      >
         {preview.risk.checks.map(check => (
           <li key={check.check}>
             <span className={outcomeClass(check.outcome)}>
@@ -151,13 +169,18 @@ export function TicketPreview({
       ))}
       {!preview.allowed && (
         <Notice tone="danger">
-          This order is {preview.risk.decision.toLowerCase()}ed by risk checks.
-          Fix the failing checks and preview again.
+          {translate(
+            'This order is {{decision}}ed by risk checks. Fix the failing checks and preview again.',
+            'features-trading',
+            {decision: preview.risk.decision.toLowerCase()}
+          )}
         </Notice>
       )}
       {preview.allowed && remainingMs > 0 && phase === 'PREVIEWED' && (
         <p className={styles.meta}>
-          Preview valid for {Math.ceil(remainingMs / 1000)}s
+          {translate('Preview valid for {{seconds}}s', 'features-trading', {
+            seconds: Math.ceil(remainingMs / 1000),
+          })}
         </p>
       )}
     </div>

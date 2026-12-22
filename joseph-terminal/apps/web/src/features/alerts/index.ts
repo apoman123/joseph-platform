@@ -19,6 +19,7 @@
 import type {OverlayLayer} from '@joseph/chart-core';
 import type {Signal, Timeframe} from '@joseph/contracts';
 import {createStore, type Disposer} from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import {createElement, useState} from 'react';
 import type {
   WebFeature,
@@ -327,7 +328,7 @@ export const ALERTS_FEATURE: WebFeature = {
           {
             'className': 'j-tabs',
             'role': 'tablist',
-            'aria-label': 'Alerts tabs',
+            'aria-label': translate('Alerts tabs', 'features-other'),
           },
           createElement(
             'button',
@@ -338,7 +339,7 @@ export const ALERTS_FEATURE: WebFeature = {
               'aria-selected': tab === 'alerts',
               'onClick': () => void setTab('alerts'),
             },
-            'Alerts'
+            translate('Alerts', 'features-other')
           ),
           createElement(
             'button',
@@ -349,7 +350,7 @@ export const ALERTS_FEATURE: WebFeature = {
               'aria-selected': tab === 'manager',
               'onClick': () => void setTab('manager'),
             },
-            'Alert manager'
+            translate('Alert manager', 'features-other')
           )
         ),
         tab === 'alerts'

@@ -42,6 +42,7 @@ import {
   type Disposer,
   type WritableStore,
 } from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import type {WebFeatureContext} from '../../shell/react-bindings';
 import {errorMessage} from './ui/hooks';
 
@@ -170,9 +171,22 @@ export interface TradingRuntime {
  */
 export function fillMessage(fill: Fill): string {
   const symbol = parseInstrumentId(fill.instrument_id).venueMarketId;
-  const verb = fill.side === 'buy' ? 'Bought' : 'Sold';
+  const verb =
+    fill.side === 'buy'
+      ? translate('Bought', 'features-trading')
+      : translate('Sold', 'features-trading');
   const mode = fill.mode === 'LIVE' ? '' : ` (${fill.mode.toLowerCase()})`;
-  return `${verb} ${fill.quantity_base} ${symbol} at ${groupThousands(fill.price)}${mode}`;
+  return translate(
+    '{{verb}} {{quantity}} {{symbol}} at {{price}}{{mode}}',
+    'features-trading',
+    {
+      verb,
+      quantity: fill.quantity_base,
+      symbol,
+      price: groupThousands(fill.price),
+      mode,
+    }
+  );
 }
 
 /**
@@ -376,7 +390,10 @@ export function createTradingRuntime(
           feedState: snapshot.stale ? 'STALE' : snapshot.feed_state,
           error: precision
             ? null
-            : 'This instrument is not in the registry, so orders cannot be sized.',
+            : translate(
+                'This instrument is not in the registry, so orders cannot be sized.',
+                'features-trading'
+              ),
           reference,
         });
       } catch (err) {

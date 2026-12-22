@@ -78,6 +78,7 @@ import {
   type AccountSummary,
   type TimeInForce,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {
   useEffect,
   useId,
@@ -305,7 +306,10 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
     if (inputs.mode === 'LIVE' && !liveArmed && !busy) {
       runtime.controller.edit({mode: 'PAPER'});
       ctx.notifier.notify(
-        'Live trading was disarmed; the ticket is back in paper mode.',
+        translate(
+          'Live trading was disarmed; the ticket is back in paper mode.',
+          'features-trading'
+        ),
         'info'
       );
     }
@@ -334,7 +338,10 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
       [notArmedAccount]: {untilMs: null, atMs: Date.now()},
     }));
     setArmReason(
-      'The execution engine refused this LIVE order: live trading is not armed for this account (the arming expired or was disarmed). Arm again to continue.'
+      translate(
+        'The execution engine refused this LIVE order: live trading is not armed for this account (the arming expired or was disarmed). Arm again to continue.',
+        'features-trading'
+      )
     );
     setArming(true);
   }, [notArmedAccount, runtime.liveArm]);
@@ -346,10 +353,19 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
         target.account_id
       );
       rememberArming(target.account_id, summary.live_armed_until_ms ?? null);
-      ctx.notifier.notify(`Live trading disarmed for ${target.label}.`, 'info');
+      ctx.notifier.notify(
+        translate('Live trading disarmed for {{label}}.', 'features-trading', {
+          label: target.label,
+        }),
+        'info'
+      );
     } catch (err) {
       ctx.notifier.notify(
-        `The execution engine did not confirm disarming: ${errorMessage(err)}`,
+        translate(
+          'The execution engine did not confirm disarming: {{error}}',
+          'features-trading',
+          {error: errorMessage(err)}
+        ),
         'error'
       );
     }
@@ -533,11 +549,11 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
     return (
       <section
         className={`j-panel ${styles.ticket}`}
-        aria-label="Order ticket"
+        aria-label={translate('Order ticket', 'features-trading')}
         data-testid="order-ticket"
       >
         <header className="j-panel__header">
-          <h2>Order ticket</h2>
+          <h2>{translate('Order ticket', 'features-trading')}</h2>
           <InstrumentLabel instrumentId={inputs.instrumentId} />
         </header>
         <div className={`j-panel__body ${styles.rate}`}>
@@ -555,7 +571,7 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
   const confirmLabel =
     state.preview && precision
       ? describeAction(state.preview.normalized, precision)
-      : 'Confirm order';
+      : translate('Confirm order', 'features-trading');
   const liveOrder = state.preview?.normalized.mode === 'LIVE';
   const lot = precision ? boardLotOf(precision) : null;
   const lotMode = oddLot ? 'odd' : 'board';
@@ -566,12 +582,16 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
     }
     // 張 is a Taiwan board lot; an odd lot is anything below one.
     if (lot && lotMode === 'board') {
-      return `1 張 = ${groupedShares(lot)} shares`;
+      return translate('1 張 = {{lot}} shares', 'features-trading', {
+        lot: groupedShares(lot),
+      });
     }
     if (lot) {
-      return `Odd lot: 1 to ${groupedShares(lot.sub(Decimal.parse('1')))} shares`;
+      return translate('Odd lot: 1 to {{max}} shares', 'features-trading', {
+        max: groupedShares(lot.sub(Decimal.parse('1'))),
+      });
     }
-    return 'Whole shares';
+    return translate('Whole shares', 'features-trading');
   })();
   // Securities have price-dependent ticks (a tick ladder) and a daily limit
   // band around the previous close; the hint shows both for the typed price.
@@ -581,14 +601,47 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
     const parts: string[] = [];
     if (at) {
       const tick = tickAt(precision, at);
+      const tickText = tick.normalize().toString();
+      const ladder =
+        (precision.tick_ladder ?? []).length > 0
+          ? ` ${translate('({{exchange}} ladder)', 'features-trading', {
+              exchange: precision.listing_exchange ?? 'exchange',
+            })}`
+          : '';
       parts.push(
-        `Tick ${tick.normalize().toString()}${currency ? ` ${currency}` : ''} at this price${(precision.tick_ladder ?? []).length > 0 ? ` (${precision.listing_exchange ?? 'exchange'} ladder)` : ''}`
+        currency
+          ? translate(
+              'Tick {{tick}} {{currency}} at this price{{ladder}}',
+              'features-trading',
+              {
+                tick: tickText,
+                currency,
+                ladder,
+              }
+            )
+          : translate(
+              'Tick {{tick}} at this price{{ladder}}',
+              'features-trading',
+              {
+                tick: tickText,
+                ladder,
+              }
+            )
       );
     }
     const band = priceLimitBand(precision, reference);
     if (band) {
       parts.push(
-        `today's limit ${formatEquityPrice(precision, band.lower)} – ${formatEquityPrice(precision, band.upper)} (±${band.pct.toString()}% of ${formatEquityPrice(precision, band.reference)})`
+        translate(
+          "today's limit {{lower}} – {{upper}} (±{{pct}}% of {{reference}})",
+          'features-trading',
+          {
+            lower: formatEquityPrice(precision, band.lower),
+            upper: formatEquityPrice(precision, band.upper),
+            pct: band.pct.toString(),
+            reference: formatEquityPrice(precision, band.reference),
+          }
+        )
       );
     }
     return parts.length > 0 ? parts.join('; ') : undefined;
@@ -603,29 +656,37 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
     // The broker name is in the status line; keep the option short.
     const venue = tradingVenueName(a.venue).split(' ')[0] ?? '';
     const named = a.venue === 'mock' || a.label.includes(venue);
-    return `${a.label}${named ? '' : ` · ${venue}`}${mismatch ? ' (not for this instrument)' : ''}`;
+    return `${a.label}${named ? '' : ` · ${venue}`}${
+      mismatch
+        ? ` ${translate('(not for this instrument)', 'features-trading')}`
+        : ''
+    }`;
   };
 
   return (
     <section
       className={`j-panel ${styles.ticket}`}
-      aria-label="Order ticket"
+      aria-label={translate('Order ticket', 'features-trading')}
       data-testid="order-ticket"
     >
       <header className="j-panel__header">
-        <h2>Order ticket</h2>
+        <h2>{translate('Order ticket', 'features-trading')}</h2>
         <InstrumentLabel instrumentId={inputs.instrumentId} />
         <span className={styles.grow} />
         <ModeBadge mode={inputs.mode} />
         {ctx.clients.demo && (
-          <span className="j-badge j-badge--demo">Demo</span>
+          <span className="j-badge j-badge--demo">
+            {translate('Demo', 'features-trading')}
+          </span>
         )}
       </header>
       <div className={`j-panel__body ${styles.body}`}>
         {replay && (
           <Notice tone="warning">
-            The active chart is in bar replay. Trading is off until you go back
-            to live data.
+            {translate(
+              'The active chart is in bar replay. Trading is off until you go back to live data.',
+              'features-trading'
+            )}
           </Notice>
         )}
         {amend && !replay && <AmendPanel ctx={ctx} runtime={runtime} />}
@@ -634,12 +695,18 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
         {meta.error && <Notice tone="warning">{meta.error}</Notice>}
         {accounts.error && (
           <Notice tone="danger">
-            Accounts could not be loaded: {accounts.error}
+            {translate(
+              'Accounts could not be loaded: {{error}}',
+              'features-trading',
+              {
+                error: accounts.error,
+              }
+            )}
           </Notice>
         )}
         {field(
           'accountId',
-          'Account',
+          translate('Account', 'features-trading'),
           <select
             id={fieldId('accountId')}
             className="j-select"
@@ -647,7 +714,11 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
             disabled={busy}
             onChange={e => void edit({accountId: e.target.value || null})}
           >
-            {!accountList.length && <option value="">No accounts</option>}
+            {!accountList.length && (
+              <option value="">
+                {translate('No accounts', 'features-trading')}
+              </option>
+            )}
             {accountList.map(a => (
               <option key={a.account_id} value={a.account_id}>
                 {accountOptionLabel(a)}
@@ -660,7 +731,7 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
         )}
         <div className="j-field">
           <span className="j-label" id="ticket-mode-label">
-            Mode
+            {translate('Mode', 'features-trading')}
           </span>
           <div
             className="j-segmented"
@@ -687,10 +758,10 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                 }}
               >
                 {m.mode === 'LIVE'
-                  ? 'Live'
+                  ? translate('Live', 'features-trading')
                   : m.mode === 'PAPER'
-                    ? 'Paper'
-                    : 'Shadow'}
+                    ? translate('Paper', 'features-trading')
+                    : translate('Shadow', 'features-trading')}
               </button>
             ))}
           </div>
@@ -701,10 +772,14 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
           )}
           {inputs.mode === 'LIVE' && liveArmed && account && (
             <span className={styles.armed} data-testid="live-armed">
-              <span className="j-badge j-badge--ask">Live armed</span>
+              <span className="j-badge j-badge--ask">
+                {translate('Live armed', 'features-trading')}
+              </span>
               <span className="j-field__hint" data-testid="live-armed-until">
-                {account.label} until{' '}
-                {new Date(armedUntil).toISOString().slice(11, 16)} UTC
+                {translate('{{label}} until {{time}} UTC', 'features-trading', {
+                  label: account.label,
+                  time: new Date(armedUntil).toISOString().slice(11, 16),
+                })}
               </span>
               <button
                 type="button"
@@ -712,7 +787,7 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                 disabled={busy}
                 onClick={() => void disarm(account)}
               >
-                Disarm
+                {translate('Disarm', 'features-trading')}
               </button>
             </span>
           )}
@@ -744,7 +819,11 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
             <Notice tone={hoursNotice.tone}>{hoursNotice.text}</Notice>
           </div>
         )}
-        <div className={styles.sides} role="group" aria-label="Side">
+        <div
+          className={styles.sides}
+          role="group"
+          aria-label={translate('Side', 'features-trading')}
+        >
           <button
             type="button"
             className={`j-btn ${inputs.side === 'buy' ? 'j-btn--bid' : ''}`}
@@ -752,7 +831,7 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
             disabled={busy}
             onClick={() => void edit({side: 'buy'})}
           >
-            Buy
+            {translate('Buy', 'features-trading')}
           </button>
           <button
             type="button"
@@ -761,10 +840,14 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
             disabled={busy}
             onClick={() => void edit({side: 'sell'})}
           >
-            Sell
+            {translate('Sell', 'features-trading')}
           </button>
         </div>
-        <div className="j-segmented" role="group" aria-label="Order type">
+        <div
+          className="j-segmented"
+          role="group"
+          aria-label={translate('Order type', 'features-trading')}
+        >
           {orderTypes.map(option => (
             <button
               key={option.type}
@@ -773,12 +856,15 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
               disabled={busy || (oddLot && option.type !== 'limit')}
               title={
                 oddLot && option.type !== 'limit'
-                  ? 'Intraday odd lots are limit orders only'
+                  ? translate(
+                      'Intraday odd lots are limit orders only',
+                      'features-trading'
+                    )
                   : undefined
               }
               onClick={() => void edit({orderType: option.type})}
             >
-              {option.label}
+              {translate(option.label, 'features-trading')}
             </button>
           ))}
         </div>
@@ -796,7 +882,7 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
             {lot && (
               <div className={styles.lots}>
                 <span className="j-label" id={fieldId('lot-label')}>
-                  Lot
+                  {translate('Lot', 'features-trading')}
                 </span>
                 <div
                   className="j-segmented"
@@ -810,7 +896,7 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                     disabled={busy}
                     onClick={() => void edit({lotMode: 'board', quantity: ''})}
                   >
-                    Board lot (張)
+                    {translate('Board lot (張)', 'features-trading')}
                   </button>
                   <button
                     type="button"
@@ -819,7 +905,10 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                     title={
                       oddAvailable
                         ? undefined
-                        : 'This account cannot send intraday odd-lot orders'
+                        : translate(
+                            'This account cannot send intraday odd-lot orders',
+                            'features-trading'
+                          )
                     }
                     onClick={() =>
                       void edit({
@@ -830,30 +919,53 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                       })
                     }
                   >
-                    Odd lot (零股)
+                    {translate('Odd lot (零股)', 'features-trading')}
                   </button>
                 </div>
                 <span className="j-field__hint" data-testid="lot-hint">
                   {oddLot
-                    ? 'Intraday odd lots are limit orders, DAY (ROD) only.'
+                    ? translate(
+                        'Intraday odd lots are limit orders, DAY (ROD) only.',
+                        'features-trading'
+                      )
                     : oddAvailable
-                      ? 'Board lots take any order type; odd lots are limit DAY only.'
-                      : 'This account trades board lots only.'}
+                      ? translate(
+                          'Board lots take any order type; odd lots are limit DAY only.',
+                          'features-trading'
+                        )
+                      : translate(
+                          'This account trades board lots only.',
+                          'features-trading'
+                        )}
                 </span>
               </div>
             )}
             {field(
               'quantity',
               lot && lotMode === 'board'
-                ? `Quantity (張, ${groupedShares(lot)} shares each)`
-                : 'Quantity (shares)',
+                ? translate(
+                    'Quantity (張, {{lot}} shares each)',
+                    'features-trading',
+                    {
+                      lot: groupedShares(lot),
+                    }
+                  )
+                : translate('Quantity (shares)', 'features-trading'),
               text('quantity', lot && lotMode === 'board' ? '1' : '100'),
               sharesHint
             )}
             {needsLimitPrice(inputs.orderType) &&
               field(
                 'limitPrice',
-                `Limit price${currency ? ` (${currency})` : ''}`,
+                currency
+                  ? translate(
+                      'Limit price ({{currency}})',
+                      'features-trading',
+                      {
+                        currency,
+                      }
+                    )
+                  : translate('Limit price', 'features-trading'),
                 <div className={styles.inline}>
                   {text('limitPrice', meta.mark ? meta.mark.toString() : '')}
                   <button
@@ -864,7 +976,7 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                       meta.mark && void edit({limitPrice: meta.mark.toString()})
                     }
                   >
-                    Use last
+                    {translate('Use last', 'features-trading')}
                   </button>
                 </div>,
                 priceHint
@@ -872,13 +984,21 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
             {needsTriggerPrice(inputs.orderType) &&
               field(
                 'triggerPrice',
-                `Trigger price${currency ? ` (${currency})` : ''}`,
+                currency
+                  ? translate(
+                      'Trigger price ({{currency}})',
+                      'features-trading',
+                      {
+                        currency,
+                      }
+                    )
+                  : translate('Trigger price', 'features-trading'),
                 text('triggerPrice'),
                 priceHint
               )}
             {field(
               'timeInForce',
-              'Time in force',
+              translate('Time in force', 'features-trading'),
               <select
                 id={fieldId('timeInForce')}
                 className="j-select"
@@ -906,7 +1026,10 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                     data-testid="outside-rth"
                     onChange={e => void edit({outsideRth: e.target.checked})}
                   />
-                  Allow outside regular trading hours (IBKR)
+                  {translate(
+                    'Allow outside regular trading hours (IBKR)',
+                    'features-trading'
+                  )}
                 </label>
                 <span className={styles.describe}>
                   {errorsFor('outsideRth').map(issue => (
@@ -917,7 +1040,10 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                   {errorsFor('outsideRth').length === 0 && (
                     <span className="j-field__hint">
                       {rth.reason ??
-                        'Limit orders may fill in pre-market and after-hours sessions.'}
+                        translate(
+                          'Limit orders may fill in pre-market and after-hours sessions.',
+                          'features-trading'
+                        )}
                     </span>
                   )}
                 </span>
@@ -928,16 +1054,25 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
           <>
             {field(
               'quantity',
-              `Quantity${base ? ` (${base})` : ''}`,
+              base
+                ? translate('Quantity ({{base}})', 'features-trading', {base})
+                : translate('Quantity', 'features-trading'),
               text('quantity', precision ? precision.lot_size : ''),
               precision
-                ? `Lot size ${precision.lot_size}, minimum ${precision.min_qty}`
+                ? translate(
+                    'Lot size {{lot}}, minimum {{min}}',
+                    'features-trading',
+                    {
+                      lot: precision.lot_size,
+                      min: precision.min_qty,
+                    }
+                  )
                 : undefined
             )}
             {needsLimitPrice(inputs.orderType) &&
               field(
                 'limitPrice',
-                'Limit price',
+                translate('Limit price', 'features-trading'),
                 <div className={styles.inline}>
                   {text('limitPrice', meta.mark ? meta.mark.toString() : '')}
                   <button
@@ -948,16 +1083,20 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                       meta.mark && void edit({limitPrice: meta.mark.toString()})
                     }
                   >
-                    Use mark
+                    {translate('Use mark', 'features-trading')}
                   </button>
                 </div>
               )}
             {needsTriggerPrice(inputs.orderType) && (
               <>
-                {field('triggerPrice', 'Trigger price', text('triggerPrice'))}
+                {field(
+                  'triggerPrice',
+                  translate('Trigger price', 'features-trading'),
+                  text('triggerPrice')
+                )}
                 {field(
                   'triggerBasis',
-                  'Trigger on',
+                  translate('Trigger on', 'features-trading'),
                   <select
                     id={fieldId('triggerBasis')}
                     className="j-select"
@@ -970,8 +1109,12 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                       })
                     }
                   >
-                    <option value="mark">Mark price</option>
-                    <option value="last">Last price</option>
+                    <option value="mark">
+                      {translate('Mark price', 'features-trading')}
+                    </option>
+                    <option value="last">
+                      {translate('Last price', 'features-trading')}
+                    </option>
                   </select>
                 )}
               </>
@@ -980,7 +1123,7 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
               {inputs.orderType !== 'market' &&
                 field(
                   'timeInForce',
-                  'Time in force',
+                  translate('Time in force', 'features-trading'),
                   <select
                     id={fieldId('timeInForce')}
                     className="j-select"
@@ -992,12 +1135,22 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                       })
                     }
                   >
-                    <option value="GTC">Good till canceled</option>
-                    <option value="IOC">Immediate or cancel</option>
-                    <option value="POST_ONLY">Post only</option>
+                    <option value="GTC">
+                      {translate('Good till canceled', 'features-trading')}
+                    </option>
+                    <option value="IOC">
+                      {translate('Immediate or cancel', 'features-trading')}
+                    </option>
+                    <option value="POST_ONLY">
+                      {translate('Post only', 'features-trading')}
+                    </option>
                   </select>
                 )}
-              {field('leverage', 'Leverage', text('leverage', 'Venue default'))}
+              {field(
+                'leverage',
+                translate('Leverage', 'features-trading'),
+                text('leverage', translate('Venue default', 'features-trading'))
+              )}
             </div>
             <label className="j-check">
               <input
@@ -1006,26 +1159,40 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                 disabled={busy}
                 onChange={e => void edit({reduceOnly: e.target.checked})}
               />
-              Reduce only
+              {translate('Reduce only', 'features-trading')}
             </label>
             <div className={styles.row2}>
-              {field('stopLoss', 'Stop-loss', text('stopLoss', 'Optional'))}
+              {field(
+                'stopLoss',
+                translate('Stop-loss', 'features-trading'),
+                text('stopLoss', translate('Optional', 'features-trading'))
+              )}
               {field(
                 'takeProfit',
-                'Take-profit',
-                text('takeProfit', 'Optional')
+                translate('Take-profit', 'features-trading'),
+                text('takeProfit', translate('Optional', 'features-trading'))
               )}
             </div>
             {rr && (
               <p className={styles.meta}>
-                Reward to risk {rr.toFixed(2)}R at the entry price
+                {translate(
+                  'Reward to risk {{rr}}R at the entry price',
+                  'features-trading',
+                  {
+                    rr: rr.toFixed(2),
+                  }
+                )}
               </p>
             )}
             <details className={styles.helper}>
-              <summary>Size from risk</summary>
+              <summary>
+                {translate('Size from risk', 'features-trading')}
+              </summary>
               <div className={styles.inline}>
                 <label className="j-field">
-                  <span className="j-label">Risk % of equity</span>
+                  <span className="j-label">
+                    {translate('Risk % of equity', 'features-trading')}
+                  </span>
                   <input
                     className="j-input j-tabular"
                     inputMode="decimal"
@@ -1042,13 +1209,18 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                   }
                 >
                   {riskQty && precision
-                    ? `Use ${formatStep(riskQty.toString(), precision.lot_size)} ${base}`
-                    : 'Set a stop-loss first'}
+                    ? translate('Use {{qty}} {{base}}', 'features-trading', {
+                        qty: formatStep(riskQty.toString(), precision.lot_size),
+                        base,
+                      })
+                    : translate('Set a stop-loss first', 'features-trading')}
                 </button>
               </div>
               <span className="j-field__hint">
-                Uses account equity and the stop distance; the server still
-                checks every limit.
+                {translate(
+                  'Uses account equity and the stop distance; the server still checks every limit.',
+                  'features-trading'
+                )}
               </span>
             </details>
           </>
@@ -1092,7 +1264,7 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
                     className="j-btn j-btn--sm"
                     onClick={() => void runtime.controller.confirm()}
                   >
-                    Retry the same order
+                    {translate('Retry the same order', 'features-trading')}
                   </button>
                 </>
               )}
@@ -1103,21 +1275,33 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
           <div data-testid="ticket-result">
             {state.result.orders.length === 0 ? (
               <Notice tone="danger">
-                Not placed:{' '}
-                {state.result.risk.checks.find(c => c.outcome === 'FAIL')
-                  ?.message ?? `risk decision ${state.result.risk.decision}`}
+                {translate('Not placed: {{reason}}', 'features-trading', {
+                  reason:
+                    state.result.risk.checks.find(c => c.outcome === 'FAIL')
+                      ?.message ??
+                    translate(
+                      'risk decision {{decision}}',
+                      'features-trading',
+                      {
+                        decision: state.result.risk.decision,
+                      }
+                    ),
+                })}
               </Notice>
             ) : (
               <Notice tone="info">
-                Sent{' '}
-                {state.result.replayed
-                  ? '(already received, not duplicated) '
-                  : ''}
-                as{' '}
-                {state.result.orders
-                  .map(o => orderStateLabel(o.state).toLowerCase())
-                  .join(', ')}
-                . The final state comes from the venue and appears under Orders.
+                {translate(
+                  'Sent {{extra}}as {{states}}. The final state comes from the venue and appears under Orders.',
+                  'features-trading',
+                  {
+                    extra: state.result.replayed
+                      ? '(already received, not duplicated) '
+                      : '',
+                    states: state.result.orders
+                      .map(o => orderStateLabel(o.state).toLowerCase())
+                      .join(', '),
+                  }
+                )}
               </Notice>
             )}
           </div>
@@ -1130,7 +1314,7 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
             className="j-btn"
             onClick={() => void runtime.controller.dispatch({type: 'reset'})}
           >
-            New order
+            {translate('New order', 'features-trading')}
           </button>
         ) : (
           <>
@@ -1144,10 +1328,10 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
               }}
             >
               {state.phase === 'PREVIEWING'
-                ? 'Previewing…'
+                ? translate('Previewing…', 'features-trading')
                 : previewCurrent
-                  ? 'Preview again'
-                  : 'Preview order'}
+                  ? translate('Preview again', 'features-trading')
+                  : translate('Preview order', 'features-trading')}
             </button>
             <button
               type="button"
@@ -1172,9 +1356,9 @@ export function OrderTicket({ctx, runtime}: OrderTicketProps): ReactNode {
               }}
             >
               {state.phase === 'SUBMITTING' || state.phase === 'CONFIRMING'
-                ? 'Submitting…'
+                ? translate('Submitting…', 'features-trading')
                 : liveOrder
-                  ? 'Review LIVE order…'
+                  ? translate('Review LIVE order…', 'features-trading')
                   : confirmLabel}
             </button>
           </>

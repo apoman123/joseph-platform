@@ -7,6 +7,7 @@
 /** @fileoverview Explicit device registration for standard encrypted Web Push. */
 
 import type {AlertSubscription, StrategyClient} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 
 /**
  * Converts the public VAPID application server key to browser bytes.
@@ -53,15 +54,25 @@ export async function enableDevicePush(
     !('Notification' in window)
   ) {
     throw new Error(
-      'Push requires HTTPS and a supported browser. On iPhone or iPad, add Joseph to the Home Screen and open it there.'
+      translate(
+        'Push requires HTTPS and a supported browser. On iPhone or iPad, add Joseph to the Home Screen and open it there.',
+        'features-other'
+      )
     );
   }
-  if (!publicKey) throw new Error('The server has no Web Push configuration.');
+  if (!publicKey) {
+    throw new Error(
+      translate('The server has no Web Push configuration.', 'features-other')
+    );
+  }
   // Request before the first await to preserve the user activation on Safari.
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
     throw new Error(
-      'Notifications are blocked. Allow notifications in your browser settings, then try again.'
+      translate(
+        'Notifications are blocked. Allow notifications in your browser settings, then try again.',
+        'features-other'
+      )
     );
   }
   const registration = await navigator.serviceWorker.register('/alerts-sw.js', {
@@ -79,7 +90,12 @@ export async function enableDevicePush(
     const deviceId = await pushDeviceId(subscription.endpoint);
     const json = subscription.toJSON();
     if (!json.keys?.p256dh || !json.keys.auth) {
-      throw new Error('The browser did not provide push encryption keys.');
+      throw new Error(
+        translate(
+          'The browser did not provide push encryption keys.',
+          'features-other'
+        )
+      );
     }
     // Re-enabling a device preserves its selected strategies and quiet hours.
     const list = await client.listAlertSubscriptions();

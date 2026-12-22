@@ -14,6 +14,7 @@
 'use client';
 import {accountStatusView, cashSummary} from '@joseph/chart-trading';
 import type {AccountSummary} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import type {ReactNode} from 'react';
 import styles from '../trading.module.css';
 
@@ -59,9 +60,13 @@ export function AccountStatusLine({
     <span className={styles.accountStatus}>
       <span className="j-field__hint" data-testid="account-status">
         {view.venueName}
-        {view.simulation ? ' (simulation)' : ''} ·{' '}
+        {view.simulation
+          ? ` ${translate('(simulation)', 'features-trading')}`
+          : ''}{' '}
         <AccountStatusBadge account={account} /> ·{' '}
-        {view.awaitingSdk ? 'No trading API yet' : view.credentialsText}
+        {view.awaitingSdk
+          ? translate('No trading API yet', 'features-trading')
+          : view.credentialsText}
       </span>
       {cash && (
         <span className="j-field__hint j-tabular" data-testid="account-cash">

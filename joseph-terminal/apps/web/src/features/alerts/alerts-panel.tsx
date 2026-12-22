@@ -15,6 +15,7 @@
 import {formatUtcDateTime} from '@joseph/chart-trading';
 import type {Severity, Signal, SignalKind} from '@joseph/contracts';
 import type {WritableStore} from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import {Fragment, useEffect, useMemo, useState, type ReactNode} from 'react';
 import {
   SIGNAL_SORTS,
@@ -158,9 +159,16 @@ export function AlertsPanel({
     void acked.set([id, ...ackedIds.filter(x => x !== id)].slice(0, 500));
 
   return (
-    <section className={styles.panel} aria-label="Alerts">
+    <section
+      className={styles.panel}
+      aria-label={translate('Alerts', 'features-other')}
+    >
       <div className={styles.toolbar}>
-        <div className="j-segmented" role="group" aria-label="Signal kind">
+        <div
+          className="j-segmented"
+          role="group"
+          aria-label={translate('Signal kind', 'features-other')}
+        >
           {FILTERS.map(f => (
             <button
               key={f.id}
@@ -168,26 +176,34 @@ export function AlertsPanel({
               aria-pressed={filter === f.id}
               onClick={() => void setFilter(f.id)}
             >
-              {f.label}
+              {translate(f.label, 'features-other')}
             </button>
           ))}
         </div>
         <label className={styles.inline}>
-          <span className="j-label">Severity</span>
+          <span className="j-label">
+            {translate('Severity', 'features-other')}
+          </span>
           <select
             className="j-select"
             value={severity}
             onChange={e => void setSeverity(e.target.value as Severity | '')}
           >
-            <option value="">Any</option>
-            <option value="ENTRY">Entry</option>
-            <option value="WARNING">Warning</option>
-            <option value="INFO">Info</option>
-            <option value="CRITICAL">Critical</option>
+            <option value="">{translate('Any', 'features-other')}</option>
+            <option value="ENTRY">
+              {translate('Entry', 'features-other')}
+            </option>
+            <option value="WARNING">
+              {translate('Warning', 'features-other')}
+            </option>
+            <option value="INFO">{translate('Info', 'features-other')}</option>
+            <option value="CRITICAL">
+              {translate('Critical', 'features-other')}
+            </option>
           </select>
         </label>
         <label className={styles.inline}>
-          <span className="j-label">Sort</span>
+          <span className="j-label">{translate('Sort', 'features-other')}</span>
           <select
             className="j-select"
             value={sort}
@@ -196,7 +212,7 @@ export function AlertsPanel({
           >
             {SIGNAL_SORTS.map(option => (
               <option key={option.id} value={option.id}>
-                {option.label}
+                {translate(option.label, 'features-other')}
               </option>
             ))}
           </select>
@@ -207,7 +223,7 @@ export function AlertsPanel({
             checked={showAcked}
             onChange={e => void setShowAcked(e.target.checked)}
           />
-          Show acknowledged
+          {translate('Show acknowledged', 'features-other')}
         </label>
         <label className="j-check">
           <input
@@ -216,35 +232,55 @@ export function AlertsPanel({
             data-testid="alerts-show-hidden"
             onChange={e => void setShowHidden(e.target.checked)}
           />
-          Show snoozed and dismissed{hiddenCount > 0 ? ` (${hiddenCount})` : ''}
+          {translate('Show snoozed and dismissed{{count}}', 'features-other', {
+            count: hiddenCount > 0 ? ` (${hiddenCount})` : '',
+          })}
         </label>
         <span className={styles.grow} />
-        <span className="j-muted">{visible.length} shown</span>
+        <span className="j-muted">
+          {translate('{{count}} shown', 'features-other', {
+            count: visible.length,
+          })}
+        </span>
       </div>
       {error && (
-        <Notice tone="danger">Signals could not be loaded: {error}</Notice>
+        <Notice tone="danger">
+          {translate(
+            'Signals could not be loaded: {{error}}',
+            'features-other',
+            {
+              error,
+            }
+          )}
+        </Notice>
       )}
       {loaded && visible.length === 0 ? (
-        <EmptyState title="No signals to show">
-          Signals appear here when an active strategy or an enabled alert
-          evaluates a closed bar. Create an alert in the Alert manager, or
-          activate a strategy in alerts-only or paper mode.
+        <EmptyState title={translate('No signals to show', 'features-other')}>
+          {translate(
+            'Signals appear here when an active strategy or an enabled alert evaluates a closed bar. Create an alert in the Alert manager, or activate a strategy in alerts-only or paper mode.',
+            'features-other'
+          )}
         </EmptyState>
       ) : (
         <div className={styles.scroll}>
-          <table className="j-table" aria-label="Signals">
+          <table
+            className="j-table"
+            aria-label={translate('Signals', 'features-other')}
+          >
             <thead>
               <tr>
-                <th>Bar close</th>
-                <th>Signal</th>
-                <th>Instrument</th>
-                <th>Side</th>
-                <th>TF</th>
+                <th>{translate('Bar close', 'features-other')}</th>
+                <th>{translate('Signal', 'features-other')}</th>
+                <th>{translate('Instrument', 'features-other')}</th>
+                <th>{translate('Side', 'features-other')}</th>
+                <th>{translate('TF', 'features-other')}</th>
                 <th className="j-num">R:R</th>
-                <th>Strategy</th>
-                <th>Data</th>
+                <th>{translate('Strategy', 'features-other')}</th>
+                <th>{translate('Data', 'features-other')}</th>
                 <th>
-                  <span className={styles.srOnly}>Actions</span>
+                  <span className={styles.srOnly}>
+                    {translate('Actions', 'features-other')}
+                  </span>
                 </th>
               </tr>
             </thead>
@@ -279,7 +315,10 @@ export function AlertsPanel({
                           <span
                             className={KIND_BADGES[signal.kind] ?? 'j-badge'}
                           >
-                            {KIND_LABELS[signal.kind]}
+                            {translate(
+                              KIND_LABELS[signal.kind],
+                              'features-other'
+                            )}
                           </span>
                         </button>
                       </td>
@@ -312,7 +351,7 @@ export function AlertsPanel({
                           className="j-btn j-btn--sm"
                           onClick={() => void focus(signal)}
                         >
-                          Show on chart
+                          {translate('Show on chart', 'features-other')}
                         </button>
                         {!isAcked && (
                           <button
@@ -320,14 +359,20 @@ export function AlertsPanel({
                             className="j-btn j-btn--sm j-btn--ghost"
                             onClick={() => void acknowledge(signal.signal_id)}
                           >
-                            Acknowledge
+                            {translate('Acknowledge', 'features-other')}
                           </button>
                         )}
                         {snoozedUntil !== undefined ? (
                           <button
                             type="button"
                             className="j-btn j-btn--sm j-btn--ghost"
-                            title={`Snoozed ${snoozeLabel(snoozedUntil, now)}`}
+                            title={translate(
+                              'Snoozed {{label}}',
+                              'features-other',
+                              {
+                                label: snoozeLabel(snoozedUntil, now),
+                              }
+                            )}
                             onClick={() =>
                               void triage.update(t => {
                                 const {[signal.signal_id]: _gone, ...rest} =
@@ -336,14 +381,16 @@ export function AlertsPanel({
                               })
                             }
                           >
-                            Wake
+                            {translate('Wake', 'features-other')}
                           </button>
                         ) : (
                           <label className={styles.snooze}>
-                            <span className={styles.srOnly}>Snooze signal</span>
+                            <span className={styles.srOnly}>
+                              {translate('Snooze signal', 'features-other')}
+                            </span>
                             <select
                               className="j-select"
-                              aria-label="Snooze"
+                              aria-label={translate('Snooze', 'features-other')}
                               // Always back on the prompt: the select acts
                               // as a menu of durations.
                               value=""
@@ -362,12 +409,26 @@ export function AlertsPanel({
                                 }
                               }}
                             >
-                              <option value="">Snooze</option>
+                              <option value="">
+                                {translate('Snooze', 'features-other')}
+                              </option>
                               {SNOOZE_MINUTES.map(minutes => (
                                 <option key={minutes} value={minutes}>
                                   {minutes >= 60
-                                    ? `${minutes / 60} h`
-                                    : `${minutes} min`}
+                                    ? translate(
+                                        '{{hours}} h',
+                                        'features-other',
+                                        {
+                                          hours: minutes / 60,
+                                        }
+                                      )
+                                    : translate(
+                                        '{{minutes}} min',
+                                        'features-other',
+                                        {
+                                          minutes,
+                                        }
+                                      )}
                                 </option>
                               ))}
                             </select>
@@ -383,42 +444,62 @@ export function AlertsPanel({
                             )
                           }
                         >
-                          {isDismissed ? 'Restore' : 'Dismiss'}
+                          {isDismissed
+                            ? translate('Restore', 'features-other')
+                            : translate('Dismiss', 'features-other')}
                         </button>
                       </td>
                     </tr>
                     {expanded && (
                       <tr className={styles.detail}>
                         <td colSpan={9}>
-                          <div role="group" aria-label="Signal details">
+                          <div
+                            role="group"
+                            aria-label={translate(
+                              'Signal details',
+                              'features-other'
+                            )}
+                          >
                             <dl className={styles.facts}>
                               {signal.message && (
                                 <>
-                                  <dt>Message</dt>
+                                  <dt>
+                                    {translate('Message', 'features-other')}
+                                  </dt>
                                   <dd>{signal.message}</dd>
                                 </>
                               )}
                               {signal.condition && (
                                 <>
-                                  <dt>Condition</dt>
+                                  <dt>
+                                    {translate('Condition', 'features-other')}
+                                  </dt>
                                   <dd>{signal.condition}</dd>
                                 </>
                               )}
                               {signal.entry_price && (
                                 <>
-                                  <dt>Levels</dt>
+                                  <dt>
+                                    {translate('Levels', 'features-other')}
+                                  </dt>
                                   <dd>
-                                    Entry {signal.entry_price}, stop{' '}
-                                    {signal.stop_price ?? '—'}, target{' '}
-                                    {signal.target_price ?? '—'}
+                                    {translate(
+                                      'Entry {{entry}}, stop {{stop}}, target {{target}}',
+                                      'features-other',
+                                      {
+                                        entry: signal.entry_price,
+                                        stop: signal.stop_price ?? '—',
+                                        target: signal.target_price ?? '—',
+                                      }
+                                    )}
                                   </dd>
                                 </>
                               )}
-                              <dt>Mode</dt>
+                              <dt>{translate('Mode', 'features-other')}</dt>
                               <dd>
                                 {signal.mode.toLowerCase().replace('_', ' ')}
                               </dd>
-                              <dt>Severity</dt>
+                              <dt>{translate('Severity', 'features-other')}</dt>
                               <dd>{signal.severity.toLowerCase()}</dd>
                             </dl>
                           </div>

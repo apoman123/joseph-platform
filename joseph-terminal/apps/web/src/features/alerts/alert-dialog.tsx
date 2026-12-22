@@ -26,6 +26,7 @@ import type {
   Timeframe,
 } from '@joseph/contracts';
 import type {StudyAlertRequest} from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {errorMessage} from '../trading/ui/hooks';
 import {Notice} from '../trading/ui/primitives';
@@ -78,7 +79,10 @@ export function studyChoices(
       value: `alertcondition:${title}` as const,
       label: title,
     })),
-    {value: 'alert', label: 'Any alert() function call'},
+    {
+      value: 'alert',
+      label: translate('Any alert() function call', 'features-other'),
+    },
   ];
 }
 
@@ -353,10 +357,12 @@ export function AlertDialog({
         }}
       >
         <h2 id="alert-dialog-title" className={styles.dialogTitle}>
-          {editing ? 'Edit alert' : 'Create alert'}
+          {editing
+            ? translate('Edit alert', 'features-other')
+            : translate('Create alert', 'features-other')}
         </h2>
         <label className="j-field">
-          <span className="j-label">Type</span>
+          <span className="j-label">{translate('Type', 'features-other')}</span>
           <select
             className="j-select"
             data-testid="alert-type"
@@ -365,10 +371,18 @@ export function AlertDialog({
               void setKind(e.target.value as 'script' | 'price' | 'study')
             }
           >
-            <option value="price">Price alert</option>
-            <option value="script">Script alert</option>
+            <option value="price">
+              {translate('Price alert', 'features-other')}
+            </option>
+            <option value="script">
+              {translate('Script alert', 'features-other')}
+            </option>
             {(study || editedStudy) && (
-              <option value="study">Indicator: {studyName}</option>
+              <option value="study">
+                {translate('Indicator: {{name}}', 'features-other', {
+                  name: studyName,
+                })}
+              </option>
             )}
           </select>
         </label>
@@ -376,7 +390,9 @@ export function AlertDialog({
           <>
             <div className={styles.dialogGrid}>
               <label className="j-field">
-                <span className="j-label">Condition</span>
+                <span className="j-label">
+                  {translate('Condition', 'features-other')}
+                </span>
                 <select
                   className="j-select"
                   data-testid="alert-study-condition"
@@ -393,7 +409,9 @@ export function AlertDialog({
               {isPlot && (
                 <>
                   <label className="j-field">
-                    <span className="j-label">Operator</span>
+                    <span className="j-label">
+                      {translate('Operator', 'features-other')}
+                    </span>
                     <select
                       className="j-select"
                       data-testid="alert-study-operator"
@@ -406,20 +424,24 @@ export function AlertDialog({
                     >
                       {Object.entries(OPERATOR_LABELS).map(([value, label]) => (
                         <option key={value} value={value}>
-                          {label}
+                          {translate(label, 'features-other')}
                         </option>
                       ))}
                     </select>
                   </label>
                   <label className="j-field">
-                    <span className="j-label">Against</span>
+                    <span className="j-label">
+                      {translate('Against', 'features-other')}
+                    </span>
                     <select
                       className="j-select"
                       data-testid="alert-study-against"
                       value={against}
                       onChange={e => void setAgainst(e.target.value)}
                     >
-                      <option value="value">Value</option>
+                      <option value="value">
+                        {translate('Value', 'features-other')}
+                      </option>
                       {plots
                         .filter(name => `plot:${name}` !== choice)
                         .map(name => (
@@ -431,7 +453,9 @@ export function AlertDialog({
                   </label>
                   {against === 'value' && (
                     <label className="j-field">
-                      <span className="j-label">Value</span>
+                      <span className="j-label">
+                        {translate('Value', 'features-other')}
+                      </span>
                       <input
                         className="j-input j-num"
                         data-testid="alert-study-value"
@@ -449,15 +473,23 @@ export function AlertDialog({
               )}
             </div>
             <p className={styles.hint}>
-              Runs {studyName} on the server with the inputs it has on the chart
-              {study ? ` (${summarizeInputs(study.inputs)})` : ''}.
+              {translate(
+                'Runs {{name}} on the server with the inputs it has on the chart{{extra}}.',
+                'features-other',
+                {
+                  name: studyName,
+                  extra: study ? ` (${summarizeInputs(study.inputs)})` : '',
+                }
+              )}
             </p>
           </>
         )}
         {kind === 'script' && (
           <>
             <label className="j-field">
-              <span className="j-label">Condition</span>
+              <span className="j-label">
+                {translate('Condition', 'features-other')}
+              </span>
               <select
                 className="j-select"
                 data-testid="alert-condition"
@@ -467,7 +499,9 @@ export function AlertDialog({
                   setInputs({});
                 }}
               >
-                <optgroup label="Built-in alerts">
+                <optgroup
+                  label={translate('Built-in alerts', 'features-other')}
+                >
                   {builtins.map(c => (
                     <option
                       key={c.scriptId}
@@ -479,7 +513,7 @@ export function AlertDialog({
                   ))}
                 </optgroup>
                 {owned.length > 0 && (
-                  <optgroup label="My scripts">
+                  <optgroup label={translate('My scripts', 'features-other')}>
                     {owned.map(c => (
                       <option
                         key={c.scriptId}
@@ -500,7 +534,9 @@ export function AlertDialog({
         {kind === 'price' && (
           <div className={styles.dialogGrid}>
             <label className="j-field">
-              <span className="j-label">Source</span>
+              <span className="j-label">
+                {translate('Source', 'features-other')}
+              </span>
               <select
                 className="j-select"
                 data-testid="alert-price-source"
@@ -513,13 +549,15 @@ export function AlertDialog({
               >
                 {Object.entries(SOURCE_LABELS).map(([value, label]) => (
                   <option key={value} value={value}>
-                    {label}
+                    {translate(label, 'features-other')}
                   </option>
                 ))}
               </select>
             </label>
             <label className="j-field">
-              <span className="j-label">Operator</span>
+              <span className="j-label">
+                {translate('Operator', 'features-other')}
+              </span>
               <select
                 className="j-select"
                 data-testid="alert-price-operator"
@@ -530,13 +568,15 @@ export function AlertDialog({
               >
                 {Object.entries(OPERATOR_LABELS).map(([value, label]) => (
                   <option key={value} value={value}>
-                    {label}
+                    {translate(label, 'features-other')}
                   </option>
                 ))}
               </select>
             </label>
             <label className="j-field">
-              <span className="j-label">Value</span>
+              <span className="j-label">
+                {translate('Value', 'features-other')}
+              </span>
               <input
                 className="j-input j-num"
                 data-testid="alert-price-value"
@@ -551,7 +591,9 @@ export function AlertDialog({
         )}
         <div className={styles.dialogGrid}>
           <label className="j-field">
-            <span className="j-label">Symbol</span>
+            <span className="j-label">
+              {translate('Symbol', 'features-other')}
+            </span>
             <input
               ref={firstField}
               className="j-input"
@@ -563,7 +605,9 @@ export function AlertDialog({
             />
           </label>
           <label className="j-field">
-            <span className="j-label">Timeframe</span>
+            <span className="j-label">
+              {translate('Timeframe', 'features-other')}
+            </span>
             <select
               className="j-select"
               data-testid="alert-timeframe"
@@ -588,8 +632,16 @@ export function AlertDialog({
             />
           )}
           {kind !== 'price' && (
-            <label className="j-field" title="Closed bars of context per check">
-              <span className="j-label">History bars</span>
+            <label
+              className="j-field"
+              title={translate(
+                'Closed bars of context per check',
+                'features-other'
+              )}
+            >
+              <span className="j-label">
+                {translate('History bars', 'features-other')}
+              </span>
               <input
                 className="j-input j-num"
                 type="number"
@@ -604,7 +656,9 @@ export function AlertDialog({
             </label>
           )}
           <label className="j-field">
-            <span className="j-label">Trigger</span>
+            <span className="j-label">
+              {translate('Trigger', 'features-other')}
+            </span>
             <select
               className="j-select"
               data-testid="alert-frequency"
@@ -615,20 +669,26 @@ export function AlertDialog({
             >
               {Object.entries(FREQUENCY_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>
-                  {value === 'every_time' ? `${label} (at most 1/s)` : label}
+                  {value === 'every_time'
+                    ? `${translate(label, 'features-other')} ${translate('(at most 1/s)', 'features-other')}`
+                    : translate(label, 'features-other')}
                 </option>
               ))}
             </select>
           </label>
           <label className="j-field">
-            <span className="j-label">Expires</span>
+            <span className="j-label">
+              {translate('Expires', 'features-other')}
+            </span>
             <select
               className="j-select"
               data-testid="alert-expiry"
               value={expiry}
               onChange={e => void setExpiry(e.target.value)}
             >
-              <option value="never">Never</option>
+              <option value="never">
+                {translate('Never', 'features-other')}
+              </option>
               {editing?.expires_ms != null && (
                 <option value="keep">
                   {formatUtcDateTime(editing.expires_ms)}
@@ -636,18 +696,24 @@ export function AlertDialog({
               )}
               {EXPIRY_DAYS.map(days => (
                 <option key={days} value={String(days)}>
-                  In {days} {days === 1 ? 'day' : 'days'}
+                  {days === 1
+                    ? translate('In {{days}} day', 'features-other', {days})
+                    : translate('In {{days}} days', 'features-other', {days})}
                 </option>
               ))}
             </select>
           </label>
         </div>
         <p className={styles.hint}>
-          Only once, once per bar and every time check live prices; once per bar
-          close checks each bar when it closes.
+          {translate(
+            'Only once, once per bar and every time check live prices; once per bar close checks each bar when it closes.',
+            'features-other'
+          )}
         </p>
         <label className="j-field">
-          <span className="j-label">Message</span>
+          <span className="j-label">
+            {translate('Message', 'features-other')}
+          </span>
           <textarea
             className="j-input"
             data-testid="alert-message"
@@ -659,12 +725,17 @@ export function AlertDialog({
           />
         </label>
         <p className={styles.hint}>
-          The first line titles the alert. Placeholders: {PLACEHOLDER_HINT}.
-          Empty uses the condition&apos;s own message.
+          {translate(
+            "The first line titles the alert. Placeholders: {{placeholders}}. Empty uses the condition's own message.",
+            'features-other',
+            {placeholders: PLACEHOLDER_HINT}
+          )}
         </p>
         <div className={styles.dialogGrid}>
           <label className="j-field">
-            <span className="j-label">Sound</span>
+            <span className="j-label">
+              {translate('Sound', 'features-other')}
+            </span>
             <select
               className="j-select"
               data-testid="alert-sound-tone"
@@ -672,7 +743,12 @@ export function AlertDialog({
               onChange={e => void setTone(e.target.value)}
             >
               <option value="">
-                Default ({TONE_NAMES[defaultSound.tone]})
+                {translate('Default ({{name}})', 'features-other', {
+                  name: translate(
+                    TONE_NAMES[defaultSound.tone],
+                    'features-other'
+                  ),
+                })}
               </option>
               {TONES.map(t => (
                 <option key={t} value={t}>
@@ -682,7 +758,9 @@ export function AlertDialog({
             </select>
           </label>
           <label className="j-field">
-            <span className="j-label">Repeat</span>
+            <span className="j-label">
+              {translate('Repeat', 'features-other')}
+            </span>
             <select
               className="j-select"
               data-testid="alert-sound-repeat"
@@ -690,7 +768,9 @@ export function AlertDialog({
               onChange={e => void setRepeat(e.target.value)}
             >
               <option value="">
-                Default ({repeatLabel(defaultSound.repeat)})
+                {translate('Default ({{name}})', 'features-other', {
+                  name: repeatLabel(defaultSound.repeat),
+                })}
               </option>
               {REPEATS.map(n => (
                 <option key={n} value={String(n)}>
@@ -711,16 +791,19 @@ export function AlertDialog({
                 })
               }
             >
-              Play
+              {translate('Play', 'features-other')}
             </button>
           )}
         </div>
         <fieldset className={styles.destinations}>
-          <legend className="j-label">Notify</legend>
+          <legend className="j-label">
+            {translate('Notify', 'features-other')}
+          </legend>
           <p className={styles.hint}>
-            Every match is listed in the alert log and shown in the app.
-            External destinations are the notification subscriptions you set up
-            under Notifications.
+            {translate(
+              'Every match is listed in the alert log and shown in the app. External destinations are the notification subscriptions you set up under Notifications.',
+              'features-other'
+            )}
           </p>
           {destinations.map(sub => (
             <label key={sub.subscription_id} className="j-check">
@@ -745,7 +828,10 @@ export function AlertDialog({
             checked={enabled}
             onChange={e => void setEnabled(e.target.checked)}
           />
-          Enabled (evaluates only prices and bars from now on)
+          {translate(
+            'Enabled (evaluates only prices and bars from now on)',
+            'features-other'
+          )}
         </label>
         {failure && <Notice tone="danger">{failure}</Notice>}
         <div className="j-dialog__actions">
@@ -754,7 +840,7 @@ export function AlertDialog({
             className="j-btn j-btn--ghost"
             onClick={onClose}
           >
-            Cancel
+            {translate('Cancel', 'features-other')}
           </button>
           <button
             type="submit"
@@ -763,7 +849,11 @@ export function AlertDialog({
             disabled={busy || !ready}
             aria-busy={busy}
           >
-            {busy ? 'Saving…' : editing ? 'Save' : 'Create'}
+            {busy
+              ? translate('Saving…', 'features-other')
+              : editing
+                ? translate('Save', 'features-other')
+                : translate('Create', 'features-other')}
           </button>
         </div>
       </form>
@@ -782,5 +872,7 @@ export function summarizeInputs(
   const parts = Object.entries(inputs)
     .filter(([, value]) => typeof value !== 'object' || value === null)
     .map(([name, value]) => `${name} ${String(value)}`);
-  return parts.length ? parts.join(', ') : 'default inputs';
+  return parts.length
+    ? parts.join(', ')
+    : translate('default inputs', 'features-other');
 }

@@ -17,6 +17,7 @@
 
 'use client';
 import {formatUtcDateTime} from '@joseph/chart-trading';
+import {translate} from '@joseph/i18n';
 import {Bell, BellOff, X} from 'lucide-react';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
@@ -114,7 +115,7 @@ function PopupCard({
       <div
         className={styles.popup}
         role="group"
-        aria-label="Alert moved"
+        aria-label={translate('Alert moved', 'features-other')}
         data-testid="alert-move-notice"
       >
         <div className={styles.popupBody}>
@@ -127,12 +128,12 @@ function PopupCard({
             data-testid="alert-move-undo"
             onClick={onUndo}
           >
-            Undo
+            {translate('Undo', 'features-other')}
           </button>
           <button
             type="button"
             className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-            aria-label="Close"
+            aria-label={translate('Close', 'features-other')}
             onClick={onClose}
           >
             <X size={14} aria-hidden="true" />
@@ -143,12 +144,12 @@ function PopupCard({
   }
   const title = popup.job
     ? alertTitle(popup.job)
-    : (signal.condition ?? 'Alert');
+    : (signal.condition ?? translate('Alert', 'features-other'));
   return (
     <div
       className={styles.popup}
       role="group"
-      aria-label={`Alert: ${title}`}
+      aria-label={translate('Alert: {{title}}', 'features-other', {title})}
       data-testid="alert-popup"
       data-ringing={ringing}
       onPointerEnter={() => void (hovered.current = true)}
@@ -157,7 +158,7 @@ function PopupCard({
       <button
         type="button"
         className={styles.popupBody}
-        title="Show on the chart"
+        title={translate('Show on the chart', 'features-other')}
         onClick={onOpen}
       >
         <strong className={styles.popupTitle}>{title}</strong>
@@ -174,8 +175,11 @@ function PopupCard({
           <button
             type="button"
             className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-            aria-label="Stop sound"
-            title="Stop the sound and keep this card"
+            aria-label={translate('Stop sound', 'features-other')}
+            title={translate(
+              'Stop the sound and keep this card',
+              'features-other'
+            )}
             data-testid="alert-popup-mute"
             onClick={onMute}
           >
@@ -185,8 +189,8 @@ function PopupCard({
         <button
           type="button"
           className="j-btn j-btn--ghost j-btn--icon j-btn--sm"
-          aria-label="Close alert"
-          title="Stop the sound and close"
+          aria-label={translate('Close alert', 'features-other')}
+          title={translate('Stop the sound and close', 'features-other')}
           data-testid="alert-popup-close"
           onClick={onClose}
         >
@@ -213,7 +217,7 @@ export function AlertPopups({ctx, runtime}: AlertHostProps): ReactNode {
     <div
       className={styles.popups}
       role="region"
-      aria-label="Fired alerts"
+      aria-label={translate('Fired alerts', 'features-other')}
       aria-live="assertive"
     >
       {popups.map(popup => (
@@ -276,8 +280,16 @@ export function AlertsHost({ctx, runtime}: AlertHostProps): ReactNode {
         type="button"
         className={`statusbar__item ${styles.mute}`}
         aria-pressed={muted}
-        aria-label={muted ? 'Unmute alert sounds' : 'Mute alert sounds'}
-        title={muted ? 'Alert sounds are muted' : 'Mute alert sounds'}
+        aria-label={
+          muted
+            ? translate('Unmute alert sounds', 'features-other')
+            : translate('Mute alert sounds', 'features-other')
+        }
+        title={
+          muted
+            ? translate('Alert sounds are muted', 'features-other')
+            : translate('Mute alert sounds', 'features-other')
+        }
         data-testid="alert-sound-mute"
         onClick={() => void runtime.player.setMuted(!muted)}
       >

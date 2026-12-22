@@ -13,6 +13,7 @@
 'use client';
 import {formatStep} from '@joseph/chart-trading';
 import {ApiError} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {useState, type ReactNode} from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import styles from './trading.module.css';
@@ -53,7 +54,11 @@ export function AmendPanel({ctx, runtime}: AmendPanelProps): ReactNode {
         expected_version: draft.order.version,
       });
       ctx.notifier.notify(
-        `Amendment sent. The order moves to ${fmt(draft.price)} once the venue confirms.`,
+        translate(
+          'Amendment sent. The order moves to {{price}} once the venue confirms.',
+          'features-trading',
+          {price: fmt(draft.price)}
+        ),
         'success'
       );
       runtime.amend.set(null);
@@ -61,7 +66,10 @@ export function AmendPanel({ctx, runtime}: AmendPanelProps): ReactNode {
     } catch (err) {
       setError(
         err instanceof ApiError && err.body.code === 'LIVE_NOT_ARMED'
-          ? 'Live trading is not armed for this account. Arm it in the order ticket (Live) before amending LIVE orders.'
+          ? translate(
+              'Live trading is not armed for this account. Arm it in the order ticket (Live) before amending LIVE orders.',
+              'features-trading'
+            )
           : errorMessage(err)
       );
     } finally {
@@ -72,12 +80,14 @@ export function AmendPanel({ctx, runtime}: AmendPanelProps): ReactNode {
     <div
       className={styles.amend}
       role="group"
-      aria-label="Amend order"
+      aria-label={translate('Amend order', 'features-trading')}
       data-testid="amend-panel"
     >
       <p>
-        Move {draft.order.side} {draft.order.order_type.replace('_', '-')}{' '}
-        {draft.order.quantity_base} from {fmt(draft.from)} to{' '}
+        {translate('Move', 'features-trading')} {draft.order.side}{' '}
+        {draft.order.order_type.replace('_', '-')} {draft.order.quantity_base}{' '}
+        {translate('from', 'features-trading')} {fmt(draft.from)}{' '}
+        {translate('to', 'features-trading')}{' '}
         <strong className="j-course">{fmt(draft.price)}</strong>?
       </p>
       {error && <Notice tone="danger">{error}</Notice>}
@@ -88,7 +98,7 @@ export function AmendPanel({ctx, runtime}: AmendPanelProps): ReactNode {
           onClick={() => void runtime.amend.set(null)}
           disabled={busy}
         >
-          Keep current price
+          {translate('Keep current price', 'features-trading')}
         </button>
         <button
           type="button"
@@ -96,7 +106,11 @@ export function AmendPanel({ctx, runtime}: AmendPanelProps): ReactNode {
           onClick={() => void confirm()}
           disabled={busy}
         >
-          {busy ? 'Sending…' : `Move order to ${fmt(draft.price)}`}
+          {busy
+            ? translate('Sending…', 'features-trading')
+            : translate('Move order to {{price}}', 'features-trading', {
+                price: fmt(draft.price),
+              })}
         </button>
       </div>
     </div>

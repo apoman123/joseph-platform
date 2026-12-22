@@ -28,6 +28,7 @@ import {
   type StudyAlertRequest,
   type WritableStore,
 } from '@joseph/feature-registry';
+import {translate} from '@joseph/i18n';
 import type {WebFeatureContext} from '../../shell/react-bindings';
 import {errorMessage} from '../trading/ui/hooks';
 import {
@@ -344,7 +345,11 @@ export function createAlertsRuntime(
 
   const setLevel = async (jobId: string, value: string): Promise<void> => {
     const job = jobs.get()?.find(j => j.job_id === jobId);
-    if (!job?.price) throw new Error('This alert no longer exists.');
+    if (!job?.price) {
+      throw new Error(
+        translate('This alert no longer exists.', 'features-other')
+      );
+    }
     // Show the new level at once; the reload after saving confirms it.
     jobs.update(list =>
       (list ?? []).map(j =>
@@ -404,10 +409,18 @@ export function createAlertsRuntime(
       try {
         await setLevel(jobId, value);
         history.record({jobId, from, to: value});
-        pushNotice(`Alert moved to ${value}`);
+        pushNotice(
+          translate('Alert moved to {{value}}', 'features-other', {value})
+        );
       } catch (err) {
         ctx.notifier.notify(
-          `The alert could not be moved: ${errorMessage(err)}`,
+          translate(
+            'The alert could not be moved: {{error}}',
+            'features-other',
+            {
+              error: errorMessage(err),
+            }
+          ),
           'error'
         );
       }
@@ -504,13 +517,29 @@ export function createAlertsRuntime(
     try {
       await setLevel(move.jobId, value);
       pushNotice(
-        `${direction === 'undo' ? 'Undid' : 'Redid'} alert move: ${value}`
+        direction === 'undo'
+          ? translate('Undid alert move: {{value}}', 'features-other', {value})
+          : translate('Redid alert move: {{value}}', 'features-other', {value})
       );
       return true;
     } catch (err) {
       history.restore(move, direction);
       ctx.notifier.notify(
-        `The alert move could not be ${direction === 'undo' ? 'undone' : 'redone'}: ${errorMessage(err)}`,
+        direction === 'undo'
+          ? translate(
+              'The alert move could not be undone: {{error}}',
+              'features-other',
+              {
+                error: errorMessage(err),
+              }
+            )
+          : translate(
+              'The alert move could not be redone: {{error}}',
+              'features-other',
+              {
+                error: errorMessage(err),
+              }
+            ),
         'error'
       );
       return false;

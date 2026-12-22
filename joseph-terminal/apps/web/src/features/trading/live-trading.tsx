@@ -36,6 +36,7 @@ import type {
   ExecutionClient,
   OrderPreview,
 } from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import {DEMO_STEP_UP_CODE} from '@joseph/mock-provider';
 import {useId, useState, type ReactNode} from 'react';
 import styles from './trading.module.css';
@@ -74,7 +75,10 @@ function armError(err: unknown): string {
       ? (err as {body?: {code?: unknown}}).body?.code
       : null;
   if (code === 'STEP_UP_REQUIRED') {
-    return 'The execution engine did not accept the step-up code. Enter the current code from your authenticator app.';
+    return translate(
+      'The execution engine did not accept the step-up code. Enter the current code from your authenticator app.',
+      'features-trading'
+    );
   }
   return errorMessage(err);
 }
@@ -111,7 +115,12 @@ export function ArmLivePanel({
       );
       // Never treat the account as armed without an end time from the engine.
       if (summary.live_armed_until_ms == null) {
-        setError('The execution engine did not arm this account.');
+        setError(
+          translate(
+            'The execution engine did not arm this account.',
+            'features-trading'
+          )
+        );
         return;
       }
       onArmed(summary);
@@ -125,10 +134,12 @@ export function ArmLivePanel({
     <div
       className={styles.arm}
       role="group"
-      aria-label="Arm live trading"
+      aria-label={translate('Arm live trading', 'features-trading')}
       data-testid="arm-live"
     >
-      <strong className="j-neg">Arm live trading</strong>
+      <strong className="j-neg">
+        {translate('Arm live trading', 'features-trading')}
+      </strong>
       {reason && (
         <div data-testid="arm-live-reason">
           <Notice tone="warning">{reason}</Notice>
@@ -141,12 +152,15 @@ export function ArmLivePanel({
           checked={agreed}
           onChange={e => void setAgreed(e.target.checked)}
         />
-        I understand that orders from this ticket use real money in{' '}
-        {account.label}.
+        {translate(
+          'I understand that orders from this ticket use real money in {{label}}.',
+          'features-trading',
+          {label: account.label}
+        )}
       </label>
       <div className="j-field">
         <label className="j-label" htmlFor={`${uid}-duration`}>
-          Arm for
+          {translate('Arm for', 'features-trading')}
         </label>
         <select
           id={`${uid}-duration`}
@@ -164,7 +178,7 @@ export function ArmLivePanel({
       </div>
       <div className="j-field">
         <label className="j-label" htmlFor={`${uid}-step-up`}>
-          Step-up code
+          {translate('Step-up code', 'features-trading')}
         </label>
         <input
           id={`${uid}-step-up`}
@@ -178,14 +192,21 @@ export function ArmLivePanel({
         />
         <span className="j-field__hint">
           {demo
-            ? `DEMO rehearsal: the simulated execution engine accepts the step-up code ${DEMO_STEP_UP_CODE}.`
-            : 'The 6 to 8 digit code from your authenticator app. The execution engine verifies it; the terminal never sees your secret.'}
+            ? translate(
+                'DEMO rehearsal: the simulated execution engine accepts the step-up code {{code}}.',
+                'features-trading',
+                {code: DEMO_STEP_UP_CODE}
+              )
+            : translate(
+                'The 6 to 8 digit code from your authenticator app. The execution engine verifies it; the terminal never sees your secret.',
+                'features-trading'
+              )}
         </span>
       </div>
       {error && <Notice tone="danger">{error}</Notice>}
       <div className={styles.inline}>
         <button type="button" className="j-btn j-btn--ghost" onClick={onCancel}>
-          Stay in paper
+          {translate('Stay in paper', 'features-trading')}
         </button>
         <button
           type="button"
@@ -195,8 +216,10 @@ export function ArmLivePanel({
           onClick={() => void arm()}
         >
           {busy
-            ? 'Verifying…'
-            : `Arm live for ${liveArmDurationLabel(duration)}`}
+            ? translate('Verifying…', 'features-trading')
+            : translate('Arm live for {{duration}}', 'features-trading', {
+                duration: liveArmDurationLabel(duration),
+              })}
         </button>
       </div>
     </div>
@@ -268,7 +291,7 @@ export function LiveConfirmDialog({
             checked={checked}
             onChange={e => void setChecked(e.target.checked)}
           />
-          Send this order with real money
+          {translate('Send this order with real money', 'features-trading')}
         </label>
       </div>
     </ConfirmDialog>

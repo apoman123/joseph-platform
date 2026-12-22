@@ -21,6 +21,7 @@
 'use client';
 import {formatUtcDateTime} from '@joseph/chart-trading';
 import type {AlertJob} from '@joseph/contracts';
+import {translate} from '@joseph/i18n';
 import type {ReactNode} from 'react';
 import {useStore, type WebFeatureContext} from '../../shell/react-bindings';
 import {errorMessage} from '../trading/ui/hooks';
@@ -90,7 +91,10 @@ export function AlertManager({ctx, runtime}: AlertManagerProps): ReactNode {
     }
   };
   return (
-    <section className={styles.panel} aria-label="Alert manager">
+    <section
+      className={styles.panel}
+      aria-label={translate('Alert manager', 'features-other')}
+    >
       <div className={styles.toolbar}>
         <button
           type="button"
@@ -99,36 +103,49 @@ export function AlertManager({ctx, runtime}: AlertManagerProps): ReactNode {
           disabled={!conditions.length}
           onClick={() => void runtime.dialog.set({mode: 'new', prefill: null})}
         >
-          Create alert
+          {translate('Create alert', 'features-other')}
         </button>
         {ctx.clients.demo && (
-          <span className="j-badge j-badge--demo">Demo</span>
+          <span className="j-badge j-badge--demo">
+            {translate('Demo', 'features-other')}
+          </span>
         )}
         <span className={styles.grow} />
-        <span className="j-muted">{jobs?.length ?? 0} alerts</span>
+        <span className="j-muted">
+          {translate('{{count}} alerts', 'features-other', {
+            count: jobs?.length ?? 0,
+          })}
+        </span>
       </div>
       {error && <Notice tone="danger">{error}</Notice>}
       {jobs !== null && jobs.length === 0 ? (
-        <EmptyState title="No alerts yet">
-          Create an alert to be notified when a condition is met: a price
-          crossing or level, or a script condition (channels, moving-average
-          crosses, RSI levels, volume spikes, percent moves, breakouts or your
-          own scripts), once, once per bar, on bar close or every time.
+        <EmptyState title={translate('No alerts yet', 'features-other')}>
+          {translate(
+            'Create an alert to be notified when a condition is met: a price crossing or level, or a script condition (channels, moving-average crosses, RSI levels, volume spikes, percent moves, breakouts or your own scripts), once, once per bar, on bar close or every time.',
+            'features-other'
+          )}
         </EmptyState>
       ) : (
         <div className={styles.scroll}>
-          <table className="j-table" aria-label="Alert jobs">
+          <table
+            className="j-table"
+            aria-label={translate('Alert jobs', 'features-other')}
+          >
             <thead>
               <tr>
-                <th>Alert</th>
-                <th>Instrument</th>
-                <th>TF</th>
-                <th>Trigger</th>
-                <th>Status</th>
-                <th className="j-num">Fired</th>
-                <th>Last fired</th>
+                <th>{translate('Alert', 'features-other')}</th>
+                <th>{translate('Instrument', 'features-other')}</th>
+                <th>{translate('TF', 'features-other')}</th>
+                <th>{translate('Trigger', 'features-other')}</th>
+                <th>{translate('Status', 'features-other')}</th>
+                <th className="j-num">
+                  {translate('Fired', 'features-other')}
+                </th>
+                <th>{translate('Last fired', 'features-other')}</th>
                 <th>
-                  <span className={styles.srOnly}>Actions</span>
+                  <span className={styles.srOnly}>
+                    {translate('Actions', 'features-other')}
+                  </span>
                 </th>
               </tr>
             </thead>
@@ -170,7 +187,13 @@ export function AlertManager({ctx, runtime}: AlertManagerProps): ReactNode {
                         title={
                           job.last_error ??
                           (job.last_checked_ms
-                            ? `Last check ${formatUtcDateTime(job.last_checked_ms)}`
+                            ? translate(
+                                'Last check {{time}}',
+                                'features-other',
+                                {
+                                  time: formatUtcDateTime(job.last_checked_ms),
+                                }
+                              )
                             : undefined)
                         }
                       >
@@ -192,7 +215,7 @@ export function AlertManager({ctx, runtime}: AlertManagerProps): ReactNode {
                         className="j-btn j-btn--sm"
                         onClick={() => void toggle(job, action !== 'Pause')}
                       >
-                        {action}
+                        {translate(action, 'features-other')}
                       </button>
                       <button
                         type="button"
@@ -201,24 +224,27 @@ export function AlertManager({ctx, runtime}: AlertManagerProps): ReactNode {
                           void runtime.dialog.set({mode: 'edit', job})
                         }
                       >
-                        Edit
+                        {translate('Edit', 'features-other')}
                       </button>
                       <button
                         type="button"
                         className="j-btn j-btn--sm j-btn--ghost"
                         onClick={() => void remove(job)}
                       >
-                        Delete
+                        {translate('Delete', 'features-other')}
                       </button>
                       {fire && (
                         <button
                           type="button"
                           className="j-btn j-btn--sm j-btn--ghost"
-                          title="DEMO: fire this alert now"
+                          title={translate(
+                            'DEMO: fire this alert now',
+                            'features-other'
+                          )}
                           data-testid={`alert-fire-${job.job_id}`}
                           onClick={() => void fireNow(job)}
                         >
-                          Fire (demo)
+                          {translate('Fire (demo)', 'features-other')}
                         </button>
                       )}
                     </td>
