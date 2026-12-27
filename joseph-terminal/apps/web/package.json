@@ -32,7 +32,7 @@
     "@joseph/mock-provider": "workspace:*",
     "@joseph/terminal-shell": "workspace:*",
     "@lezer/highlight": "1.2.5",
-    "i18next": "27.2.15",
+    "i18next": "27.2.16",
     "lucide-react": "1.94.0",
     "next": "16.5.3",
     "react": "19.3.1",

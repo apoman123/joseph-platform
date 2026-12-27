@@ -12,6 +12,6 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "i18next": "27.2.15"
+    "i18next": "27.2.16"
   }
 }
