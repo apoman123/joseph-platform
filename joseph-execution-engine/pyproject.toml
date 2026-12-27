@@ -43,7 +43,7 @@ venues = [
   "joseph-execution-engine[hyperliquid,lighter]",
 ]
 # Interactive Brokers through IB Gateway/TWS (BSD-2-Clause).
-ibkr = ["ib_async>=2.1,<3"]
+ibkr = ["ib_async>=2.1,<4"]
 # SinoPac Shioaji (SinoPac's proprietary SDK; binary abi3 wheels).
 sinopac = ["shioaji>=1.7.11,<2"]
 
