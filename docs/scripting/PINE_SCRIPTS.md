@@ -361,6 +361,12 @@ market orders only.
 | Library graph | 64 versions, 1 MB, 16 levels |
 | Bars of a requested series | 5,000 |
 
+Loop iterations and time are counted per computed bar. A `request.*` context
+catching up on bars that ended before the chart bar being run computes each
+of them under its own count, so a deep requested series does not fail the
+chart bar that first meets it; a runaway loop still fails the bar it runs
+on.
+
 ## Why Pine needs no Docker sandbox
 
 Tenant Python runs only in single-use Docker containers because Python can do

@@ -15,6 +15,12 @@
 //! standing in for good when it serves none. Anything else comes from the
 //! host (`Host::bars`).
 //!
+//! That catch-up is history, not the chart bar's work: a bar which ended
+//! before the chart bar being run is computed under its own loop budget
+//! and iteration count (see `rebudget`), so a deep feed fails a runaway
+//! expression on one of its bars, never the chart bar that first meets
+//! the feed.
+//!
 //! The symbol is a ticker id ([`crate::TickerId`]): a plain symbol, or one
 //! with modifiers. The session, adjustment, back-adjustment and settlement
 //! modifiers go to the host with the symbol ([`TickerId::data_symbol`]);
@@ -45,6 +51,7 @@ use crate::run::{Frame, G, Ring, Stop, X, close_in, day_of, open_in};
 use crate::value::V;
 use crate::{Env, natives::parse_tf};
 use std::sync::Arc;
+use std::time::Instant;
 
 /// The most contexts one call site may ask for.
 const MAX_CONTEXTS: usize = 256;
@@ -192,6 +199,23 @@ pub(crate) fn approx_ms(tf: Timeframe) -> i64 {
 /// value).
 fn truthy(v: &V) -> bool {
     matches!(v, V::Bool(true)) || v.as_str().is_some_and(|s| s.ends_with("_on"))
+}
+
+/// Gives the next computation its own one-bar accounting: the loop
+/// iteration count and the time budget restart, exactly as the run loop
+/// does for a chart bar.
+///
+/// A request catches up on bars it has not run yet — feed bars or chart
+/// bars that ended before the chart bar being run. That catch-up is the
+/// context's history, not the chart bar's work: charging it to the bar
+/// fails every script whose request expression costs more than the budget
+/// over a deep feed, however small each bar's computation is. Each bar
+/// the context catches up on is therefore computed under its own budget
+/// and iteration cap, while a runaway loop inside one of them still
+/// fails the run.
+fn rebudget(x: &mut X) {
+    x.g.ops = 0;
+    x.g.started = x.g.env.limits.bar_time_budget.map(|_| Instant::now());
 }
 
 /// Implements `request.security` and `request.security_lower_tf` for `sec`: evaluates its symbol
@@ -496,10 +520,21 @@ fn from_chart(
     let all = x.g.all.clone();
     let host = x.g.env.host.clone();
     let mut fresh = false;
+    // The loop only runs when the context is behind — a request first
+    // reached on a later chart bar, or a window that moved back. The bars
+    // it folds ended before this one, so they are history catch-up, each
+    // computed under its own budget and iteration count (see
+    // `from_feed`'s catch-up).
+    let mut caught_up = false;
     while st.k < all.len() {
         let b = converted(&*host, st, all[st.k]);
         st.k += 1;
+        caught_up = true;
+        rebudget(x);
         fold(x, sec, st, &b)?;
+    }
+    if caught_up {
+        rebudget(x);
     }
     let bar = converted(&*host, st, x.g.bar());
     let started = fold_open(x, sec, st, &bar, &mut fresh)?;
@@ -727,10 +762,16 @@ fn from_feed(
     };
     let mut built = Vec::new();
     // Every feed bar that has finished by this chart bar's close.
+    let mut caught_up = false;
     while let Some(b) = at(st.k) {
-        if close_in(st.tf, b.time, &st.tz, st.cal.as_deref()) > to {
+        let ended = close_in(st.tf, b.time, &st.tz, st.cal.as_deref());
+        if ended > to {
             break;
         }
+        // A period that ended before this chart bar opened is history
+        // the context catches up on, not this bar's work: it is computed
+        // under its own budget and iteration count (see `rebudget`).
+        let historic = ended < from;
         let b = converted(&*host, st, b);
         st.k += 1;
         match st.conv.as_mut() {
@@ -738,6 +779,10 @@ fn from_feed(
             Some(c) => c.push(&b, &mut built),
         }
         for b in built.drain(..) {
+            if historic {
+                caught_up = true;
+                rebudget(x);
+            }
             st.push(b);
             finish(x, sec, st)?;
             if opens(st, &b) >= from {
@@ -745,6 +790,11 @@ fn from_feed(
             }
             fresh = true;
         }
+    }
+    if caught_up {
+        // The chart bar's own work from here — the peek below and
+        // whatever runs after the request — starts a fresh accounting.
+        rebudget(x);
     }
     // The next one, if it has started: what the forming bar (and
     // lookahead) sees, on a copy. Built chart types show finished bars

@@ -650,10 +650,18 @@ impl std::fmt::Display for TickerId {
 /// Bounds on one run of a script.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Limits {
-    /// Most loop iterations, summed over every loop, on one bar.
+    /// Most loop iterations, summed over every loop, on one bar. A
+    /// request's history catch-up counts each bar it computes on its own
+    /// (see [`Limits::bar_time_budget`]).
     pub max_loop_iterations: u64,
     /// Longest one bar may run, as TradingView's per-bar loop timer; `None`
     /// disables the clock (targets without one, such as Wasm).
+    ///
+    /// A chart bar's clock covers the bar's own work. A `request.*` context
+    /// that catches up on bars which ended before the chart bar being run
+    /// computes each of them under its own clock and iteration count, so a
+    /// deep feed does not fail the bar that first sees it
+    /// (`joseph_pine`'s `natives::security`).
     pub bar_time_budget: Option<Duration>,
     /// Most `log.*` entries kept (the oldest go first).
     pub max_log_lines: usize,
