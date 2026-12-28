@@ -12,6 +12,7 @@ import random
 import threading
 import types
 from typing import Any
+from typing import Literal
 from typing import cast
 
 import pytest
@@ -296,3 +297,135 @@ def test_batched_studies_share_one_bar_conversion() -> None:
     assert first.closes == {"0": 60000}
     other = cast("Any", types.SimpleNamespace(candles=[candle]))
     assert scripts._source_bars(other, request) is not first
+
+
+class _SandboxRunner:
+    """A fake isolated runtime handing back opaque snapshot tokens.
+
+    Attributes:
+        enabled: The runtime counts as enabled.
+        bundles: Every bundle the host prepared, in order.
+    """
+
+    enabled = True
+
+    def __init__(self) -> None:
+        """Starts with no recorded bundles."""
+        self.bundles: list[dict[str, Any]] = []
+
+    async def run(self, bundle: dict[str, Any]) -> dict[str, Any]:
+        """Records the bundle and replies like an INCREMENTAL sandbox.
+
+        Args:
+            bundle: The host-prepared run bundle.
+
+        Returns:
+            Empty plots, one opaque token and the evaluated-bar count.
+        """
+        self.bundles.append(bundle)
+        return {
+            "plots": [],
+            "_checkpoint": "opaque-sandbox-token",
+            "_evaluated_bars": len(bundle["bars"]),
+        }
+
+
+def _tenant_script(
+    periods: list[Literal["1d", "1w", "1M"]],
+) -> service.ResolvedScript:
+    """Builds a resolved tenant indicator version with the given periods.
+
+    Args:
+        periods: Declared calendar period names, as the class declares.
+
+    Returns:
+        A tenant-resolved indicator script (no catalog entry).
+    """
+    version = models.ScriptVersion(
+        script_id="suite-indicator",
+        kind="indicator",
+        name="Suite Indicator",
+        source="class SuiteIndicator: ...",
+        periods=periods,
+        version=1,
+        source_hash="suite-hash",
+        created_at_ms=0,
+    )
+    return service.ResolvedScript(
+        script_id="suite-indicator",
+        version=1,
+        kind="indicator",
+        name="Suite Indicator",
+        overlay=True,
+        defaults={},
+        requests={},
+        source_hash="suite-hash",
+        entry=None,
+        tenant=version,
+        periods=tuple(periods),
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("declared", [[], ["1d"]])
+async def test_tenant_incremental_run_keeps_the_period_bounds_table(
+    declared: list[Literal["1d", "1w", "1M"]],
+) -> None:
+    """Tenant INCREMENTAL runs cache whatever periods the script declares.
+
+    The script dump carries the declared period *names* under
+    ``"periods"``; the run bundle's are the computed per-bar *bounds*
+    the worker and the execution cache read. An undeclared script must
+    not leave the names list as the bounds table, or the cache's
+    history identity reads it as period tables and fails the run.
+    """
+    sandbox = _SandboxRunner()
+    scripts = service.ScriptService(
+        cast("Any", None),
+        cast("Any", sandbox),
+        cast("Any", None),
+        catalog=_PYTHON_CATALOG,
+    )
+    script = _tenant_script(declared)
+    bars = _market_bars(4)
+    data: dict[str, Any] = {
+        "kind": "indicator",
+        "instrument": {"tick_size": 0.01},
+        "bars": bars,
+        "instrument_id": "mock:perp:BTCUSD",
+        "timeframe": "1h",
+        "extra_series": {},
+        "inputs": {},
+        "initial_equity": 10000,
+        "commission_bps": 0,
+        "slippage_bps": 0,
+        "overlay": True,
+    }
+    if declared:
+        data["periods"] = service.period_bounds(
+            "mock:perp:BTCUSD", bars, tuple(declared)
+        )
+    result = await scripts.execute("tenant", script, data)
+    # The cache keeps the private checkpoint fields out of the result.
+    assert result == {"plots": []}
+    prepared = sandbox.bundles[0]
+    if declared:
+        assert prepared["periods"] == data["periods"]
+    else:
+        assert prepared["periods"] == {}
+    # A later run with one more bar resumes from the kept snapshot.
+    grown = copy.deepcopy(data)
+    grown["bars"] = [
+        *bars,
+        {
+            **bars[-1],
+            "time_ms": bars[-1]["time_ms"] + 3_600_000,
+            "end_ms": bars[-1]["end_ms"] + 3_600_000,
+        },
+    ]
+    if declared:
+        grown["periods"] = service.period_bounds(
+            "mock:perp:BTCUSD", grown["bars"], tuple(declared)
+        )
+    await scripts.execute("tenant", script, grown)
+    assert sandbox.bundles[1]["_checkpoint"] == "opaque-sandbox-token"

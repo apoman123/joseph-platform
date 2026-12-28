@@ -166,6 +166,11 @@ class ExecutionOperations(
                 )
             bundle = self.bundle(tenant_id, script.tenant)
             bundle.update(data)
+            # The script dump's "periods" are the declared period names;
+            # the run bundle's are the computed per-bar bounds the worker
+            # and the execution cache read. A script without declared
+            # periods must not leave the dump's names list as the table.
+            bundle["periods"] = data.get("periods") or {}
             # Asks the worker for the run's console (old workers ignore it).
             bundle["_console"] = True
             if cache:
