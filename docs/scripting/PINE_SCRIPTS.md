@@ -57,7 +57,9 @@ POST /v1/scripts
   `language` column of `python_script_versions` records each version's
   language (migration `0004_script_language`).
 - Python versions leave `language` out of their JSON; it defaults to `python`.
-- `POST /v1/scripts/import` takes `.pine` files next to `.py` ones. Each
+- `POST /v1/scripts/import` takes `.pine` files next to `.py` ones as a JSON
+  body — `{"files": [{"path": "My_RSI.pine", "source": "<the Pine text>"}]}` —
+  not a multipart upload. Each
   `.pine` file becomes a Pine script whose role comes from its declaration
   (`study()` is an indicator) and whose script id is its file stem as a slug
   (`My_RSI.pine` is `my-rsi`), or, for a library, its `library()` title, so
