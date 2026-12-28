@@ -1127,6 +1127,41 @@ fn byte_order_mark_and_comments() {
     assert_eq!(st.run(&hours(1), H1).plots[0][0], 2.5);
 }
 
+/// Checks the version annotation is read from anywhere before the first
+/// declaration, the way TradingView reads it, and not past it.
+#[test]
+fn version_annotation_before_the_declaration() {
+    // A long comment header cannot push the annotation out of range.
+    let header = (1..=35)
+        .map(|n| format!("// header line {n}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let script = compile(
+        &format!("{header}\n//@version=6\nindicator(\"T\")\nplot(close)"),
+        "t",
+        Env::default(),
+    )
+    .unwrap();
+    assert_eq!(script.version(), 6);
+    // Code before the declaration does not hide the annotation either.
+    let script = compile(
+        "f() =>\n    1\n\n//@version=6\nindicator(\"T\")\nplot(close)",
+        "t",
+        Env::default(),
+    )
+    .unwrap();
+    assert_eq!(script.version(), 6);
+    // Past the first declaration, a lookalike line is a comment about
+    // the syntax, not the script's version.
+    let script = compile(
+        "indicator(\"T\")\nplot(close)\n//@version=6\n",
+        "t",
+        Env::default(),
+    )
+    .unwrap();
+    assert_eq!(script.version(), 5);
+}
+
 /// Checks that v5 divides constant integers as integers and v6 doesn't.
 #[test]
 fn v5_divides_constant_ints() {

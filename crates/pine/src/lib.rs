@@ -495,7 +495,7 @@ fn compile_here(src: &str, file: &str, env: Env) -> Result<Script, Error> {
     let src = src.trim_start_matches('\u{feff}');
     let lines = lexer::lines(src)?;
     let mut ast = parser::Parser::new(lines).program()?;
-    let version = version_of(src);
+    let version = version_of(src, &ast);
     let report = check::check(&ast, version);
     compile::desugar(&mut ast);
     let compiled = compile::compile(&ast, version, env, file);
@@ -628,7 +628,7 @@ fn diagnose_here(src: &str) -> Diagnostics {
             };
         }
     };
-    let report = check::check(&ast, version_of(src));
+    let report = check::check(&ast, version_of(src, &ast));
     Diagnostics {
         errors: report.errors.into_iter().map(Diagnostic::from).collect(),
         warnings: report.warnings.into_iter().map(Diagnostic::from).collect(),
@@ -666,9 +666,30 @@ fn strategy_alert_message(src: &str) -> Option<String> {
     })
 }
 
-/// Returns `//@version=N`, 5 when missing.
-fn version_of(src: &str) -> u8 {
-    for l in src.lines().take(30) {
+/// Returns `//@version=N`, 5 when missing. TradingView reads the
+/// annotation from anywhere in the script, so the scan covers the whole
+/// source up to the first declaration statement (`indicator`,
+/// `strategy`, `library` or `study`); a long comment header cannot push
+/// the annotation out of range. Past the declaration, a line that looks
+/// like one is a comment about the syntax, not a declaration.
+fn version_of(src: &str, ast: &ast::Block) -> u8 {
+    let declared = ast.iter().find_map(|stmt| match &stmt.kind {
+        ast::StmtKind::Expr(expr, line)
+            if matches!(
+                &expr.kind,
+                ast::ExprKind::Call { callee, .. }
+                    if matches!(
+                        callee.as_str(),
+                        "indicator" | "strategy" | "library" | "study"
+                    )
+            ) =>
+        {
+            Some(*line)
+        }
+        _ => None,
+    });
+    let limit = declared.map_or(usize::MAX, |line| line.saturating_sub(1));
+    for l in src.lines().take(limit) {
         let t = l.trim().trim_start_matches('/').trim();
         if let Some(v) = t.strip_prefix("@version=") {
             let digits: String = v
