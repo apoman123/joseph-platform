@@ -26,6 +26,7 @@
 //! (see `docs/migration/RIGHTS_REVIEW.md`); the code is Joseph's own.
 
 use super::client::Client;
+use super::statements;
 use super::yahoo_ticker;
 use crate::normalize::number_decimal;
 use futures_util::future::join_all;
@@ -514,6 +515,8 @@ pub struct YahooFundamentals {
     clock: Arc<dyn Clock>,
     /// The bounded cache, shared with background refreshes.
     cache: Arc<Mutex<Cache>>,
+    /// The statement-history cache, keyed by (instrument, id, period).
+    statement_cache: Arc<Mutex<statements::StatementCache>>,
 }
 
 impl YahooFundamentals {
@@ -523,6 +526,7 @@ impl YahooFundamentals {
             client,
             clock,
             cache: Arc::new(Mutex::new(Cache::default())),
+            statement_cache: Arc::new(Mutex::new(statements::StatementCache::default())),
         }
     }
 
@@ -589,6 +593,141 @@ impl YahooFundamentals {
             out.insert(instrument, result);
         }
         out
+    }
+
+    /// Returns one result per requested instrument of the
+    /// `request.financial` period history for `financial_id` and
+    /// `period` (`FQ`, `FY` or `TTM`): `(effective_ms, value)` points
+    /// stepped by publication time, cached separately from the summary
+    /// board. Unknown ids and invalid periods fail per symbol with
+    /// InvalidRequest; a feed gap is an empty point list, never a
+    /// fabricated value.
+    pub async fn statement_history(
+        &self,
+        instruments: &[Instrument],
+        financial_id: &str,
+        period: &str,
+    ) -> HashMap<Instrument, Result<Vec<(i64, f64)>, MarketError>> {
+        let now_ms = self.clock.now_ms();
+        let mut out: HashMap<Instrument, Result<Vec<(i64, f64)>, MarketError>> = HashMap::new();
+        let Some(spec) = statements::spec_for(financial_id) else {
+            for instrument in instruments {
+                out.insert(
+                    instrument.clone(),
+                    Err(MarketError::InvalidRequest("unknown financial id")),
+                );
+            }
+            return out;
+        };
+        if !matches!(period, "FQ" | "FY" | "TTM") || spec.kind == "snapshot" {
+            for instrument in instruments {
+                out.insert(
+                    instrument.clone(),
+                    Err(MarketError::InvalidRequest(
+                        "period is not served for this financial id",
+                    )),
+                );
+            }
+            return out;
+        }
+        let kinds = statements::kinds_for(spec);
+        let mut missing: Vec<(Instrument, String)> = Vec::new();
+        {
+            let mut cache = lock(&self.statement_cache);
+            for instrument in instruments {
+                let key = (
+                    instrument.to_string(),
+                    financial_id.to_owned(),
+                    period.to_owned(),
+                );
+                let fresh = cache.entries.get(&key).is_some_and(|entry| {
+                    entry.version == statements::STATEMENT_HISTORY_VERSION
+                        && now_ms.saturating_sub(entry.loaded_ms)
+                            < statements::STATEMENT_HISTORY_TTL_MS
+                });
+                if fresh {
+                    cache.seq = cache.seq.saturating_add(1);
+                    let seq = cache.seq;
+                    let points = cache
+                        .entries
+                        .get_mut(&key)
+                        .map(|entry| {
+                            entry.used = seq;
+                            entry.points.clone()
+                        })
+                        .unwrap_or_default();
+                    out.insert(instrument.clone(), Ok(points));
+                    continue;
+                }
+                let Ok(ticker) = yahoo_ticker(instrument) else {
+                    out.insert(
+                        instrument.clone(),
+                        Err(MarketError::InvalidRequest(
+                            "Yahoo has no ticker for this instrument",
+                        )),
+                    );
+                    continue;
+                };
+                missing.push((instrument.clone(), ticker));
+            }
+        }
+        let fetched = join_all(missing.iter().map(|(instrument, ticker)| {
+            let instrument = instrument.clone();
+            let ticker = ticker.clone();
+            async move {
+                let result = self
+                    .fetch_statement_history(&ticker, kinds, &spec, financial_id, period)
+                    .await;
+                (instrument, result)
+            }
+        }))
+        .await;
+        for (instrument, result) in fetched {
+            if let Ok(points) = &result {
+                let key = (
+                    instrument.to_string(),
+                    financial_id.to_owned(),
+                    period.to_owned(),
+                );
+                statements::store_statement(
+                    &mut lock(&self.statement_cache),
+                    key,
+                    points.clone(),
+                    now_ms,
+                );
+            }
+            out.insert(instrument, result);
+        }
+        out
+    }
+
+    /// Fetches one symbol's statement history and steps it into points.
+    async fn fetch_statement_history(
+        &self,
+        ticker: &str,
+        kinds: &[&str],
+        spec: &statements::StatementSpec,
+        financial_id: &str,
+        period: &str,
+    ) -> Result<Vec<(i64, f64)>, MarketError> {
+        let modules = statements::modules_for(kinds);
+        let path = format!("/v10/finance/quoteSummary/{}", super::encode(ticker));
+        let body = self
+            .client
+            .get(&path, &[("modules", modules)], true)
+            .await?;
+        let history = statements::parse_statement_history(&body, kinds)?;
+        let _ = financial_id;
+        Ok(statements::points_for(
+            &history,
+            period,
+            if spec.kind.is_empty() { "" } else { spec.kind },
+            if spec.kind.is_empty() {
+                spec.derived
+            } else {
+                spec.field
+            },
+        ))
     }
 
     /// Fetches one symbol's fundamentals and records them on success.

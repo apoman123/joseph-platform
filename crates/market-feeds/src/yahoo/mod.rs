@@ -50,6 +50,7 @@ mod client;
 pub mod corporate;
 pub mod fundamentals;
 pub mod overview;
+pub mod statements;
 pub mod symbols;
 
 pub use chart::Quote;
