@@ -55,6 +55,10 @@ def build_router(
 
         Args:
             symbol: Repeated canonical instrument ids (1..50).
+            financial_id: Optional financial id whose period history
+                the rows should carry.
+            period: History period (``FQ``, ``FY`` or ``TTM``); goes
+                together with ``financial_id``.
 
         Returns:
             Fundamentals rows with the board time, delay flag and source

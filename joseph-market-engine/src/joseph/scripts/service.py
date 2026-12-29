@@ -8,10 +8,9 @@ Authoring, library pin resolution and closed-candle Python script execution.
 
 from __future__ import annotations
 
-from typing import Any
-
 import asyncio
 import collections
+from typing import Any
 
 from joseph.market_data.app import service as market_service
 from joseph.scripts import analytics as analytics_lib
@@ -94,6 +93,9 @@ class ScriptService(batches.BatchOperations):
                 attach its bundle when the request sets
                 ``include_analytics``. Left out (the default) until the
                 Rust metrics crate lands (Q6).
+            fundamentals: Provider of ``request.financial`` period
+                history (the Rust fundamentals proxy), or None when
+                the Yahoo switch is off; runs then read ``na``.
         """
         self.fundamentals = fundamentals
         self.repository = store
