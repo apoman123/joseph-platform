@@ -89,6 +89,50 @@ impl Fetch {
     }
 }
 
+/// A `request.financial` series a script reads, and where Joseph finds it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FinancialFetch {
+    /// The symbol as the script wrote it.
+    pub symbol: String,
+    /// The financial id, e.g. `TOTAL_REVENUE`.
+    pub financial_id: String,
+    /// The period: `FY`, `FQ` or `TTM`.
+    pub period: String,
+    /// The Joseph instrument the symbol resolves to, None when it
+    /// resolves to none.
+    pub instrument_id: Option<String>,
+}
+
+impl FinancialFetch {
+    /// Describes `request` against the chart instrument `chart`.
+    fn of(request: &joseph_pine::FinancialRequest, chart: &str) -> Self {
+        Self {
+            symbol: request.symbol.clone(),
+            financial_id: request.financial_id.clone(),
+            period: request.period.clone(),
+            instrument_id: symbols::resolve_symbol(
+                &joseph_pine::TickerId::parse(&request.symbol).symbol,
+                chart,
+            ),
+        }
+    }
+}
+
+/// One `request.financial` series a service loaded for [`run`]: period
+/// history as `(effective_ms, value)` points, oldest first.
+#[derive(Clone, Debug, Deserialize)]
+pub struct FinancialSeries {
+    /// The symbol as the script wrote it.
+    pub symbol: String,
+    /// The financial id.
+    pub financial_id: String,
+    /// The period.
+    pub period: String,
+    /// Period history points, oldest first.
+    #[serde(default)]
+    pub points: Vec<(i64, f64)>,
+}
+
 /// What [`compile`] reads.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct CompileRequest {
@@ -161,6 +205,9 @@ pub struct RunRequest {
     /// Other series, as [`Fetch`] described them.
     #[serde(default)]
     pub series: Vec<Series>,
+    /// `request.financial` period histories, as [`FinancialSeries`].
+    #[serde(default)]
+    pub financials: Vec<FinancialSeries>,
     /// Contract instruments of the other symbols, by the symbol as written.
     #[serde(default)]
     pub symbols: BTreeMap<String, Value>,
@@ -332,6 +379,21 @@ fn declaration(script: &Script, source: &str, env_timezone: &str, chart: Option<
                 Some(chart) => Fetch::of(r, chart),
             })
             .collect::<Vec<_>>(),
+        "financial_requests": script
+            .financial_requests()
+            .iter()
+            .map(|r| match chart {
+                None => {
+                    let mut fetch = FinancialFetch::of(r, "");
+                    if r.symbol == SymbolInfo::default().tickerid {
+                        fetch.symbol = "syminfo.tickerid".into();
+                        fetch.instrument_id = None;
+                    }
+                    fetch
+                }
+                Some(chart) => FinancialFetch::of(r, chart),
+            })
+            .collect::<Vec<_>>(),
         "imports": libraries::imports(source).iter().map(ToString::to_string).collect::<Vec<_>>(),
         "alertconditions": script
             .alert_condition_messages()
@@ -495,6 +557,14 @@ pub fn run(request: &RunRequest) -> Value {
     for series in &request.series {
         let bars = series.bars.iter().map(bar_of).collect();
         host.set_bars(series.symbol.clone(), series.timeframe, bars);
+    }
+    for financial in &request.financials {
+        host.set_financial(
+            financial.symbol.clone(),
+            financial.financial_id.clone(),
+            financial.period.clone(),
+            financial.points.clone(),
+        );
     }
     for (symbol, body) in &request.symbols {
         host.set_symbol(symbol.clone(), body.clone());

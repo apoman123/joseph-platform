@@ -266,6 +266,67 @@ async fn load_series(v1: &V1, bundle: &mut Value, fetches: &[Value]) {
     }
 }
 
+/// Loads `request.financial` period histories into `bundle` (Python
+/// `_load_pine_financials`): one fundamentals fetch per (instrument, id,
+/// period), skipped when the board cannot serve it, so the run reads
+/// `na` instead of failing.
+async fn load_financials(v1: &V1, bundle: &mut Value, fetches: &[Value]) {
+    let Some(service) = &v1.fundamentals else {
+        return;
+    };
+    let mut loaded: Vec<(String, String, String)> = bundle["financials"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            Some((
+                row["symbol"].as_str()?.to_owned(),
+                row["financial_id"].as_str()?.to_owned(),
+                row["period"].as_str()?.to_owned(),
+            ))
+        })
+        .collect();
+    for fetch in fetches {
+        let (Some(symbol), Some(financial_id), Some(period), Some(instrument_id)) = (
+            fetch["symbol"].as_str(),
+            fetch["financial_id"].as_str(),
+            fetch["period"].as_str(),
+            fetch["instrument_id"].as_str(),
+        ) else {
+            continue;
+        };
+        if loaded.contains(&(
+            symbol.to_owned(),
+            financial_id.to_owned(),
+            period.to_owned(),
+        )) {
+            continue;
+        }
+        loaded.push((
+            symbol.to_owned(),
+            financial_id.to_owned(),
+            period.to_owned(),
+        ));
+        let Ok(instrument): Result<Instrument, _> = instrument_id.parse() else {
+            continue;
+        };
+        let now_ms = v1.clock.now_ms();
+        let results = service
+            .statement_history(std::slice::from_ref(&instrument), financial_id, period, now_ms)
+            .await;
+        if let Some(Ok(points)) = results.get(&instrument) {
+            if let Some(rows) = bundle["financials"].as_array_mut() {
+                rows.push(json!({
+                    "symbol": symbol,
+                    "financial_id": financial_id,
+                    "period": period,
+                    "points": points,
+                }));
+            }
+        }
+    }
+}
+
 /// Runs a Pine version (Python `_execute_pine`): the series its
 /// declaration reads are loaded first, and series it asked for at run time
 /// for one more pass. A scan bundle (`symbols`) runs once per symbol.
@@ -339,6 +400,17 @@ pub async fn execute(
         .as_array()
         .cloned()
         .unwrap_or_default();
+    let financial_declared: Vec<Value> = declaration["financial_requests"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    if !bundle
+        .as_object()
+        .is_some_and(|object| object.contains_key("financials"))
+    {
+        bundle["financials"] = json!([]);
+    }
+    load_financials(v1, &mut bundle, &financial_declared).await;
     load_series(v1, &mut bundle, &declared).await;
     let mut outcome = run(bundle.clone()).await?;
     let wanted = outcome["wanted"].as_array().cloned().unwrap_or_default();

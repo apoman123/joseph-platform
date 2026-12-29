@@ -25,6 +25,7 @@ use joseph_market_core::MarketError;
 use joseph_market_feeds::yahoo::{
     SOURCE,
     fundamentals::{Fundamentals, YahooFundamentals, synthetic},
+    statements,
 };
 use rust_decimal::Decimal;
 use serde::{
@@ -80,6 +81,40 @@ impl FundamentalsService {
         }
     }
 
+    /// Returns one result per requested instrument of the
+    /// `request.financial` period history for `financial_id` and
+    /// `period`: `(effective_ms, value)` points stepped by publication
+    /// time. Demo mode serves deterministic synthetic points.
+    pub async fn statement_history(
+        &self,
+        instruments: &[Instrument],
+        financial_id: &str,
+        period: &str,
+        now_ms: u64,
+    ) -> HashMap<Instrument, Result<Vec<(i64, f64)>, MarketError>> {
+        match &self.source {
+            FundamentalsSource::Yahoo(board) => {
+                board
+                    .statement_history(instruments, financial_id, period)
+                    .await
+            }
+            FundamentalsSource::Demo => instruments
+                .iter()
+                .map(|instrument| {
+                    (
+                        instrument.clone(),
+                        Ok(statements::synthetic_points(
+                            instrument,
+                            financial_id,
+                            period,
+                            now_ms,
+                        )),
+                    )
+                })
+                .collect(),
+        }
+    }
+
     /// Returns the provenance label of the board: the frozen contract's
     /// delayed Yahoo source, or the demo venue's bare `mock`.
     pub fn source_label(&self) -> String {
@@ -125,9 +160,21 @@ impl Serialize for Figure {
     }
 }
 
+/// One point of a `request.financial` period history: the value from
+/// the fiscal period that became visible at `effective_ms`.
+#[derive(Serialize)]
+pub struct HistoryPoint {
+    /// Publication time (or the conservative fallback) in UTC ms.
+    effective_ms: i64,
+    /// The period's value.
+    value: f64,
+}
+
 /// One instrument's delayed fundamentals row, in the frozen contract's
 /// field order. A value the feed does not publish stays `null`; a symbol
 /// the feed cannot serve answers `error` instead of failing the request.
+/// With `financial_id` and `period` the row additionally carries the
+/// period `history` (additive; absent otherwise).
 #[derive(Serialize)]
 pub struct FundamentalsRow {
     /// Canonical Joseph instrument id of the row.
@@ -170,6 +217,9 @@ pub struct FundamentalsRow {
     as_of_ms: u64,
     /// Why the feed could not serve this symbol, or null.
     error: Option<String>,
+    /// Period history when the request named a financial id and period.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    history: Option<Vec<HistoryPoint>>,
 }
 
 /// The delayed fundamentals board of one bounded request.
@@ -242,6 +292,7 @@ fn fully_throttled(results: &HashMap<Instrument, Result<Fundamentals, MarketErro
 fn row(
     instrument: &Instrument,
     result: Option<&Result<Fundamentals, MarketError>>,
+    history: Option<&Result<Vec<(i64, f64)>, MarketError>>,
     now_ms: u64,
 ) -> FundamentalsRow {
     let (values, error) = match result {
@@ -272,6 +323,17 @@ fn row(
         net_income: Figure(values.and_then(|values| values.net_income)),
         as_of_ms: values.map_or(now_ms, |values| values.as_of_ms),
         error,
+        history: history
+            .and_then(|result| result.as_ref().ok())
+            .map(|points| {
+                points
+                    .iter()
+                    .map(|(effective_ms, value)| HistoryPoint {
+                        effective_ms: *effective_ms,
+                        value: *value,
+                    })
+                    .collect()
+            }),
     }
 }
 
@@ -310,13 +372,50 @@ pub async fn fundamentals(
     let instruments = collect_instruments(&pairs)?;
     let service = v1.fundamentals.clone().ok_or_else(not_configured)?;
     let now_ms = v1.clock.now_ms();
+    let financial_id = pairs
+        .iter()
+        .find(|(name, _)| name == "financial_id")
+        .map(|(_, value)| value.clone());
+    let period = pairs
+        .iter()
+        .find(|(name, _)| name == "period")
+        .map(|(_, value)| value.clone());
+    let histories = match (&financial_id, &period) {
+        (None, None) => None,
+        (Some(financial_id), Some(period)) => {
+            let Some(spec) = statements::spec_for(financial_id) else {
+                return Err(V1Error::validation("The request is invalid.")
+                    .with_field("query.financial_id", "unknown financial id"));
+            };
+            if !matches!(period.as_str(), "FQ" | "FY" | "TTM") || spec.kind == "snapshot" {
+                return Err(V1Error::validation("The request is invalid.")
+                    .with_field("query.period", "period is not served for this financial id"));
+            }
+            Some(
+                service
+                    .statement_history(&instruments, financial_id, period, now_ms)
+                    .await,
+            )
+        }
+        _ => {
+            return Err(V1Error::validation("The request is invalid.")
+                .with_field("query.financial_id", "financial_id and period go together"));
+        }
+    };
     let results = service.fundamentals(&instruments, now_ms).await;
     if fully_throttled(&results) {
         return Err(V1Error::from(MarketError::RateLimited));
     }
     let rows = instruments
         .iter()
-        .map(|instrument| row(instrument, results.get(instrument), now_ms))
+        .map(|instrument| {
+            row(
+                instrument,
+                results.get(instrument),
+                histories.as_ref().and_then(|h| h.get(instrument)),
+                now_ms,
+            )
+        })
         .collect();
     Ok(Json(FundamentalsBoard {
         fundamentals: rows,
@@ -378,7 +477,7 @@ mod tests {
             as_of_ms: 1_700_000_000_000,
             ..Fundamentals::default()
         };
-        let served = row(&instrument, Some(&Ok(values)), 1_800_000_000_000);
+        let served = row(&instrument, Some(&Ok(values)), None, 1_800_000_000_000);
         assert_eq!(served.instrument, "nasdaq:stock:AAPL");
         assert_eq!(served.currency, "USD");
         assert_eq!(served.as_of_ms, 1_700_000_000_000);
@@ -391,14 +490,49 @@ mod tests {
         let failed = row(
             &instrument,
             Some(&Err(MarketError::NotFound("no board"))),
+            None,
             1_800_000_000_000,
         );
         assert_eq!(failed.currency, "");
         assert_eq!(failed.error.as_deref(), Some("no board"));
         assert_eq!(failed.as_of_ms, 1_800_000_000_000);
         assert!(failed.market_cap.0.is_none());
-        let missing = row(&instrument, None, 1_800_000_000_000);
+        let missing = row(&instrument, None, None, 1_800_000_000_000);
         assert_eq!(missing.error.as_deref(), Some("venue data unavailable"));
+    }
+
+    /// A history request adds period points additively; errors stay
+    /// error rows and the demo history is deterministic.
+    #[tokio::test]
+    async fn history_rows_are_additive_and_demo_is_deterministic() {
+        let instrument: Instrument = "nasdaq:stock:AAPL".parse().unwrap();
+        let points = vec![(1_700_000_000_000, 100.0), (1_800_000_000_000, 120.0)];
+        let served = row(
+            &instrument,
+            None,
+            Some(&Ok(points.clone())),
+            1_900_000_000_000,
+        );
+        let json = serde_json::to_string(&served).unwrap();
+        assert!(json.contains("\"history\""));
+        assert!(json.contains("\"effective_ms\":1700000000000"));
+        assert_eq!(served.history.as_ref().unwrap().len(), 2);
+        let plain = row(&instrument, None, None, 1_900_000_000_000);
+        assert!(plain.history.is_none());
+        let service = FundamentalsService::demo();
+        let first = service
+            .statement_history(
+                &[instrument.clone()],
+                "TOTAL_REVENUE",
+                "FQ",
+                1_900_000_000_000,
+            )
+            .await;
+        let again = service
+            .statement_history(&[instrument.clone()], "TOTAL_REVENUE", "FQ", 1_900_000_000_000)
+            .await;
+        assert_eq!(first[&instrument].as_ref().unwrap(), again[&instrument].as_ref().unwrap());
+        assert_eq!(first[&instrument].as_ref().unwrap().len(), 6);
     }
 
     /// The all-throttled batch decision and its 429.

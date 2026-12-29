@@ -25,6 +25,8 @@ pub struct BundleHost {
     /// Currency rates by `(from, to)`: `(time each takes effect, rate)`
     /// pairs, oldest first.
     rates: HashMap<(String, String), Vec<(i64, f64)>>,
+    /// `request.financial` points by (symbol, financial id, period).
+    financials: HashMap<(String, String, String), Arc<Vec<(i64, f64)>>>,
 }
 
 impl BundleHost {
@@ -46,6 +48,20 @@ impl BundleHost {
     /// Sets the contract instrument `body` of another `symbol`.
     pub fn set_symbol(&mut self, symbol: String, body: Value) {
         self.symbols.insert(symbol, body);
+    }
+
+    /// Sets the `request.financial` points of `symbol` for
+    /// `financial_id` and `period`: `(effective_ms, value)` pairs.
+    pub fn set_financial(
+        &mut self,
+        symbol: String,
+        financial_id: String,
+        period: String,
+        mut points: Vec<(i64, f64)>,
+    ) {
+        points.sort_by_key(|point| point.0);
+        self.financials
+            .insert((symbol, financial_id, period), Arc::new(points));
     }
 
     /// Sets the rates from currency `from` to `to`: `(time, rate)` pairs,
@@ -76,6 +92,21 @@ impl Host for BundleHost {
 
     fn symbol(&self, symbol: &str) -> Option<SymbolInfo> {
         self.symbols.get(symbol).map(symbols::symbol_info)
+    }
+
+    fn financial(
+        &self,
+        symbol: &str,
+        financial_id: &str,
+        period: &str,
+    ) -> Option<Arc<Vec<(i64, f64)>>> {
+        self.financials
+            .get(&(
+                symbol.to_owned(),
+                financial_id.to_owned(),
+                period.to_owned(),
+            ))
+            .cloned()
     }
 
     fn calendar(&self, symbol: &str) -> Option<Arc<dyn SessionCalendar>> {
