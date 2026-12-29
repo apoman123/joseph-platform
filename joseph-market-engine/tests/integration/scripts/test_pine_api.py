@@ -523,7 +523,9 @@ def test_request_financial_declaration_and_na_without_provider(
     """
     client, _, _ = app
     response = client.post(
-        "/v1/scripts/validate", headers=HEADERS, json=_pine("fin", "indicator", FINANCIAL)
+        "/v1/scripts/validate",
+        headers=HEADERS,
+        json=_pine("fin", "indicator", FINANCIAL),
     )
     assert response.status_code == 200, response.text
     fetches = response.json()["declaration"]["financial_requests"]
@@ -541,7 +543,9 @@ def test_request_financial_declaration_and_na_without_provider(
     assert bad.status_code == 422, bad.text
     assert "no financial id" in bad.json()["diagnostics"][0]["message"]
     saved = client.post(
-        "/v1/scripts", headers=HEADERS, json=_pine("fin", "indicator", FINANCIAL)
+        "/v1/scripts",
+        headers=HEADERS,
+        json=_pine("fin", "indicator", FINANCIAL),
     )
     assert saved.status_code == 201, saved.text
     run = client.post("/v1/scripts/fin/run", headers=HEADERS, json=RUN)
@@ -557,7 +561,7 @@ def test_request_financial_declaration_and_na_without_provider(
             "fin-filter",
             "filter",
             '//@version=6\nindicator("EPS Filter")\n'
-            'alertcondition(request.financial(syminfo.tickerid, '
+            "alertcondition(request.financial(syminfo.tickerid, "
             '"EARNINGS_PER_SHARE_DILUTED", "TTM") > 0, "EPS positive")\n'
             "plot(close)\n",
         ),

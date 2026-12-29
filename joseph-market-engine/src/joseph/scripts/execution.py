@@ -462,7 +462,11 @@ class ExecutionOperations(
             instrument_id = fetch.get("instrument_id") or (
                 chart_id if fetch.get("symbol") == "syminfo.tickerid" else None
             )
-            if not instrument_id or not fetch.get("financial_id") or not fetch.get("period"):
+            if (
+                not instrument_id
+                or not fetch.get("financial_id")
+                or not fetch.get("period")
+            ):
                 continue
             wanted.setdefault(
                 (str(fetch["financial_id"]), str(fetch["period"])), {}

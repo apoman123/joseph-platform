@@ -459,7 +459,9 @@ async def test_fundamentals_decodes_history_points() -> None:
 
 def test_router_rejects_history_params_without_each_other() -> None:
     """financial_id and period must go together."""
-    app = _app(rust_fundamentals.RustFundamentals(_client(200, _board([_row()]))))
+    app = _app(
+        rust_fundamentals.RustFundamentals(_client(200, _board([_row()])))
+    )
     with testclient.TestClient(app) as conn:
         response = conn.get(
             "/v1/fundamentals",
