@@ -690,8 +690,10 @@ export class LwcChartPort implements ChartPort {
         previous.timeframe !== config.timeframe);
     if (switched) {
       // Venue/instrument switches must never show the old venue's overlays,
-      // studies or comparisons.
-      this.bars = [];
+      // studies or comparisons. Bars are cleared by `setBars`, which the
+      // history effect calls on every switch: clearing them here would drop
+      // bars that already arrived for the new instrument, leaving the
+      // rebuilt volume series empty.
       for (const id of [...this.layers.keys()]) {
         this.removeOverlayLayer(id);
       }
@@ -869,6 +871,11 @@ export class LwcChartPort implements ChartPort {
         pane
       );
       this.volume.priceScale().applyOptions({
+        // A volume pane rebuilt after a switch inherits the removed pane's
+        // scale, whose autoScale is off; without this the series keeps its
+        // data but never paints. The scale is the pane's own, so this does
+        // not touch the main price scale.
+        autoScale: true,
         scaleMargins: {top: 0.12, bottom: 0},
         borderColor: this.look().colors.border,
       });
@@ -930,6 +937,9 @@ export class LwcChartPort implements ChartPort {
           )
         : chart.addSeries(HistogramSeries, {...common}, pane);
     series.priceScale().applyOptions({
+      // As for volume: a rebuilt study pane can inherit a scale with
+      // autoScale off, which would leave its series unpainted.
+      autoScale: true,
       scaleMargins: {top: 0.18, bottom: 0.08},
       borderColor: this.look().colors.border,
     });
