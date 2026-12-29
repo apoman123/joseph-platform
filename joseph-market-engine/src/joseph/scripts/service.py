@@ -60,6 +60,8 @@ class ScriptService(batches.BatchOperations):
         delivered: Results recently sent per tenant, for batch patches.
         catalog_cache: Exact catalog results and in-process snapshots of
             INCREMENTAL catalog indicators, keyed by script and source hash.
+        fundamentals: Provider of ``request.financial`` period history,
+            or None when the Yahoo switch is off.
     """
 
     def __init__(
