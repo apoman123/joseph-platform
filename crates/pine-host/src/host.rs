@@ -12,6 +12,10 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+/// `request.financial` points by (symbol, financial id, period):
+/// (time each takes effect, value), oldest first.
+type FinancialMap = HashMap<(String, String, String), Arc<Vec<(i64, f64)>>>;
+
 /// What a service loaded for one script run.
 #[derive(Debug, Default)]
 pub struct BundleHost {
@@ -26,7 +30,7 @@ pub struct BundleHost {
     /// pairs, oldest first.
     rates: HashMap<(String, String), Vec<(i64, f64)>>,
     /// `request.financial` points by (symbol, financial id, period).
-    financials: HashMap<(String, String, String), Arc<Vec<(i64, f64)>>>,
+    financials: FinancialMap,
 }
 
 impl BundleHost {

@@ -1055,7 +1055,7 @@ pub fn synthetic_points(
     (0..count)
         .map(|i| {
             let effective = now_ms as i64 - (count - 1 - i) as i64 * span_ms;
-            let value = base * step.powi(i as i32);
+            let value = base * step.powi(i);
             (effective, value)
         })
         .collect()

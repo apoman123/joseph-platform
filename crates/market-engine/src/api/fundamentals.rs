@@ -522,7 +522,7 @@ mod tests {
         let service = FundamentalsService::demo();
         let first = service
             .statement_history(
-                &[instrument.clone()],
+                std::slice::from_ref(&instrument),
                 "TOTAL_REVENUE",
                 "FQ",
                 1_900_000_000_000,
@@ -530,7 +530,7 @@ mod tests {
             .await;
         let again = service
             .statement_history(
-                &[instrument.clone()],
+                std::slice::from_ref(&instrument),
                 "TOTAL_REVENUE",
                 "FQ",
                 1_900_000_000_000,

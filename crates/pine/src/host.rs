@@ -162,6 +162,10 @@ type RateMap = HashMap<(String, String), Vec<(i64, f64)>>;
 /// Bars by symbol and interval.
 type FeedMap = HashMap<(String, Timeframe), Arc<Vec<Bar>>>;
 
+/// `request.financial` points by (symbol, financial id, period):
+/// (time each takes effect, value), oldest first.
+type FinancialMap = HashMap<(String, String, String), Arc<Vec<(i64, f64)>>>;
+
 /// An in-memory host for tests, tools and single-process use: libraries by
 /// path and bars by `(symbol, timeframe)`, which may be filled while scripts
 /// run.
@@ -177,7 +181,7 @@ pub struct MemoryHost {
     /// first.
     rates: RwLock<RateMap>,
     /// `request.financial` points by (symbol, financial id, period).
-    financials: RwLock<HashMap<(String, String, String), Arc<Vec<(i64, f64)>>>>,
+    financials: RwLock<FinancialMap>,
 }
 
 impl MemoryHost {

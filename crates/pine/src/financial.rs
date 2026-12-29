@@ -418,13 +418,13 @@ mod tests {
             ("ordinarySharesNumber", 10.0),
         ];
         let get = |name: &str| fields.iter().find(|(k, _)| *k == name).map(|(_, v)| *v);
-        assert_eq!(derived_value("gross_margin", &get), Some(0.3));
-        assert_eq!(derived_value("free_cash_flow", &get), Some(40.0));
-        assert_eq!(derived_value("eps_diluted", &get), Some(2.0));
-        assert_eq!(derived_value("nope", &get), None);
+        assert_eq!(derived_value("gross_margin", get), Some(0.3));
+        assert_eq!(derived_value("free_cash_flow", get), Some(40.0));
+        assert_eq!(derived_value("eps_diluted", get), Some(2.0));
+        assert_eq!(derived_value("nope", get), None);
         let empty = |_: &str| None;
-        assert_eq!(derived_value("gross_margin", &empty), None);
-        assert_eq!(derived_value("eps_diluted", &empty), None);
+        assert_eq!(derived_value("gross_margin", empty), None);
+        assert_eq!(derived_value("eps_diluted", empty), None);
     }
 
     /// Point-in-time stepping: na before the first period, last value

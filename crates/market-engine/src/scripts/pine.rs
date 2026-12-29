@@ -319,15 +319,15 @@ async fn load_financials(v1: &V1, bundle: &mut Value, fetches: &[Value]) {
                 now_ms,
             )
             .await;
-        if let Some(Ok(points)) = results.get(&instrument) {
-            if let Some(rows) = bundle["financials"].as_array_mut() {
-                rows.push(json!({
-                    "symbol": symbol,
-                    "financial_id": financial_id,
-                    "period": period,
-                    "points": points,
-                }));
-            }
+        if let Some(Ok(points)) = results.get(&instrument)
+            && let Some(rows) = bundle["financials"].as_array_mut()
+        {
+            rows.push(json!({
+                "symbol": symbol,
+                "financial_id": financial_id,
+                "period": period,
+                "points": points,
+            }));
         }
     }
 }
