@@ -21,7 +21,8 @@ plot(request.financial(syminfo.tickerid, "TOTAL_REVENUE", "FQ"), "Revenue")
 
 FILTER = """//@version=6
 indicator("Financial Filter")
-alertcondition(request.financial(syminfo.tickerid, "EARNINGS_PER_SHARE_DILUTED", "TTM") > 0, "EPS positive")
+eps = request.financial(syminfo.tickerid, "EARNINGS_PER_SHARE_DILUTED", "TTM")
+alertcondition(eps > 0, "EPS positive")
 plot(close)
 """
 
