@@ -383,6 +383,23 @@ in the Market service process, on a blocking thread pool (Python
 `asyncio.to_thread` with the GIL released; Rust `spawn_blocking`), with a
 64 MiB stack for deeply nested scripts.
 
+## `request.financial`
+
+`request.financial(symbol, financial_id, period, gaps?, ignore_invalid_symbol?, currency?)`
+reads fiscal-period history for US (Nasdaq/NYSE) symbols. The registry
+in `crates/pine/src/financial.rs` lists the supported ids — income
+statement, balance sheet and cash flow line items plus per-share
+measures and derived margins/free cash flow (64 ids, periods `FQ`, `FY`
+and `TTM`) — and an unknown id or a period the id does not accept is a
+compile diagnostic. Values are point-in-time: a period becomes visible
+only at its publication time (Yahoo `maxAge`, falling back to period
+end plus 90 days), so a bar never sees an unpublished period; before
+the first period and on feed gaps the value is `na`. `TTM` sums the
+last four quarters for flow statements and takes the latest quarter
+for balance-sheet statements. Data is delayed Yahoo `quoteSummary`
+statement history (`JOSEPH_YAHOO_ENABLED`); without the switch runs
+read `na`. Taiwan (MOPS) support is a later phase.
+
 ## What is not supported yet
 
 - Label and table tooltips show on hover only on the price pane, not in a
@@ -391,8 +408,8 @@ in the Market service process, on a blocking thread pool (Python
 - A run that stops with a runtime error returns no logs in a batched run,
   so the Pine Logs panel shows the error but not the `log.*` lines before
   it (a single `/run` returns them as the error's `console`).
-- `request.financial`, `request.economic`, `request.dividends`,
-  `request.splits`, `request.earnings`, `request.quandl`, `request.seed` and
+- `request.economic`, `request.dividends`, `request.splits`,
+  `request.earnings`, `request.quandl`, `request.seed` and
   `request.footprint`; a currency-rate source of its own (cross-currency
   conversion runs only at a strategy's `currency_rates` feed).
 - Limit, stop and bracket orders from Pine strategies in activations (they

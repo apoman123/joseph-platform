@@ -8,6 +8,8 @@ Authoring, library pin resolution and closed-candle Python script execution.
 
 from __future__ import annotations
 
+from typing import Any
+
 import asyncio
 import collections
 
@@ -71,6 +73,7 @@ class ScriptService(batches.BatchOperations):
         processes: int = 0,
         runs: runs.BacktestRuns | None = None,
         analytics: analytics_lib.MetricsProvider | None = None,
+        fundamentals: Any | None = None,
     ) -> None:
         """Connects authoring, data and execution.
 
@@ -92,6 +95,7 @@ class ScriptService(batches.BatchOperations):
                 ``include_analytics``. Left out (the default) until the
                 Rust metrics crate lands (Q6).
         """
+        self.fundamentals = fundamentals
         self.repository = store
         self.runner = runtime
         self.market_data = market_data

@@ -37,12 +37,14 @@ def build_router(
     """
     router = fastapi.APIRouter(prefix="/v1/fundamentals", tags=["fundamentals"])
 
-    @router.get("")
+    @router.get("", response_model_exclude_unset=True)
     async def fundamentals(
         symbol: Annotated[
             list[str],
             fastapi.Query(min_length=1, max_length=_MAX_SYMBOLS),
         ],
+        financial_id: str | None = None,
+        period: str | None = None,
     ) -> rust_fundamentals.FundamentalsBoard:
         """Returns keyless, delayed Yahoo fundamentals for up to 50 symbols.
 
@@ -71,6 +73,16 @@ def build_router(
                 instruments.InstrumentId.parse(text)
             except ValueError as err:
                 raise errors.ValidationFailedError(str(err)) from err
-        return await client.fundamentals(symbol)
+        if (financial_id is None) != (period is None):
+            raise errors.ValidationFailedError(
+                "financial_id and period go together"
+            )
+        if period is not None and period not in ("FQ", "FY", "TTM"):
+            raise errors.ValidationFailedError(
+                f"period {period!r} is not FQ, FY or TTM"
+            )
+        return await client.fundamentals(
+            symbol, financial_id=financial_id, period=period
+        )
 
     return router

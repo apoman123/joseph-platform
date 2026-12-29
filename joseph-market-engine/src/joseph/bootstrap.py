@@ -1128,6 +1128,10 @@ def create_application(  # noqa: PLR0915 - composition root wires linearly
         ),
         dependencies=[fastapi.Depends(deps.get_principal)],
     )
+    # Pine `request.financial` prefetches period history through the
+    # same provider; without the Yahoo switch it stays unconfigured
+    # and runs read na.
+    scripts.fundamentals = rust_fundamentals.RustFundamentals(fundamentals_http)
     routers.append(fundamentals_routes)
     # The Alpaca options and extended-hours endpoints read through the
     # shared US exchange source; the contract master list comes from

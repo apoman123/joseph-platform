@@ -11,6 +11,7 @@ undelayed or unlabelled board is unavailable rather than partial.
 """
 
 from collections.abc import Sequence
+from typing import Any
 
 import pydantic
 
@@ -22,6 +23,19 @@ _SOURCE = "yahoo.rest.delayed"
 """Provenance label the frozen contract fixes for the delayed board."""
 _MAX_ROWS = 50
 """Most fundamentals rows accepted from the helper (one per symbol)."""
+
+
+class HistoryPoint(pydantic.BaseModel):
+    """One point of a ``request.financial`` period history.
+
+    Attributes:
+        effective_ms: Publication time (or the conservative fallback)
+            in UTC epoch milliseconds.
+        value: The period's value.
+    """
+
+    effective_ms: int
+    value: float
 
 
 class FundamentalsRow(pydantic.BaseModel):
@@ -50,6 +64,8 @@ class FundamentalsRow(pydantic.BaseModel):
         net_income: Latest annual net income, or None.
         as_of_ms: Observation time in UTC epoch milliseconds.
         error: Why the feed could not serve this symbol, or None.
+        history: Period history points when the request named a
+            financial id and period, else None.
     """
 
     instrument: str
@@ -72,6 +88,7 @@ class FundamentalsRow(pydantic.BaseModel):
     net_income: float | None = None
     as_of_ms: int
     error: str | None = None
+    history: list[HistoryPoint] | None = None
 
 
 class FundamentalsBoard(pydantic.BaseModel):
@@ -114,12 +131,22 @@ class RustFundamentals:
             rust_helper.origin(client)
         self._client = client
 
-    async def fundamentals(self, symbols: Sequence[str]) -> FundamentalsBoard:
+    async def fundamentals(
+        self,
+        symbols: Sequence[str],
+        *,
+        financial_id: str | None = None,
+        period: str | None = None,
+    ) -> FundamentalsBoard:
         """Fetches and checks the delayed fundamentals board.
 
         Args:
             symbols: Canonical instrument ids (1..50) to fetch; the
                 route validates their syntax before the call.
+            financial_id: Optional financial id whose period history
+                the rows should carry (``request.financial``).
+            period: The history period (``FQ``, ``FY`` or ``TTM``);
+                goes together with ``financial_id``.
 
         Returns:
             Delayed rows, board time, delay flag and source label.
@@ -137,9 +164,12 @@ class RustFundamentals:
                 "Rust helper reads Yahoo)",
                 retryable=False,
             )
-        response = await self._client.get(
-            "/v1/fundamentals", {"symbol": list(symbols)}
-        )
+        params: dict[str, Any] = {"symbol": list(symbols)}
+        if financial_id is not None:
+            params["financial_id"] = financial_id
+        if period is not None:
+            params["period"] = period
+        response = await self._client.get("/v1/fundamentals", params)
         try:
             board = _BOARD.validate_python(response)
         except pydantic.ValidationError as err:

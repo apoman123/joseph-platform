@@ -505,3 +505,82 @@ def test_pine_files_import(
     again = client.post("/v1/scripts/import", headers=HEADERS, json=files)
     statuses = {row["path"]: row["status"] for row in again.json()["scripts"]}
     assert statuses["bands.pine"] == "unchanged"
+
+
+FINANCIAL = """//@version=6
+indicator("Financial")
+plot(request.financial(syminfo.tickerid, "TOTAL_REVENUE", "FQ"), "Revenue")
+"""
+
+
+def test_request_financial_declaration_and_na_without_provider(
+    app: tuple[testclient.TestClient, bootstrap.Container, clock.ManualClock],
+) -> None:
+    """``request.financial`` declares a fetch and degrades to na.
+
+    Args:
+        app: DEMO application without the Yahoo switch.
+    """
+    client, _, _ = app
+    response = client.post(
+        "/v1/scripts/validate", headers=HEADERS, json=_pine("fin", "indicator", FINANCIAL)
+    )
+    assert response.status_code == 200, response.text
+    fetches = response.json()["declaration"]["financial_requests"]
+    assert fetches[0]["financial_id"] == "TOTAL_REVENUE"
+    assert fetches[0]["period"] == "FQ"
+    bad = client.post(
+        "/v1/scripts/validate",
+        headers=HEADERS,
+        json=_pine(
+            "fin-bad",
+            "indicator",
+            FINANCIAL.replace("TOTAL_REVENUE", "NO_SUCH_ID"),
+        ),
+    )
+    assert bad.status_code == 422, bad.text
+    assert "no financial id" in bad.json()["diagnostics"][0]["message"]
+    saved = client.post(
+        "/v1/scripts", headers=HEADERS, json=_pine("fin", "indicator", FINANCIAL)
+    )
+    assert saved.status_code == 201, saved.text
+    run = client.post("/v1/scripts/fin/run", headers=HEADERS, json=RUN)
+    assert run.status_code == 200, run.text
+    points = run.json()["plots"][0]["points"]
+    assert points and all(point["value"] is None for point in points)
+    # The screener path: a filter on EPS TTM scans to no matches, not
+    # to an error, when the provider is unconfigured.
+    saved_filter = client.post(
+        "/v1/scripts",
+        headers=HEADERS,
+        json=_pine(
+            "fin-filter",
+            "filter",
+            '//@version=6\nindicator("EPS Filter")\n'
+            'alertcondition(request.financial(syminfo.tickerid, '
+            '"EARNINGS_PER_SHARE_DILUTED", "TTM") > 0, "EPS positive")\n'
+            "plot(close)\n",
+        ),
+    )
+    assert saved_filter.status_code == 201, saved_filter.text
+    scan = client.post(
+        "/v1/scripts/fin-filter/scan",
+        headers=HEADERS,
+        json={
+            "venue": "mock",
+            "market_type": "perp",
+            "max_symbols": 2,
+            "history_bars": 50,
+            "tf": "5m",
+        },
+    )
+    assert scan.status_code == 202, scan.text
+    path = f"/v1/script-scans/{scan.json()['job_id']}"
+    job = scan.json()
+    for _ in range(200):
+        job = client.get(path, headers=HEADERS).json()
+        if job["status"] not in {"pending", "running"}:
+            break
+        time.sleep(0.05)
+    assert job["status"] == "complete", job
+    assert job["matches"] == [], job

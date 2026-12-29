@@ -437,3 +437,37 @@ def test_router_rejects_bad_queries(params: Any, field_errors: bool) -> None:
         if not field_errors:
             assert "instrument id" in body["message"]
     assert seen == []
+
+
+async def test_fundamentals_decodes_history_points() -> None:
+    """A history request decodes period points and forwards its params."""
+    seen: list[httpx.Request] = []
+    row = _row(
+        history=[
+            {"effective_ms": 1_700_000_000_000, "value": 100.0},
+            {"effective_ms": 1_800_000_000_000, "value": 120.0},
+        ]
+    )
+    board = await rust_fundamentals.RustFundamentals(
+        _client(200, _board([row]), seen=seen)
+    ).fundamentals([_AAPL], financial_id="TOTAL_REVENUE", period="FQ")
+    assert board.fundamentals[0].history is not None
+    assert board.fundamentals[0].history[1].value == 120.0
+    assert seen[0].url.params["financial_id"] == "TOTAL_REVENUE"
+    assert seen[0].url.params["period"] == "FQ"
+
+
+def test_router_rejects_history_params_without_each_other() -> None:
+    """financial_id and period must go together."""
+    app = _app(rust_fundamentals.RustFundamentals(_client(200, _board([_row()]))))
+    with testclient.TestClient(app) as conn:
+        response = conn.get(
+            "/v1/fundamentals",
+            params={"symbol": _AAPL, "financial_id": "TOTAL_REVENUE"},
+        )
+        assert response.status_code == 422
+        response = conn.get(
+            "/v1/fundamentals",
+            params={"symbol": _AAPL, "financial_id": "X", "period": "FH"},
+        )
+        assert response.status_code == 422

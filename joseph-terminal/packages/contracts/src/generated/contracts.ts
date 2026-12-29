@@ -648,16 +648,21 @@ export type SchemaVersion = number;
 export type Message2 = string;
 export type Title4 = string;
 export type Alertconditions = PineAlertCondition[];
+export type FinancialId = string;
+export type InstrumentId6 = string | null;
+export type Period = 'FY' | 'FQ' | 'TTM';
+export type Symbol2 = string;
+export type FinancialRequests = PineFinancialRequest[];
 export type Format1 = 'price' | 'percent' | 'volume';
 export type Imports = string[];
 export type Kind3 = 'indicator' | 'strategy' | 'library';
 export type Overlay1 = boolean;
 export type Plots1 = string[];
 export type Precision = number | null;
-export type InstrumentId6 = string | null;
+export type InstrumentId7 = string | null;
 export type Interval = string;
 export type Loaded = boolean | null;
-export type Symbol2 = string;
+export type Symbol3 = string;
 export type Tf = string | null;
 export type Count = number;
 export type Unit = 'Second' | 'Minute' | 'Hour' | 'Day' | 'Week' | 'Month';
@@ -1210,7 +1215,7 @@ export type TimeMs5 = number;
  * @maxItems 4000
  */
 export type Fills = SimulatedFill[];
-export type InstrumentId7 = string;
+export type InstrumentId8 = string;
 export type Kind5 = 'indicator' | 'strategy' | 'filter' | 'alert';
 export type Matched = boolean | null;
 export type Action = 'long' | 'short' | 'close';
@@ -1271,7 +1276,7 @@ export type FromMs3 = number | null;
 export type IncludeAnalytics = boolean;
 export type IncludeOpen = boolean;
 export type InitialEquity = number;
-export type InstrumentId8 = string;
+export type InstrumentId9 = string;
 export type Limit1 = number;
 export type Persist = boolean;
 /**
@@ -1482,7 +1487,7 @@ export type Periods =
   | ['1d' | '1w' | '1M']
   | ['1d' | '1w' | '1M', '1d' | '1w' | '1M']
   | ['1d' | '1w' | '1M', '1d' | '1w' | '1M', '1d' | '1w' | '1M'];
-export type InstrumentId9 = string | null;
+export type InstrumentId10 = string | null;
 export type Intrabars = boolean;
 export type Limit2 = number;
 export type Tf2 = Timeframe | 'auto';
@@ -1503,7 +1508,7 @@ export type FromMs4 = number | null;
 export type IncludeAnalytics1 = boolean;
 export type IncludeOpen1 = boolean;
 export type InitialEquity1 = number;
-export type InstrumentId10 = string;
+export type InstrumentId11 = string;
 export type Limit3 = number;
 export type Persist1 = boolean;
 export type SlippageBps1 = number;
@@ -2029,7 +2034,7 @@ export type Tf3 = string;
 export type Title10 = string;
 export type Version20 = number;
 export type Error4 = string;
-export type InstrumentId11 = string;
+export type InstrumentId12 = string;
 export type Against = string | null;
 export type Closed1 = boolean;
 export type Column1 = string;
@@ -2062,7 +2067,7 @@ export type Error5 = string | null;
 export type Errors1 = ScreenFailure[];
 export type Excluded = number;
 export type JobId2 = string;
-export type InstrumentId12 = string;
+export type InstrumentId13 = string;
 export type Rows1 = ScreenRow[];
 export type Scanned1 = number;
 export type Status3 =
@@ -5448,6 +5453,8 @@ export interface PineAlertCondition {
  *     format: Value format: price, percent or volume.
  *     precision: Decimals, when declared.
  *     requests: The ``request.*`` series read with constant arguments.
+ *     financial_requests: The ``request.financial`` series read with
+ *         constant arguments.
  *     imports: Imported library paths (``publisher/name/version``).
  *     alertconditions: The declared ``alertcondition()`` calls.
  *     plots: Plot titles, in order.
@@ -5460,6 +5467,7 @@ export interface PineAlertCondition {
  */
 export interface PineDeclaration {
   alertconditions?: Alertconditions;
+  financial_requests?: FinancialRequests;
   format: Format1;
   imports?: Imports;
   kind: Kind3;
@@ -5472,6 +5480,25 @@ export interface PineDeclaration {
   strategy?: Strategy1;
   title: Title5;
   version: Version6;
+}
+/**
+ * A ``request.financial`` series a script reads, and its source.
+ *
+ * Attributes:
+ *     symbol: The symbol as the script wrote it.
+ *     financial_id: The financial id, e.g. ``TOTAL_REVENUE``.
+ *     period: The period: ``FY``, ``FQ`` or ``TTM``.
+ *     instrument_id: The Joseph instrument the symbol resolves to,
+ *         or None.
+ *
+ * This interface was referenced by `JosephContracts`'s JSON-Schema
+ * via the `definition` "PineFinancialRequest".
+ */
+export interface PineFinancialRequest {
+  financial_id: FinancialId;
+  instrument_id?: InstrumentId6;
+  period: Period;
+  symbol: Symbol2;
 }
 export interface MaxCounts {
   [k: string]: number | undefined;
@@ -5491,10 +5518,10 @@ export interface MaxCounts {
  * via the `definition` "PineRequest".
  */
 export interface PineRequest {
-  instrument_id?: InstrumentId6;
+  instrument_id?: InstrumentId7;
   interval: Interval;
   loaded?: Loaded;
-  symbol: Symbol2;
+  symbol: Symbol3;
   tf?: Tf;
   timeframe: PineInterval;
 }
@@ -5945,7 +5972,7 @@ export interface ScriptResult {
   equity_curve: EquityCurve;
   feed_state: FeedState1;
   fills: Fills;
-  instrument_id: InstrumentId7;
+  instrument_id: InstrumentId8;
   kind: Kind5;
   matched?: Matched;
   metrics: Metrics4;
@@ -6353,7 +6380,7 @@ export interface ScriptBatchRun {
   include_open?: IncludeOpen;
   initial_equity?: InitialEquity;
   inputs?: Inputs9;
-  instrument_id: InstrumentId8;
+  instrument_id: InstrumentId9;
   limit?: Limit1;
   persist?: Persist;
   runs: Runs1;
@@ -6504,7 +6531,7 @@ export interface Requests3 {
  * via the `definition` "SeriesRequest".
  */
 export interface SeriesRequest {
-  instrument_id?: InstrumentId9;
+  instrument_id?: InstrumentId10;
   intrabars?: Intrabars;
   limit?: Limit2;
   tf: Tf2;
@@ -6573,7 +6600,7 @@ export interface ScriptRun {
   include_open?: IncludeOpen1;
   initial_equity?: InitialEquity1;
   inputs?: Inputs11;
-  instrument_id: InstrumentId10;
+  instrument_id: InstrumentId11;
   limit?: Limit3;
   persist?: Persist1;
   slippage_bps?: SlippageBps1;
@@ -6856,7 +6883,7 @@ export interface Inputs17 {
  */
 export interface ScreenFailure {
   error: Error4;
-  instrument_id: InstrumentId11;
+  instrument_id: InstrumentId12;
 }
 /**
  * A condition on a column; a row must pass every filter.
@@ -6983,7 +7010,7 @@ export interface ScreenJob {
  * via the `definition` "ScreenRow".
  */
 export interface ScreenRow {
-  instrument_id: InstrumentId12;
+  instrument_id: InstrumentId13;
   values: Values1;
 }
 export interface Values1 {

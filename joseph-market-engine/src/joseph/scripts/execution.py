@@ -440,6 +440,57 @@ class ExecutionOperations(
             bundle["series"].append(found["series"])
             bundle["symbols"][fetch["symbol"]] = found["instrument"]
 
+    async def _load_pine_financials(
+        self, bundle: dict[str, Any], fetches: list[Mapping[str, Any]]
+    ) -> None:
+        """Adds ``request.financial`` period histories to a run bundle.
+
+        Args:
+            bundle: The run bundle; its ``financials`` grow.
+            fetches: Financial requests the declaration described.
+
+        A fetch whose provider, symbol or history is unavailable is
+        skipped, so the run reads ``na`` instead of failing.
+        """
+        provider = getattr(self, "fundamentals", None)
+        if provider is None:
+            return
+        chart_id = str(bundle.get("instrument", {}).get("instrument_id") or "")
+        # financial_id/period -> {instrument_id: symbol}.
+        wanted: dict[tuple[str, str], dict[str, str]] = {}
+        for fetch in fetches:
+            instrument_id = fetch.get("instrument_id") or (
+                chart_id if fetch.get("symbol") == "syminfo.tickerid" else None
+            )
+            if not instrument_id or not fetch.get("financial_id") or not fetch.get("period"):
+                continue
+            wanted.setdefault(
+                (str(fetch["financial_id"]), str(fetch["period"])), {}
+            )[str(instrument_id)] = str(fetch["symbol"])
+        for (financial_id, period), by_instrument in wanted.items():
+            try:
+                board = await provider.fundamentals(
+                    list(by_instrument),
+                    financial_id=financial_id,
+                    period=period,
+                )
+            except (errors.JosephError, ValueError):
+                continue
+            for row in board.fundamentals:
+                if not row.history:
+                    continue
+                bundle.setdefault("financials", []).append(
+                    {
+                        "symbol": by_instrument[row.instrument],
+                        "financial_id": financial_id,
+                        "period": period,
+                        "points": [
+                            [point.effective_ms, point.value]
+                            for point in row.history
+                        ],
+                    }
+                )
+
     async def _execute_pine(
         self,
         tenant_id: str,
@@ -535,6 +586,9 @@ class ExecutionOperations(
         # Compiled for this chart, so syminfo.tickerid names its symbol.
         declaration = pine.declaration_of(
             version, libraries, data["instrument"]
+        )
+        await self._load_pine_financials(
+            bundle, list(declaration.get("financial_requests") or [])
         )
         await self._load_pine_series(bundle, list(declaration["requests"]))
         outcome = await pine.run(bundle)

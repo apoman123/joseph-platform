@@ -1715,7 +1715,7 @@
         "type": "object"
       },
       "FundamentalsRow": {
-        "description": "One instrument's delayed fundamentals.\n\nAttributes:\n    instrument: Canonical Joseph instrument id of the row.\n    currency: Quote currency the feed published, e.g. ``USD``.\n    financial_currency: Reporting currency of the financials, or\n        None when the feed states none.\n    price: Latest delayed price in ``currency``, or None.\n    market_cap: Market capitalization, or None.\n    shares_outstanding: Shares outstanding, or None.\n    float_shares: Floating shares, or None.\n    trailing_pe: Trailing price-to-earnings ratio, or None.\n    enterprise_value: Enterprise value, or None.\n    ev_ebitda: Enterprise value over EBITDA, or None.\n    ebitda: Earnings before interest, taxes, depreciation and\n        amortization, or None.\n    revenue: Latest annual revenue, or None.\n    revenue_growth: Revenue growth as a fraction, or None.\n    gross_margin: Gross margin as a fraction, or None.\n    ebitda_margin: EBITDA margin as a fraction, or None.\n    operating_margin: Operating margin as a fraction, or None.\n    profit_margin: Profit margin as a fraction, or None.\n    net_income: Latest annual net income, or None.\n    as_of_ms: Observation time in UTC epoch milliseconds.\n    error: Why the feed could not serve this symbol, or None.",
+        "description": "One instrument's delayed fundamentals.\n\nAttributes:\n    instrument: Canonical Joseph instrument id of the row.\n    currency: Quote currency the feed published, e.g. ``USD``.\n    financial_currency: Reporting currency of the financials, or\n        None when the feed states none.\n    price: Latest delayed price in ``currency``, or None.\n    market_cap: Market capitalization, or None.\n    shares_outstanding: Shares outstanding, or None.\n    float_shares: Floating shares, or None.\n    trailing_pe: Trailing price-to-earnings ratio, or None.\n    enterprise_value: Enterprise value, or None.\n    ev_ebitda: Enterprise value over EBITDA, or None.\n    ebitda: Earnings before interest, taxes, depreciation and\n        amortization, or None.\n    revenue: Latest annual revenue, or None.\n    revenue_growth: Revenue growth as a fraction, or None.\n    gross_margin: Gross margin as a fraction, or None.\n    ebitda_margin: EBITDA margin as a fraction, or None.\n    operating_margin: Operating margin as a fraction, or None.\n    profit_margin: Profit margin as a fraction, or None.\n    net_income: Latest annual net income, or None.\n    as_of_ms: Observation time in UTC epoch milliseconds.\n    error: Why the feed could not serve this symbol, or None.\n    history: Period history points when the request named a\n        financial id and period, else None.",
         "properties": {
           "as_of_ms": {
             "title": "As Of Ms",
@@ -1812,6 +1812,20 @@
               }
             ],
             "title": "Gross Margin"
+          },
+          "history": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HistoryPoint"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History"
           },
           "instrument": {
             "title": "Instrument",
@@ -2485,6 +2499,25 @@
           "symbol"
         ],
         "title": "HeatmapTile",
+        "type": "object"
+      },
+      "HistoryPoint": {
+        "description": "One point of a ``request.financial`` period history.\n\nAttributes:\n    effective_ms: Publication time (or the conservative fallback)\n        in UTC epoch milliseconds.\n    value: The period's value.",
+        "properties": {
+          "effective_ms": {
+            "title": "Effective Ms",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "effective_ms",
+          "value"
+        ],
+        "title": "HistoryPoint",
         "type": "object"
       },
       "ImportFile": {
@@ -5022,13 +5055,20 @@
       },
       "PineDeclaration": {
         "additionalProperties": false,
-        "description": "What the compiler reads from a Pine script without running it.\n\nAttributes:\n    kind: The declaration statement: indicator, strategy or library.\n    version: The Pine language version (``//@version=``).\n    title: The declaration's title.\n    short_title: The declaration's short title.\n    overlay: Whether it draws on the price chart.\n    format: Value format: price, percent or volume.\n    precision: Decimals, when declared.\n    requests: The ``request.*`` series read with constant arguments.\n    imports: Imported library paths (``publisher/name/version``).\n    alertconditions: The declared ``alertcondition()`` calls.\n    plots: Plot titles, in order.\n    max_counts: Most labels, lines, boxes, tables, linefills and\n        polylines kept.\n    strategy: The ``strategy()`` arguments, for strategies.",
+        "description": "What the compiler reads from a Pine script without running it.\n\nAttributes:\n    kind: The declaration statement: indicator, strategy or library.\n    version: The Pine language version (``//@version=``).\n    title: The declaration's title.\n    short_title: The declaration's short title.\n    overlay: Whether it draws on the price chart.\n    format: Value format: price, percent or volume.\n    precision: Decimals, when declared.\n    requests: The ``request.*`` series read with constant arguments.\n    financial_requests: The ``request.financial`` series read with\n        constant arguments.\n    imports: Imported library paths (``publisher/name/version``).\n    alertconditions: The declared ``alertcondition()`` calls.\n    plots: Plot titles, in order.\n    max_counts: Most labels, lines, boxes, tables, linefills and\n        polylines kept.\n    strategy: The ``strategy()`` arguments, for strategies.",
         "properties": {
           "alertconditions": {
             "items": {
               "$ref": "#/components/schemas/PineAlertCondition"
             },
             "title": "Alertconditions",
+            "type": "array"
+          },
+          "financial_requests": {
+            "items": {
+              "$ref": "#/components/schemas/PineFinancialRequest"
+            },
+            "title": "Financial Requests",
             "type": "array"
           },
           "format": {
@@ -5128,6 +5168,49 @@
           "format"
         ],
         "title": "PineDeclaration",
+        "type": "object"
+      },
+      "PineFinancialRequest": {
+        "additionalProperties": false,
+        "description": "A ``request.financial`` series a script reads, and its source.\n\nAttributes:\n    symbol: The symbol as the script wrote it.\n    financial_id: The financial id, e.g. ``TOTAL_REVENUE``.\n    period: The period: ``FY``, ``FQ`` or ``TTM``.\n    instrument_id: The Joseph instrument the symbol resolves to,\n        or None.",
+        "properties": {
+          "financial_id": {
+            "maxLength": 100,
+            "title": "Financial Id",
+            "type": "string"
+          },
+          "instrument_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument Id"
+          },
+          "period": {
+            "enum": [
+              "FY",
+              "FQ",
+              "TTM"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "symbol": {
+            "maxLength": 200,
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "financial_id",
+          "period"
+        ],
+        "title": "PineFinancialRequest",
         "type": "object"
       },
       "PineInterval": {
@@ -11705,6 +11788,38 @@
               "minItems": 1,
               "title": "Symbol",
               "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "financial_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Financial Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period"
             }
           }
         ],

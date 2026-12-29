@@ -2173,13 +2173,20 @@
     },
     "PineDeclaration": {
       "additionalProperties": false,
-      "description": "What the compiler reads from a Pine script without running it.\n\nAttributes:\n    kind: The declaration statement: indicator, strategy or library.\n    version: The Pine language version (``//@version=``).\n    title: The declaration's title.\n    short_title: The declaration's short title.\n    overlay: Whether it draws on the price chart.\n    format: Value format: price, percent or volume.\n    precision: Decimals, when declared.\n    requests: The ``request.*`` series read with constant arguments.\n    imports: Imported library paths (``publisher/name/version``).\n    alertconditions: The declared ``alertcondition()`` calls.\n    plots: Plot titles, in order.\n    max_counts: Most labels, lines, boxes, tables, linefills and\n        polylines kept.\n    strategy: The ``strategy()`` arguments, for strategies.",
+      "description": "What the compiler reads from a Pine script without running it.\n\nAttributes:\n    kind: The declaration statement: indicator, strategy or library.\n    version: The Pine language version (``//@version=``).\n    title: The declaration's title.\n    short_title: The declaration's short title.\n    overlay: Whether it draws on the price chart.\n    format: Value format: price, percent or volume.\n    precision: Decimals, when declared.\n    requests: The ``request.*`` series read with constant arguments.\n    financial_requests: The ``request.financial`` series read with\n        constant arguments.\n    imports: Imported library paths (``publisher/name/version``).\n    alertconditions: The declared ``alertcondition()`` calls.\n    plots: Plot titles, in order.\n    max_counts: Most labels, lines, boxes, tables, linefills and\n        polylines kept.\n    strategy: The ``strategy()`` arguments, for strategies.",
       "properties": {
         "alertconditions": {
           "items": {
             "$ref": "#/$defs/PineAlertCondition"
           },
           "title": "Alertconditions",
+          "type": "array"
+        },
+        "financial_requests": {
+          "items": {
+            "$ref": "#/$defs/PineFinancialRequest"
+          },
+          "title": "Financial Requests",
           "type": "array"
         },
         "format": {
@@ -2281,6 +2288,50 @@
         "format"
       ],
       "title": "PineDeclaration",
+      "type": "object"
+    },
+    "PineFinancialRequest": {
+      "additionalProperties": false,
+      "description": "A ``request.financial`` series a script reads, and its source.\n\nAttributes:\n    symbol: The symbol as the script wrote it.\n    financial_id: The financial id, e.g. ``TOTAL_REVENUE``.\n    period: The period: ``FY``, ``FQ`` or ``TTM``.\n    instrument_id: The Joseph instrument the symbol resolves to,\n        or None.",
+      "properties": {
+        "financial_id": {
+          "maxLength": 100,
+          "title": "Financial Id",
+          "type": "string"
+        },
+        "instrument_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Instrument Id"
+        },
+        "period": {
+          "enum": [
+            "FY",
+            "FQ",
+            "TTM"
+          ],
+          "title": "Period",
+          "type": "string"
+        },
+        "symbol": {
+          "maxLength": 200,
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "financial_id",
+        "period"
+      ],
+      "title": "PineFinancialRequest",
       "type": "object"
     },
     "PineInterval": {

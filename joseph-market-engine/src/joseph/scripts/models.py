@@ -327,6 +327,24 @@ class PineRequest(pydantic.BaseModel):
     loaded: bool | None = _sparse()
 
 
+class PineFinancialRequest(pydantic.BaseModel):
+    """A ``request.financial`` series a script reads, and its source.
+
+    Attributes:
+        symbol: The symbol as the script wrote it.
+        financial_id: The financial id, e.g. ``TOTAL_REVENUE``.
+        period: The period: ``FY``, ``FQ`` or ``TTM``.
+        instrument_id: The Joseph instrument the symbol resolves to,
+            or None.
+    """
+
+    model_config = pydantic.ConfigDict(extra="forbid", strict=True)
+    symbol: Annotated[str, pydantic.Field(max_length=200)]
+    financial_id: Annotated[str, pydantic.Field(max_length=100)]
+    period: Literal["FY", "FQ", "TTM"]
+    instrument_id: str | None = None
+
+
 class PineAlertCondition(pydantic.BaseModel):
     """An ``alertcondition()`` a Pine script declares.
 
@@ -352,6 +370,8 @@ class PineDeclaration(pydantic.BaseModel):
         format: Value format: price, percent or volume.
         precision: Decimals, when declared.
         requests: The ``request.*`` series read with constant arguments.
+        financial_requests: The ``request.financial`` series read with
+            constant arguments.
         imports: Imported library paths (``publisher/name/version``).
         alertconditions: The declared ``alertcondition()`` calls.
         plots: Plot titles, in order.
@@ -369,6 +389,9 @@ class PineDeclaration(pydantic.BaseModel):
     format: Literal["price", "percent", "volume"]
     precision: int | None = _sparse()
     requests: list[PineRequest] = pydantic.Field(default_factory=list)
+    financial_requests: list[PineFinancialRequest] = pydantic.Field(
+        default_factory=list
+    )
     imports: list[str] = pydantic.Field(default_factory=list)
     alertconditions: list[PineAlertCondition] = pydantic.Field(
         default_factory=list

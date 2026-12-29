@@ -1,6 +1,6 @@
 # `request.financial` Implementation Plan (for Edith)
 
-Status: DRAFT — not started. Owner: Edith. Joseph must not build
+Status: Phase 0 + Phase 1 implemented 2026-12-29 (Edith). Owner: Edith. Joseph must not build
 fundamental-dependent filters on this until the phase gates below pass.
 
 ## 1. What `request.financial` is (TradingView Pine v6)
@@ -89,59 +89,59 @@ request.financial(symbol, financial_id, period, gaps?, ignore_invalid_symbol?, c
 
 ### Phase 0 — Inventory & mapping (gate: reviewed table committed)
 
-- [ ] Scrape/verify the TradingView financial-id table; commit a
+- [x] Scrape/verify the TradingView financial-id table; commit a
       machine-readable registry (suggested:
       `crates/market-feeds/src/yahoo/financial_ids.rs` or a JSON
       fixture + Rust table) with: id, group, allowed periods,
       Yahoo field path, unit/currency rule, publication-date field.
-- [ ] Classify each id: (a) covered by existing summary board,
+- [x] Classify each id: (a) covered by existing summary board,
       (b) needs Yahoo `incomeStatementHistory` /
       `balanceSheetHistory` / `cashflowStatementHistory`,
       (c) derived ratio (compute in registry, not fetched),
       (d) TW-only or unavailable.
-- [ ] Decide the point-in-time rule per source (publication date
+- [x] Decide the point-in-time rule per source (publication date
       available? fiscal-period-end fallback?) and record it in an
       ADR under `docs/adr/`.
-- [ ] Exit criteria: every TradingView id is classified; Phase 1
+- [x] Exit criteria: every TradingView id is classified; Phase 1
       subset is frozen (target: ≥60 ids incl. all income-statement
       and per-share ids, all `FQ`/`FY`/`TTM`).
 
 ### Phase 1 — US core (gate: Pine tests green, look-ahead test passes)
 
-- [ ] `crates/market-feeds`: fetch Yahoo statement histories
+- [x] `crates/market-feeds`: fetch Yahoo statement histories
       (quarterly + annual) per symbol with the existing throttle /
       4-in-flight cap / cache; parse into period-keyed records
       `{period_end, published_at, values}`. Keep the existing
       summary fetch untouched.
-- [ ] `crates/market-engine` + Python proxy: extend the
+- [x] `crates/market-engine` + Python proxy: extend the
       fundamentals contract additively with period history for the
       Phase-1 ids; keep ≤50-symbol batch bound and `error`-row
       semantics. Add Rust + Python unit tests from synthetic
       fixtures (never live Yahoo in CI).
-- [ ] `crates/pine`: compile `request.financial` — validate id /
+- [x] `crates/pine`: compile `request.financial` — validate id /
       period against the registry at compile time; record a new
       `Request::Financial { symbol, financial_id, period }` in
       `script.requests()`. Runtime: a native that reads a
       host-prefetched, period-stepped series aligned to chart bars
       (step on next fiscal period start; `na` before first period
       and on gaps).
-- [ ] `crates/pine-host` + market-engine Pine host: emit financial
+- [x] `crates/pine-host` + market-engine Pine host: emit financial
       `Fetch` entries; prefetch via the fundamentals service before
       the run; pass the aligned series into the engine bundle the
       same way extra series are passed for `request.security`.
       Handle `syminfo.tickerid`, `ignore_invalid_symbol`, and
       `currency` (implied-rate normalization, as in the board).
-- [ ] Tests: (1) compile diagnostics for bad id / bad period /
+- [x] Tests: (1) compile diagnostics for bad id / bad period /
       non-constant symbol; (2) step semantics: value changes only
       on the correct bar, `na` before first period; (3)
       **look-ahead test**: a script reading a later period's value
       on an earlier bar must see the earlier value; (4) screener
       path: a Pine filter using `request.financial` runs via
       `POST /v1/script-scans` / screener and returns matches.
-- [ ] Docs: remove `request.financial` from the unsupported list
+- [x] Docs: remove `request.financial` from the unsupported list
       in `docs/scripting/PINE_SCRIPTS.md`; document supported ids,
       periods, delayed-data and US-only scope.
-- [ ] Exit criteria: full test suite + CI green; a demo Pine
+- [x] Exit criteria: full test suite + CI green; a demo Pine
       indicator plotting `EARNINGS_PER_SHARE_DILUTED` TTM and
       `TOTAL_REVENUE` FQ on AAPL passes a live smoke run.
 
@@ -195,31 +195,31 @@ locations follow the existing layout (`crates/*/tests`,
 
 ### 8.1 Unit tests
 
-- [ ] **Registry** (`crates/market-feeds`): every TradingView id in
+- [x] **Registry** (`crates/market-feeds`): every TradingView id in
       the Phase-0 table parses; id + period validation rejects
       unknown ids and wrong periods (e.g. `TOTAL_REVENUE` with
       `FH`); derived-ratio definitions compute from raw inputs.
-- [ ] **Yahoo statement parsing**: synthetic `quoteSummary`
+- [x] **Yahoo statement parsing**: synthetic `quoteSummary`
       income/balance/cashflow payloads → period-keyed records;
       missing module, missing field, zero-as-missing, and
       currency-conversion cases stay `None` (never zero/fabricated).
-- [ ] **Point-in-time stepping** (`crates/pine`): value steps on
+- [x] **Point-in-time stepping** (`crates/pine`): value steps on
       the next fiscal-period start; `na` before the first period;
       gaps keep the last value; `gaps=barmerge_*` behaviour matches
       `request.security` handling.
-- [ ] **Look-ahead**: a script evaluated on a bar before a period's
+- [x] **Look-ahead**: a script evaluated on a bar before a period's
       publication sees only earlier periods (regression test for
       §3.1 — the single most important test in this plan).
-- [ ] **Python proxy**: fundamentals contract validation rejects
+- [x] **Python proxy**: fundamentals contract validation rejects
       malformed/undelayed/unlabelled boards (extends
       `tests/unit/market_data/test_rust_fundamentals.py`).
-- [ ] **Compile diagnostics**: non-constant symbol, unknown
+- [x] **Compile diagnostics**: non-constant symbol, unknown
       `financial_id`, invalid period, `request.financial` inside
       `request.security` (if disallowed, error message says why).
 
 ### 8.2 Integration tests
 
-- [ ] **Host prefetch** (`joseph-market-engine/tests/integration`
+- [x] **Host prefetch** (`joseph-market-engine/tests/integration`
       + Rust host tests): a Pine indicator using
       `request.financial` compiles, prefetches the financial series
       via the fundamentals service, and runs end-to-end against a
@@ -230,15 +230,15 @@ locations follow the existing layout (`crates/*/tests`,
       returns matches / unavailable with reasons; `history_bars`
       shorter than the needed window degrades to unavailable, not
       a match.
-- [ ] **Contract**: extended `GET /v1/fundamentals` response keeps
+- [x] **Contract**: extended `GET /v1/fundamentals` response keeps
       the frozen fields and adds period history additively;
       ≤50-symbol bound and per-symbol `error` rows preserved.
-- [ ] **Cache**: serve-then-refresh and LRU eviction for statement
+- [x] **Cache**: serve-then-refresh and LRU eviction for statement
       history; cache key includes statement-history version.
 
 ### 8.3 System tests
 
-- [ ] `system-tests/tests`: boot both engines (per
+- [x] `system-tests/tests`: boot both engines (per
       `make test-system`), save a Pine indicator and a Pine filter
       using `request.financial`, run them on AAPL (demo/fixture
       feed), assert plots/first-plot values and screener matches.
