@@ -312,7 +312,12 @@ async fn load_financials(v1: &V1, bundle: &mut Value, fetches: &[Value]) {
         };
         let now_ms = v1.clock.now_ms();
         let results = service
-            .statement_history(std::slice::from_ref(&instrument), financial_id, period, now_ms)
+            .statement_history(
+                std::slice::from_ref(&instrument),
+                financial_id,
+                period,
+                now_ms,
+            )
             .await;
         if let Some(Ok(points)) = results.get(&instrument) {
             if let Some(rows) = bundle["financials"].as_array_mut() {

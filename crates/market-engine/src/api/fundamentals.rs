@@ -529,9 +529,17 @@ mod tests {
             )
             .await;
         let again = service
-            .statement_history(&[instrument.clone()], "TOTAL_REVENUE", "FQ", 1_900_000_000_000)
+            .statement_history(
+                &[instrument.clone()],
+                "TOTAL_REVENUE",
+                "FQ",
+                1_900_000_000_000,
+            )
             .await;
-        assert_eq!(first[&instrument].as_ref().unwrap(), again[&instrument].as_ref().unwrap());
+        assert_eq!(
+            first[&instrument].as_ref().unwrap(),
+            again[&instrument].as_ref().unwrap()
+        );
         assert_eq!(first[&instrument].as_ref().unwrap().len(), 6);
     }
 

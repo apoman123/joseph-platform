@@ -1100,7 +1100,10 @@ mod tests {
         assert_eq!(first.effective_ms(), 1_600_000_000_000);
         assert_eq!(first.fields.get("income", "totalRevenue"), Some(10.0));
         assert_eq!(first.fields.get("income", "noSuchField"), None);
-        assert_eq!(history.quarterly[2].fields.get("income", "netIncome"), Some(2.4));
+        assert_eq!(
+            history.quarterly[2].fields.get("income", "netIncome"),
+            Some(2.4)
+        );
         // A malformed reply is Unavailable, a missing module is empty.
         assert!(parse_statement_history(b"{}", &["income"]).is_err());
         let empty = parse_statement_history(fixture().as_bytes(), &["cashflow"]).unwrap();
