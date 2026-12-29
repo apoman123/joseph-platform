@@ -1887,3 +1887,84 @@ fn strategy_exits_and_variables() {
     let e = err("strategy.entry(\"L\", strategy.long)");
     assert!(e.message.contains("strategy("), "{}", e.message);
 }
+
+/// `request.financial` rejects unknown ids, invalid periods, non-constant
+/// arguments and nesting in `request.security` at compile time.
+#[test]
+fn financial_rejects_bad_ids_periods_and_nesting() {
+    let e = err("plot(request.financial(syminfo.tickerid, \"NO_SUCH_ID\", \"FQ\"))");
+    assert!(e.message.contains("no financial id"), "{}", e.message);
+    let e = err("plot(request.financial(syminfo.tickerid, \"TOTAL_REVENUE\", \"FH\"))");
+    assert!(
+        e.message.contains("does not accept period"),
+        "{}",
+        e.message
+    );
+    let e = err("plot(request.financial(syminfo.tickerid, \"TOTAL_REVENUE\", \"Q1\"))");
+    assert!(e.message.contains("not FY, FQ, FH or TTM"), "{}", e.message);
+    let e = err(
+        "s = input.symbol(\"DEMO:DEMO\", \"S\")\nplot(request.financial(s, \"TOTAL_REVENUE\", \"FQ\"))",
+    );
+    assert!(
+        e.message.contains("constant string or syminfo.tickerid"),
+        "{}",
+        e.message
+    );
+    let e = err(
+        "plot(request.security(syminfo.tickerid, \"D\", request.financial(syminfo.tickerid, \"TOTAL_REVENUE\", \"FQ\")))",
+    );
+    assert!(
+        e.message.contains("inside request.security"),
+        "{}",
+        e.message
+    );
+}
+
+/// `request.financial` steps on publication time: `na` before the first
+/// period, the last published value held across gaps, and no look-ahead
+/// (the look-ahead regression test for ADR 0014).
+#[test]
+fn financial_steps_on_publication_without_look_ahead() {
+    let n = 24;
+    let b = bars(n);
+    let t0 = b[0].time;
+    let host = Arc::new(MemoryHost::new());
+    // First period published at bar 5, second at bar 12.
+    host.set_financial(
+        "DEMO:DEMO",
+        "TOTAL_REVENUE",
+        "FQ",
+        vec![(t0 + 5 * 3_600_000, 100.0), (t0 + 12 * 3_600_000, 200.0)],
+    );
+    let env = Env::default().with_host(host.clone());
+    let src = "//@version=6\nindicator(\"T\")\nplot(request.financial(syminfo.tickerid, \"TOTAL_REVENUE\", \"FQ\"))";
+    let s = compile(src, "t.pine", env).unwrap();
+    assert_eq!(
+        s.financial_requests(),
+        vec![crate::FinancialRequest {
+            symbol: "DEMO:DEMO".to_owned(),
+            financial_id: "TOTAL_REVENUE".to_owned(),
+            period: "FQ".to_owned(),
+        }]
+    );
+    let mut st = s.study(&Inputs::default());
+    let out = st.run(&b, H1);
+    assert!(st.error().is_none(), "{:?}", st.error());
+    let p = &out.plots[0];
+    assert!(
+        p[..5].iter().all(|v| v.is_nan()),
+        "na before first period: {p:?}"
+    );
+    assert!(
+        p[5..12].iter().all(|v| *v == 100.0),
+        "first period held: {p:?}"
+    );
+    assert!(p[12..].iter().all(|v| *v == 200.0), "second period: {p:?}");
+    // An unloaded series reads na everywhere.
+    let (p, _) = run_fed(
+        "plot(request.financial(syminfo.tickerid, \"TOTAL_REVENUE\", \"FY\"))",
+        &b,
+        Env::default().with_host(host),
+    );
+    assert!(p.iter().all(|v| v.is_nan()));
+}

@@ -11,6 +11,20 @@ use super::*;
 /// `color.*`, time and session functions, `log.*`, …).
 pub(crate) fn core_defs() -> Vec<NatDef> {
     vec![
+        // Not pure: the value depends on the current bar, and constant
+        // folding would freeze it to the host-less scratch environment.
+        d(
+            "request.financial",
+            &[
+                "symbol",
+                "financial_id",
+                "period",
+                "gaps",
+                "ignore_invalid_symbol",
+                "currency",
+            ],
+            financial,
+        ),
         d("na", &["x"], |_, a, _| Ok(V::Bool(arg(a, 0).is_na()))).pure(),
         d("nz", &["source", "replacement"], |_, a, _| {
             let x = arg(a, 0);

@@ -17,6 +17,7 @@ mod chart_bars;
 mod collections;
 mod core;
 mod draw;
+mod financial;
 mod log_alert;
 mod security;
 mod strategy;
@@ -29,6 +30,7 @@ use core::core_defs;
 
 pub(crate) use chart::{box_style, chart_is, positive};
 pub(crate) use draw::{OMITTED_MASK, POINTS_LAID_OUT, point_names};
+pub(crate) use financial::financial;
 pub(crate) use log_alert::{alert_fires, alert_placeholders, log};
 pub(crate) use security::{Contexts, approx_ms, security};
 pub(crate) use strategy::{Strategy, bt, fill_alerts, intrabars, magnifier, set_rate};

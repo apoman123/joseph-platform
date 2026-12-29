@@ -100,6 +100,24 @@ pub trait Host: Send + Sync + Debug + std::panic::RefUnwindSafe {
         None
     }
 
+    /// Returns the host-prefetched `request.financial` series for
+    /// `symbol`, `financial_id` and `period`, as `(effective_ms, value)`
+    /// points sorted by effective time (publication time, or period end
+    /// plus a conservative delay when publication data is unavailable),
+    /// or `None` when the host has no such series. The engine steps on
+    /// the last point at or before the current bar; `None` and gaps read
+    /// `na`. Prefetch [`crate::Script::financial_requests`] instead of
+    /// fetching here: this is called while a script runs.
+    fn financial(
+        &self,
+        symbol: &str,
+        financial_id: &str,
+        period: &str,
+    ) -> Option<Arc<Vec<(i64, f64)>>> {
+        let _ = (symbol, financial_id, period);
+        None
+    }
+
     /// Returns how many units of currency `to` one unit of currency `from`
     /// buys for the bar that opens at `time` (UTC epoch milliseconds), or
     /// `None` when the host has no rate. Codes are ISO 4217 ("USD", "EUR").
@@ -158,6 +176,8 @@ pub struct MemoryHost {
     /// Currency rates by (from, to): (time each takes effect, rate), oldest
     /// first.
     rates: RwLock<RateMap>,
+    /// `request.financial` points by (symbol, financial id, period).
+    financials: RwLock<HashMap<(String, String, String), Arc<Vec<(i64, f64)>>>>,
 }
 
 impl MemoryHost {
@@ -184,6 +204,25 @@ impl MemoryHost {
     pub fn set_symbol(&self, symbol: impl Into<String>, info: SymbolInfo) {
         if let Ok(mut m) = self.symbols.write() {
             m.insert(symbol.into(), info);
+        }
+    }
+
+    /// Sets the `request.financial` points of `symbol` for
+    /// `financial_id` and `period`: `(effective_ms, value)` pairs,
+    /// sorted by effective time.
+    pub fn set_financial(
+        &self,
+        symbol: impl Into<String>,
+        financial_id: impl Into<String>,
+        period: impl Into<String>,
+        mut points: Vec<(i64, f64)>,
+    ) {
+        points.sort_by_key(|point| point.0);
+        if let Ok(mut m) = self.financials.write() {
+            m.insert(
+                (symbol.into(), financial_id.into(), period.into()),
+                Arc::new(points),
+            );
         }
     }
 
@@ -223,6 +262,23 @@ impl Host for MemoryHost {
 
     fn symbol(&self, symbol: &str) -> Option<SymbolInfo> {
         self.symbols.read().ok()?.get(symbol).cloned()
+    }
+
+    fn financial(
+        &self,
+        symbol: &str,
+        financial_id: &str,
+        period: &str,
+    ) -> Option<Arc<Vec<(i64, f64)>>> {
+        self.financials
+            .read()
+            .ok()?
+            .get(&(
+                symbol.to_owned(),
+                financial_id.to_owned(),
+                period.to_owned(),
+            ))
+            .cloned()
     }
 
     fn currency_rate(&self, from: &str, to: &str, time: i64) -> Option<f64> {

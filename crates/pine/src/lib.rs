@@ -42,6 +42,7 @@ pub mod color;
 mod compile;
 pub mod docs;
 pub mod drawings;
+pub mod financial;
 mod heap;
 pub mod host;
 mod instance;
@@ -319,6 +320,19 @@ pub struct Request {
     pub timeframe: Timeframe,
 }
 
+/// A `request.financial` call a script makes with constant arguments,
+/// known after compiling, so the host can prefetch its period history
+/// before the script runs.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub struct FinancialRequest {
+    /// The symbol as written (the chart's `tickerid` for `syminfo.tickerid`).
+    pub symbol: String,
+    /// The financial id, e.g. `TOTAL_REVENUE`.
+    pub financial_id: String,
+    /// The period: `FY`, `FQ` or `TTM`.
+    pub period: String,
+}
+
 /// A compiled script, ready to run on any series of its symbol.
 #[derive(Clone)]
 pub struct Script {
@@ -448,6 +462,13 @@ impl Script {
     /// and timeframe arguments, so the host can prefetch them.
     pub fn requests(&self) -> Vec<Request> {
         self.prog.prefetch.clone()
+    }
+
+    /// Returns the `request.financial` series the script reads with
+    /// constant symbol, id and period arguments, so the host can
+    /// prefetch their period history.
+    pub fn financial_requests(&self) -> Vec<FinancialRequest> {
+        self.prog.financial_prefetch.clone()
     }
 
     /// Returns the lower-timeframe series of the chart symbol that a

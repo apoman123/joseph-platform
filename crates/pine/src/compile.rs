@@ -651,6 +651,8 @@ pub(crate) struct Program {
     pub requests: bool,
     /// The requests with constant symbol and timeframe, for prefetching.
     pub prefetch: Vec<crate::Request>,
+    /// The `request.financial` calls with constant arguments, for prefetching.
+    pub financial_prefetch: Vec<crate::FinancialRequest>,
     /// Some request may look ahead, so the runtime keeps the chart's
     /// later bars for it.
     pub lookahead: bool,
@@ -1171,6 +1173,8 @@ struct Cx {
     requests: bool,
     /// Requests with constant symbol and timeframe.
     prefetch: Vec<crate::Request>,
+    /// `request.financial` calls with constant arguments.
+    financial_prefetch: Vec<crate::FinancialRequest>,
     /// Some request may look ahead (`barmerge.lookahead_on`).
     lookahead: bool,
     /// Enums: members and their titles (a member's value is its title).
@@ -1259,6 +1263,7 @@ pub(crate) fn compile(prog: &ast::Block, version: u8, env: Env, _file: &str) -> 
         timeframe_gaps: true,
         requests: false,
         prefetch: Vec::new(),
+        financial_prefetch: Vec::new(),
         lookahead: false,
         enums: HashMap::new(),
         enum_ids: HashMap::new(),
@@ -1323,6 +1328,7 @@ pub(crate) fn compile(prog: &ast::Block, version: u8, env: Env, _file: &str) -> 
         timeframe_gaps: cx.timeframe_gaps,
         requests: cx.requests,
         prefetch: cx.prefetch,
+        financial_prefetch: cx.financial_prefetch,
         lookahead: cx.lookahead,
         late,
         vars,
@@ -3755,6 +3761,9 @@ impl Cx {
         ) {
             return self.security(callee, args);
         }
+        if callee == "request.financial" {
+            self.financial(callee, args)?;
+        }
         // Method call on a variable: `arr.push(x)`, `obj.method()`.
         if let Some((obj, m)) = callee.rsplit_once('.')
             && natives::lookup(callee).is_none()
@@ -4190,6 +4199,79 @@ impl Cx {
                 hint,
             }),
         })
+    }
+
+    /// Validates a `request.financial` call and records it for prefetching.
+    /// The call itself compiles through the `request.financial` native,
+    /// which steps the host-prefetched points by the current bar.
+    ///
+    /// # Errors
+    ///
+    /// Returns a compile error when the call is nested in a
+    /// `request.security`, when symbol, financial id or period is not a
+    /// constant, or when the registry rejects the id or period.
+    fn financial(&mut self, callee: &str, args: &[Arg]) -> R<()> {
+        if !self.secs.is_empty() {
+            return Err(self.err(
+                "request.financial() can't be used inside request.security(): it reads period history of the chart's own bars.",
+            ));
+        }
+        let params: &[&str] = &[
+            "symbol",
+            "financial_id",
+            "period",
+            "gaps",
+            "ignore_invalid_symbol",
+            "currency",
+        ];
+        let b = bind(callee, params, args, self.line)?;
+        let (Some(sym), Some(id), Some(period)) = (b[0], b[1], b[2]) else {
+            return Err(
+                self.err("request.financial() needs a symbol, a financial_id and a period.")
+            );
+        };
+        let sym = self.expr(sym)?;
+        let id = self.expr(id)?;
+        let period = self.expr(period)?;
+        let const_str = |e: &E| match e {
+            E::K(V::Str(s)) => Some(s.to_string()),
+            _ => None,
+        };
+        let Some(financial_id) = const_str(&id) else {
+            return Err(self.err("request.financial() financial_id must be a constant string."));
+        };
+        let Some(period_text) = const_str(&period) else {
+            return Err(self.err("request.financial() period must be a constant string."));
+        };
+        crate::financial::validate(&financial_id, &period_text)
+            .map_err(|message| self.err(message))?;
+        let symbol = match &sym {
+            E::K(V::Str(s)) => {
+                let parsed = crate::host::TickerId::parse(s);
+                if parsed.symbol.is_empty() || parsed.symbol == self.env.tickerid {
+                    self.env.tickerid.clone()
+                } else {
+                    parsed.data_symbol()
+                }
+            }
+            E::Nat { f, .. } if f.name == "syminfo.tickerid" || f.name == "syminfo.ticker" => {
+                self.env.tickerid.clone()
+            }
+            _ => {
+                return Err(self.err(
+                    "request.financial() symbol must be a constant string or syminfo.tickerid.",
+                ));
+            }
+        };
+        let request = crate::FinancialRequest {
+            symbol,
+            financial_id,
+            period: period_text,
+        };
+        if !self.financial_prefetch.contains(&request) {
+            self.financial_prefetch.push(request);
+        }
+        Ok(())
     }
 
     /// Compiles a `request.security` or `request.security_lower_tf` call (`callee`) with
