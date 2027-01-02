@@ -283,7 +283,7 @@ committed and green locally.
 
 ## 10. Handoff back to Joseph (filter work resumes)
 
-Once Phase 1's gate passes, resume `~/PineScripts/tradingview_filters/`:
+Once Phase 1's gate passes, resume the filter work in the private strategy repository (`tradingview_filters/`):
 add fundamental hard gates to `stock_filter_us.pine` /
 `stock_filter_tw.pine` (e.g. `EARNINGS_PER_SHARE_DILUTED` TTM > 0,
 `TOTAL_REVENUE` FQ growth > 0) and re-run the live scan to

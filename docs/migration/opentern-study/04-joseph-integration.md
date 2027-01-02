@@ -774,7 +774,7 @@ The real guards:
 | `.github/workflows/rust-migration.yml:106` | `pure` crate set (no axum, reqwest, tungstenite or feeds) | Add `joseph-pine` (and `joseph-pine-py` if pure). If the engine also runs as a Wasm guest or in the shell, add a `cargo +1.88.0 build --target wasm32-unknown-unknown` step as at line 96. |
 | `crates/script-runner` `Language` (`crates/script-runner/src/job.rs:16-23`) | `Python`, `Rust` | Add `Pine` if option (b) in 1.4 is chosen. |
 
-**Platform and strategy separation.** `AGENTS.md` and the maintainer's rule keep private strategy and indicator content out of the platform. Pine examples, fixtures and conformance scripts must be generic, for example built-in-equivalent studies. The private PineScripts repository stays a plugin source.
+**Platform and strategy separation.** `AGENTS.md` and the maintainer's rule keep private strategy and indicator content out of the platform. Pine examples, fixtures and conformance scripts must be generic, for example built-in-equivalent studies. The private strategy repository stays a plugin source.
 
 ---
 
